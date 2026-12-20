@@ -45,7 +45,7 @@ jobs:
           COUIX_KEY_PASS: ${{ secrets.COUIX_KEY_PASS }}
         run: |
           set -euo pipefail
-          if [ -n "${COUIX_KEYSTORE_B64:-}" ]; then
+          if [ -n "${COUIX_KEYSTORE_B64:-}" ] && [ -n "${COUIX_KEYSTORE_PASS:-}" ] && [ -n "${COUIX_KEY_ALIAS:-}" ] && [ -n "${COUIX_KEY_PASS:-}" ]; then
             printf '%s' "$COUIX_KEYSTORE_B64" | base64 -d > android/app/couix-release.jks
             printf 'storeFile=couix-release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
               "$COUIX_KEYSTORE_PASS" "$COUIX_KEY_ALIAS" "$COUIX_KEY_PASS" > android/key.properties
