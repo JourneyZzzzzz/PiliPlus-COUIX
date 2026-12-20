@@ -1,7 +1,7 @@
 import 'package:PiliPlus/common/style.dart';
+import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/liquid_glass.dart';
 import 'package:PiliPlus/common/widgets/scroll_header_inset.dart';
-import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart' show tabBarView;
 import 'package:PiliPlus/pages/common/common_page.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
@@ -25,6 +25,12 @@ class _HomePageState extends CommonPageState<HomePage>
   late ColorScheme _colorScheme;
   final _homeController = Get.putOrFind(HomeController.new);
   final _mainController = Get.find<MainController>();
+  late final List<Widget> _tabWidgets = _homeController.tabs
+      .map((e) => Tab(text: e.label))
+      .toList(growable: false);
+  late final List<Widget> _tabPages = _homeController.tabs
+      .map((e) => e.page)
+      .toList(growable: false);
 
   @override
   bool get needsCorrection => _homeController.hideTopBar;
@@ -38,126 +44,150 @@ class _HomePageState extends CommonPageState<HomePage>
     _colorScheme = ColorScheme.of(context);
   }
 
+  Widget _buildTabBar(bool dark) {
+    if (_homeController.tabs.length <= 1) {
+      return const SizedBox(height: 6);
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+      child: Center(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: dark
+                ? const Color(0xFF1E1F26).withValues(alpha: .58)
+                : Colors.white.withValues(alpha: .52),
+            borderRadius: const BorderRadius.all(Radius.circular(22)),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: dark ? .14 : .78),
+              width: .6,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: dark ? .24 : .06),
+                blurRadius: 14,
+                spreadRadius: -4,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: const BorderRadius.all(Radius.circular(22)),
+            child: SizedBox(
+              height: 40,
+              child: TabBar(
+                controller: _homeController.tabController,
+                tabs: _tabWidgets,
+                isScrollable: true,
+                dividerColor: Colors.transparent,
+                dividerHeight: 0,
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                indicatorSize: TabBarIndicatorSize.tab,
+                indicatorPadding: const EdgeInsets.symmetric(vertical: 3),
+                labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+                labelColor: _colorScheme.primary,
+                unselectedLabelColor: _colorScheme.onSurfaceVariant,
+                labelStyle: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+                unselectedLabelStyle: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w400,
+                ),
+                indicator: BoxDecoration(
+                  color: dark
+                      ? Colors.white.withValues(alpha: .16)
+                      : Colors.white.withValues(alpha: .94),
+                  borderRadius: const BorderRadius.all(Radius.circular(18)),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: dark ? .20 : .95),
+                    width: .7,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: dark ? .22 : .06),
+                      blurRadius: 8,
+                      spreadRadius: -2,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                splashBorderRadius: const BorderRadius.all(Radius.circular(18)),
+                tabAlignment: TabAlignment.center,
+                onTap: (_) {
+                  feedBack();
+                  if (!_homeController.tabController.indexIsChanging) {
+                    _homeController.animateToTop();
+                  }
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCollapsibleToolbar(Widget toolbar) {
+    if (!_homeController.hideTopBar) {
+      return toolbar;
+    }
+    if (_mainController.barOffset case final offset?) {
+      return Obx(() {
+        final factor =
+            ((Style.topBarHeight - offset.value) / Style.topBarHeight)
+                .clamp(0.0, 1.0);
+        if (factor <= 0.0) return const SizedBox.shrink();
+        if (factor >= 1.0) return toolbar;
+        return ClipRect(
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            heightFactor: factor,
+            child: toolbar,
+          ),
+        );
+      });
+    }
+    if (_homeController.showTopBar case final visible?) {
+      return Obx(
+        () => TweenAnimationBuilder<double>(
+          tween: Tween(end: visible.value ? 1.0 : 0.0),
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOutCubic,
+          child: toolbar,
+          builder: (context, factor, child) {
+            if (factor <= 0.0) return const SizedBox.shrink();
+            if (factor >= 1.0) return child!;
+            return ClipRect(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                heightFactor: factor,
+                child: child,
+              ),
+            );
+          },
+        ),
+      );
+    }
+    return toolbar;
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
     final dark = _colorScheme.brightness == Brightness.dark;
-    Widget tabBar;
-    if (_homeController.tabs.length > 1) {
-      tabBar = Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: SizedBox(
-          height: 42,
-          width: double.infinity,
-          child: TabBar(
-            controller: _homeController.tabController,
-            tabs: _homeController.tabs.map((e) => Tab(text: e.label)).toList(),
-            isScrollable: true,
-            dividerColor: Colors.transparent,
-            dividerHeight: 0,
-            indicatorSize: TabBarIndicatorSize.tab,
-            indicatorPadding: const EdgeInsets.symmetric(vertical: 5),
-            labelPadding: const EdgeInsets.symmetric(horizontal: 14),
-            labelColor: _colorScheme.primary,
-            unselectedLabelColor: _colorScheme.onSurfaceVariant,
-            labelStyle: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-            ),
-            unselectedLabelStyle: const TextStyle(
-              fontSize: 14.5,
-              fontWeight: FontWeight.w400,
-            ),
-            indicator: BoxDecoration(
-              color: dark
-                  ? Colors.white.withValues(alpha: .14)
-                  : Colors.white.withValues(alpha: .86),
-              borderRadius: const BorderRadius.all(Radius.circular(18)),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: dark ? .18 : .90),
-                width: .7,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: dark ? .20 : .05),
-                  blurRadius: 8,
-                  spreadRadius: -2,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            splashBorderRadius: const BorderRadius.all(Radius.circular(18)),
-            tabAlignment: TabAlignment.center,
-            onTap: (_) {
-              feedBack();
-              if (!_homeController.tabController.indexIsChanging) {
-                _homeController.animateToTop();
-              }
-            },
-          ),
-        ),
-      );
-    } else {
-      tabBar = const SizedBox(height: 6);
-    }
+    final topInset = MediaQuery.viewPaddingOf(context).top;
+    final tabBar = _buildTabBar(dark);
     final body = onBuild(tabBarView(
       controller: _homeController.tabController,
-      children: _homeController.tabs.map((e) => e.page).toList(),
+      children: _tabPages,
     ));
-    final hasToolbar = !_mainController.useSideBar && MediaQuery.isPortraitOf(context);
-    final toolbar = hasToolbar ? customAppBar() : null;
+    final hasToolbar =
+        !_mainController.useSideBar && MediaQuery.isPortraitOf(context);
+    final toolbar = hasToolbar ? _buildCollapsibleToolbar(customAppBar()) : null;
+    final tabBarHeight = _homeController.tabs.length > 1 ? 48.0 : 6.0;
     final staticInsetHeight =
-        (hasToolbar ? Style.topBarHeight : 0.0) +
-        (_homeController.tabs.length > 1 ? 46.0 : 6.0);
-
-    Widget buildHeader(double toolbarHeight) {
-      final factor = (toolbarHeight / Style.topBarHeight).clamp(0.0, 1.0);
-      return RepaintBoundary(
-        child: LiquidGlass(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (toolbar != null)
-                ClipRect(
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    heightFactor: factor,
-                    child: Opacity(
-                      opacity: factor,
-                      child: Transform.scale(
-                        scale: 0.96 + 0.04 * factor,
-                        alignment: Alignment.bottomCenter,
-                        child: toolbar,
-                      ),
-                    ),
-                  ),
-                ),
-              tabBar,
-            ],
-          ),
-        ),
-      );
-    }
-
-    Widget header;
-    if (!hasToolbar) {
-      header = buildHeader(0);
-    } else if (_homeController.hideTopBar) {
-      if (_mainController.barOffset case final offset?) {
-        header = Obx(() => buildHeader(Style.topBarHeight - offset.value));
-      } else if (_homeController.showTopBar case final visible?) {
-        header = Obx(() => TweenAnimationBuilder<double>(
-          tween: Tween(end: visible.value ? Style.topBarHeight : 0.0),
-          duration: const Duration(milliseconds: 500),
-          curve: Curves.easeInOutCubicEmphasized,
-          builder: (context, height, _) => buildHeader(height),
-        ));
-      } else {
-        header = buildHeader(Style.topBarHeight);
-      }
-    } else {
-      header = buildHeader(Style.topBarHeight);
-    }
+        topInset + (hasToolbar ? Style.topBarHeight : 0.0) + tabBarHeight;
 
     return Stack(
       fit: StackFit.expand,
@@ -167,7 +197,20 @@ class _HomePageState extends CommonPageState<HomePage>
           top: 0,
           left: 0,
           right: 0,
-          child: header,
+          child: RepaintBoundary(
+            child: LiquidGlass(
+              child: Padding(
+                padding: EdgeInsets.only(top: topInset),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ?toolbar,
+                    tabBar,
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
       ],
     );

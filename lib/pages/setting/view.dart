@@ -1,12 +1,14 @@
-import 'package:PiliPlus/common/widgets/custom_icon.dart';
 import 'package:PiliPlus/common/widgets/flutter/list_tile.dart';
+import 'package:PiliPlus/common/widgets/icon/custom_icons.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
+import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
 import 'package:PiliPlus/http/login.dart';
 import 'package:PiliPlus/models/common/setting_type.dart';
 import 'package:PiliPlus/pages/about/view.dart';
 import 'package:PiliPlus/pages/login/controller.dart';
 import 'package:PiliPlus/pages/setting/common_setting.dart';
+import 'package:PiliPlus/pages/setting/setting_layout.dart';
 import 'package:PiliPlus/pages/setting/widgets/multi_select_dialog.dart';
 import 'package:PiliPlus/pages/webdav/view.dart';
 import 'package:PiliPlus/utils/accounts.dart';
@@ -108,35 +110,19 @@ class _SettingPageState extends State<SettingPage> {
   @override
   Widget build(BuildContext context) {
     return SimpleScaffold(
-      appBar: AppBar(
-        title: _isPortrait ? const Text('设置') : Text(_type.title),
-      ),
-      body: ViewSafeArea(
-        child: _isPortrait
-            ? _buildList(theme)
-            : Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 4,
-                    child: _buildList(theme),
-                  ),
-                  VerticalDivider(
-                    width: 1,
-                    color: theme.colorScheme.outline.withValues(alpha: 0.1),
-                  ),
-                  Expanded(
-                    flex: 6,
-                    child: switch (_type) {
-                      .webdavSetting => const WebDavSettingPage(
-                        showAppBar: false,
-                      ),
-                      .about => const AboutPage(showAppBar: false),
-                      _ => CommonSetting(settingType: _type, showAppBar: false),
-                    },
-                  ),
-                ],
-              ),
+      appBar: AppBar(title: _isPortrait ? const Text('设置') : Text(_type.title)),
+      body: ViewSafeArea.horizontal(
+        child: SettingLayout(
+          left: _buildList(),
+          dividerColor: theme.colorScheme.outline.withValues(alpha: 0.1),
+          right: _isPortrait
+              ? null
+              : switch (_type) {
+                  .webdavSetting => const WebDavSettingPage(showAppBar: false),
+                  .about => const AboutPage(showAppBar: false),
+                  _ => CommonSetting(settingType: _type, showAppBar: false),
+                },
+        ),
       ),
     );
   }
@@ -162,7 +148,7 @@ class _SettingPageState extends State<SettingPage> {
     }
   }
 
-  Color? _getTileColor(ThemeData theme, SettingType type) {
+  Color? _getTileColor(SettingType type) {
     if (_isPortrait) {
       return null;
     } else {
@@ -170,7 +156,7 @@ class _SettingPageState extends State<SettingPage> {
     }
   }
 
-  Widget _buildCardGroup(ThemeData theme, List<Widget> children) {
+  Widget _buildCardGroup(List<Widget> children) {
     if (children.isEmpty) return const SizedBox.shrink();
     final dividerColor = theme.colorScheme.outlineVariant.withValues(alpha: 0.55);
     return Padding(
@@ -206,13 +192,12 @@ class _SettingPageState extends State<SettingPage> {
   }
 
   Widget _buildSettingTile(
-    ThemeData theme,
     _SettingsModel item,
     TextStyle titleStyle,
     TextStyle subTitleStyle,
   ) {
     return ListTile(
-      tileColor: _getTileColor(theme, item.type),
+      tileColor: _getTileColor(item.type),
       onTap: () => _toPage(item.type),
       leading: item.icon,
       title: Text(item.type.title, style: titleStyle),
@@ -229,10 +214,9 @@ class _SettingPageState extends State<SettingPage> {
     );
   }
 
-  Widget _buildList(ThemeData theme) {
-    final padding = MediaQuery.viewPaddingOf(context);
-    TextStyle titleStyle = theme.textTheme.titleMedium!;
-    TextStyle subTitleStyle = theme.textTheme.labelMedium!.copyWith(
+  Widget _buildList() {
+    final titleStyle = theme.textTheme.titleMedium!;
+    final subTitleStyle = theme.textTheme.labelMedium!.copyWith(
       color: theme.colorScheme.outline,
     );
     final trailing = _isPortrait
@@ -242,50 +226,54 @@ class _SettingPageState extends State<SettingPage> {
             color: theme.colorScheme.outline,
           )
         : null;
-    return ListView(
-      padding: EdgeInsets.only(top: 4, bottom: padding.bottom + 100),
-      children: [
-        _buildSearchItem(theme),
-        _buildCardGroup(
-          theme,
-          _items
-              .sublist(0, 2)
-              .map((item) => _buildSettingTile(theme, item, titleStyle, subTitleStyle))
-              .toList(),
-        ),
-        _buildCardGroup(
-          theme,
-          _items
-              .sublist(2, 7)
-              .map((item) => _buildSettingTile(theme, item, titleStyle, subTitleStyle))
-              .toList(),
-        ),
-        _buildCardGroup(
-          theme,
-          _items
-              .sublist(7, 10)
-              .map((item) => _buildSettingTile(theme, item, titleStyle, subTitleStyle))
-              .toList(),
-        ),
-        Obx(() {
-          final accountTiles = <Widget>[
-            ListTile(
-              onTap: () => LoginPageController.switchAccountDialog(context),
-              leading: const Icon(Icons.switch_account_outlined),
-              title: Text('切换账号', style: titleStyle),
-              trailing: trailing,
-            ),
-            if (!_noAccount.value)
-              ListTile(
-                leading: const Icon(Icons.logout_outlined),
-                onTap: () => _logoutDialog(context),
-                title: Text('退出登录', style: titleStyle),
-                trailing: trailing,
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.only(top: 4),
+          sliver: SliverList.list(
+            children: [
+              _buildSearchItem(theme),
+              _buildCardGroup(
+                _items
+                    .sublist(0, 2)
+                    .map((item) => _buildSettingTile(item, titleStyle, subTitleStyle))
+                    .toList(),
               ),
-            _buildSettingTile(theme, _items.last, titleStyle, subTitleStyle),
-          ];
-          return _buildCardGroup(theme, accountTiles);
-        }),
+              _buildCardGroup(
+                _items
+                    .sublist(2, 7)
+                    .map((item) => _buildSettingTile(item, titleStyle, subTitleStyle))
+                    .toList(),
+              ),
+              _buildCardGroup(
+                _items
+                    .sublist(7, 10)
+                    .map((item) => _buildSettingTile(item, titleStyle, subTitleStyle))
+                    .toList(),
+              ),
+              Obx(() {
+                final accountTiles = <Widget>[
+                  ListTile(
+                    onTap: () => LoginPageController.switchAccountDialog(context),
+                    leading: const Icon(Icons.switch_account_outlined),
+                    title: Text('切换账号', style: titleStyle),
+                    trailing: trailing,
+                  ),
+                  if (!_noAccount.value)
+                    ListTile(
+                      leading: const Icon(Icons.logout_outlined),
+                      onTap: () => _logoutDialog(context),
+                      title: Text('退出登录', style: titleStyle),
+                      trailing: trailing,
+                    ),
+                  _buildSettingTile(_items.last, titleStyle, subTitleStyle),
+                ];
+                return _buildCardGroup(accountTiles);
+              }),
+            ],
+          ),
+        ),
+        const ViewSliverSafeArea.bottom(),
       ],
     );
   }

@@ -66,6 +66,7 @@ class _HotPageState extends State<HotPage>
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         controller: controller.scrollController,
+        cacheExtent: 300,
         slivers: [
           SliverToBoxAdapter(child: SizedBox(height: ScrollHeaderInset.of(context))),
           if (Pref.showHotRcmd)
@@ -90,7 +91,9 @@ class _HotPageState extends State<HotPage>
                             Get.to(
                               SimpleScaffold(
                                 appBar: AppBar(title: const Text('排行榜')),
-                                body: const ViewSafeArea(child: RankPage()),
+                                body: const ViewSafeArea.horizontal(
+                                  child: RankPage(),
+                                ),
                               ),
                             );
                           }
@@ -129,8 +132,11 @@ class _HotPageState extends State<HotPage>
         response != null && response.isNotEmpty
             ? SliverGrid.builder(
                 gridDelegate: gridDelegate,
+                addAutomaticKeepAlives: false,
                 itemBuilder: (context, index) {
-                  if (index == response.length - 1) {
+                  final prefetchIndex =
+                      response.length > 6 ? response.length - 6 : response.length - 1;
+                  if (index >= prefetchIndex) {
                     controller.onLoadMore();
                   }
                   return VideoCardH(

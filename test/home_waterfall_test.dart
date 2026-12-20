@@ -1,11 +1,12 @@
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_v.dart';
 import 'package:PiliPlus/models/home/rcmd/result.dart';
-import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
+import 'package:PiliPlus/utils/grid.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  testWidgets('recommendation cards flow into the shorter column', (
+  testWidgets('recommendation cards align in uniform two-column grid', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -15,7 +16,7 @@ void main() {
     final cards = [
       for (final (i, title) in [
         '短标题',
-        '推荐视频的长标题，需要显示成两行以测试卡片真实高度',
+        '推荐视频的长标题，需要显示成两行以测试卡片固定高度布局',
         '下一张',
       ].indexed)
         RcmdVideoItemAppModel.fromJson({
@@ -31,11 +32,15 @@ void main() {
         home: Scaffold(
           body: CustomScrollView(
             slivers: [
-              SliverMasonryGrid.extent(
-                maxCrossAxisExtent: 240,
-                mainAxisSpacing: 8,
-                crossAxisSpacing: 8,
-                childCount: cards.length,
+              SliverGrid.builder(
+                gridDelegate: SliverGridDelegateWithExtentAndRatio(
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  maxCrossAxisExtent: 240,
+                  childAspectRatio: Style.aspectRatio,
+                  mainAxisExtent: 90,
+                ),
+                itemCount: cards.length,
                 itemBuilder: (_, i) => VideoCardV(videoItem: cards[i]),
               ),
             ],
@@ -48,8 +53,8 @@ void main() {
     final second = tester.getRect(tiles.at(1));
     final third = tester.getRect(tiles.at(2));
     expect(first.top, second.top);
-    expect(first.height, lessThan(second.height));
-    expect(third.left, first.left);
+    expect(first.height, closeTo(second.height, 0.01));
+    expect(third.left, closeTo(first.left, 0.01));
     expect(third.top, closeTo(first.bottom + 8, 0.01));
     expect(tester.takeException(), isNull);
   });

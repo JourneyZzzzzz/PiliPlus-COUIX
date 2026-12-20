@@ -1,17 +1,16 @@
-import 'package:PiliPlus/common/widgets/scroll_header_inset.dart';
 import 'package:PiliPlus/common/skeleton/video_card_v.dart';
 import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
+import 'package:PiliPlus/common/widgets/scroll_header_inset.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_v.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/pages/rcmd/controller.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
-import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -42,16 +41,17 @@ class _RcmdPageState extends State<RcmdPage>
         child: CustomScrollView(
           controller: controller.scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
-          cacheExtent: isWideScreen ? 200 : null,
+          cacheExtent: isWideScreen ? 240 : 320,
           slivers: [
-            SliverToBoxAdapter(child: SizedBox(height: ScrollHeaderInset.of(context))),
+            SliverToBoxAdapter(
+              child: SizedBox(height: ScrollHeaderInset.of(context)),
+            ),
             SliverPadding(
               padding: const .only(top: Style.cardSpace, bottom: 100),
               sliver: Obx(
                 () => _buildBody(
                   colorScheme,
                   controller.loadingState.value,
-                  isWideScreen: isWideScreen,
                 ),
               ),
             ),
@@ -90,14 +90,13 @@ class _RcmdPageState extends State<RcmdPage>
 
   Widget _buildBody(
     ColorScheme colorScheme,
-    LoadingState<List<dynamic>?> loadingState, {
-    required bool isWideScreen,
-  }) {
+    LoadingState<List<dynamic>?> loadingState,
+  ) {
     return switch (loadingState) {
       Loading() => _buildSkeleton,
       Success(:final response) =>
         response != null && response.isNotEmpty
-            ? _recommendations(response, colorScheme, isWideScreen: isWideScreen)
+            ? _recommendations(response, colorScheme)
             : HttpError(onReload: controller.onReload),
       Error(:final errMsg) => HttpError(
         errMsg: errMsg,
@@ -106,67 +105,57 @@ class _RcmdPageState extends State<RcmdPage>
     };
   }
 
-  Widget _recommendations(
-    List<dynamic> items,
-    ColorScheme colors, {
-    required bool isWideScreen,
-  }) {
+  void _removeItem(dynamic item) {
+    final current = controller.loadingState.value.dataOrNull;
+    if (current == null) return;
+    final i = current.indexOf(item);
+    if (i < 0) return;
+    final boundary = controller.lastRefreshAt;
+    if (boundary != null && i < boundary) {
+      controller.lastRefreshAt = boundary - 1;
+    }
+    current.removeAt(i);
+    controller.loadingState.refresh();
+  }
+
+  Widget _recommendations(List<dynamic> items, ColorScheme colors) {
     final marker = controller.lastRefreshAt;
     final count = items.length + (marker == null ? 0 : 1);
-    Widget buildItem(BuildContext context, int index) {
-      if (index == count - 1) controller.onLoadMore();
-      if (index == marker) {
-        return Card(
-          child: InkWell(
-            onTap: () => controller
-              ..animateToTop()
-              ..onRefresh(),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 20,
-              ),
-              child: Text(
-                '上次看到这里\n点击刷新',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: colors.onSurfaceVariant),
+    final prefetchIndex = count > 6 ? count - 6 : count - 1;
+
+    return SliverGrid.builder(
+      gridDelegate: gridDelegate,
+      itemCount: count,
+      addAutomaticKeepAlives: false,
+      itemBuilder: (context, index) {
+        if (index >= prefetchIndex) {
+          controller.onLoadMore();
+        }
+        if (index == marker) {
+          return Card(
+            child: InkWell(
+              onTap: () => controller
+                ..animateToTop()
+                ..showRefresh(),
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Text(
+                    '上次看到这里\n点击刷新',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: colors.onSurfaceVariant),
+                  ),
+                ),
               ),
             ),
-          ),
+          );
+        }
+        final item = items[marker != null && index > marker ? index - 1 : index];
+        return VideoCardV(
+          videoItem: item,
+          onRemove: () => _removeItem(item),
         );
-      }
-      final item =
-          items[marker != null && index > marker ? index - 1 : index];
-      return VideoCardV(
-        videoItem: item,
-        onRemove: () {
-          final current = controller.loadingState.value.dataOrNull;
-          if (current == null) return;
-          final i = current.indexOf(item);
-          if (i < 0) return;
-          final boundary = controller.lastRefreshAt;
-          if (boundary != null && i < boundary) {
-            controller.lastRefreshAt = boundary - 1;
-          }
-          current.removeAt(i);
-          controller.loadingState.refresh();
-        },
-      );
-    }
-
-    if (isWideScreen) {
-      return SliverGrid.builder(
-        gridDelegate: gridDelegate,
-        itemCount: count,
-        itemBuilder: buildItem,
-      );
-    }
-    return SliverMasonryGrid.extent(
-      maxCrossAxisExtent: Pref.recommendCardWidth,
-      crossAxisSpacing: Style.cardSpace,
-      mainAxisSpacing: Style.cardSpace,
-      childCount: count,
-      itemBuilder: buildItem,
+      },
     );
   }
 

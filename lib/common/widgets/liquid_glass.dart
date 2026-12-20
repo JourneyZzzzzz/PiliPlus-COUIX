@@ -1,4 +1,4 @@
-import 'dart:ui' show ImageFilter;
+import 'dart:ui' show ImageFilter, TileMode;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -21,7 +21,6 @@ class LiquidGlass extends StatelessWidget {
     final dark = ColorScheme.of(context).brightness == Brightness.dark;
     final reduced = MediaQuery.disableAnimationsOf(context);
     final isTablet = MediaQuery.sizeOf(context).shortestSide >= 600;
-    final disableBlur = reduced || isTablet;
     final headerTint = dark ? const Color(0xff0C0C0E) : const Color(0xffF6F7F9);
     final capsuleTint = dark ? const Color(0xff1A1A20) : Colors.white;
     if (!capsule) {
@@ -35,10 +34,13 @@ class LiquidGlass extends StatelessWidget {
             top: 0,
             bottom: -_HeaderFrost.bleed,
             child: IgnorePointer(
-              child: _HeaderFrost(
-                tint: headerTint,
-                dark: dark,
-                disableBlur: disableBlur,
+              child: RepaintBoundary(
+                child: _HeaderFrost(
+                  tint: headerTint,
+                  dark: dark,
+                  disableBlur: reduced,
+                  isTablet: isTablet,
+                ),
               ),
             ),
           ),
@@ -46,6 +48,7 @@ class LiquidGlass extends StatelessWidget {
         ],
       );
     }
+    final disableCapsuleBlur = reduced || isTablet;
     return RepaintBoundary(
       child: ClipRRect(
         borderRadius: BorderRadius.circular(borderRadius),
@@ -54,7 +57,7 @@ class LiquidGlass extends StatelessWidget {
           children: [
             Positioned.fill(
               child: IgnorePointer(
-                child: disableBlur
+                child: disableCapsuleBlur
                     ? _capsuleSurface(capsuleTint, dark, solid: true)
                     : BackdropFilter(
                         filter: _capsuleBlur,
@@ -93,63 +96,125 @@ class LiquidGlass extends StatelessWidget {
     );
   }
 
-  static final _capsuleBlur = ImageFilter.blur(sigmaX: 8, sigmaY: 8);
+  static final _capsuleBlur = ImageFilter.blur(
+    sigmaX: 10,
+    sigmaY: 10,
+    tileMode: TileMode.clamp,
+  );
 }
 
+/// Progressive defocus (variable-sigma) backdrop blur for the floating header.
+///
+/// Uses disjoint, pixel-snapped horizontal bands with [TileMode.clamp] so total
+/// blurred pixel area stays 1x (no chained/stacked blur passes) while smoothly
+/// tapering blur radius from full defocus behind the status/tab bar down to
+/// crisp feed content across the [bleed] feather zone.
 class _HeaderFrost extends StatelessWidget {
   const _HeaderFrost({
     required this.tint,
     required this.dark,
     required this.disableBlur,
+    required this.isTablet,
   });
+
   final Color tint;
   final bool dark;
   final bool disableBlur;
+  final bool isTablet;
 
-  static const bleed = 12.0;
-  static final _headerBlur = ImageFilter.blur(sigmaX: 8, sigmaY: 8);
+  static const bleed = 26.0;
+
+  // Phone: 5 progressive defocus bands (total 1x area, zero stacked passes).
+  static final _phoneFilters = <ImageFilter>[
+    ImageFilter.blur(sigmaX: 14.0, sigmaY: 14.0, tileMode: TileMode.clamp),
+    ImageFilter.blur(sigmaX: 9.5, sigmaY: 9.5, tileMode: TileMode.clamp),
+    ImageFilter.blur(sigmaX: 5.5, sigmaY: 5.5, tileMode: TileMode.clamp),
+    ImageFilter.blur(sigmaX: 2.6, sigmaY: 2.6, tileMode: TileMode.clamp),
+    ImageFilter.blur(sigmaX: 1.0, sigmaY: 1.0, tileMode: TileMode.clamp),
+  ];
+
+  // Tablet: 3 lightweight bands to keep high-res framebuffers smooth at 120Hz.
+  static final _tabletFilters = <ImageFilter>[
+    ImageFilter.blur(sigmaX: 9.0, sigmaY: 9.0, tileMode: TileMode.clamp),
+    ImageFilter.blur(sigmaX: 4.5, sigmaY: 4.5, tileMode: TileMode.clamp),
+    ImageFilter.blur(sigmaX: 1.5, sigmaY: 1.5, tileMode: TileMode.clamp),
+  ];
 
   @override
   Widget build(BuildContext context) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
     return LayoutBuilder(builder: (context, bounds) {
       final height = bounds.maxHeight;
       if (height <= bleed) return const SizedBox.shrink();
       final body = height - bleed;
       final edge = body / height;
-      return Stack(children: [
-        // Single-pass backdrop blur on phones; disabled on tablets/Pads
-        // (shortestSide >= 600dp) to avoid 3K framebuffer readback jank.
-        if (!disableBlur)
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            height: body,
-            child: ClipRect(
-              child: BackdropFilter(
-                filter: _headerBlur,
-                child: const SizedBox.expand(),
+
+      final filters = isTablet ? _tabletFilters : _phoneFilters;
+      final List<double> rawStops = isTablet
+          ? <double>[0.0, body * 0.72, body + bleed * 0.45, height]
+          : <double>[
+              0.0,
+              body * 0.62,
+              body,
+              body + bleed * 0.34,
+              body + bleed * 0.68,
+              height,
+            ];
+
+      double snap(double y) => (y * dpr).roundToDouble() / dpr;
+
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          if (!disableBlur)
+            for (var i = 0; i < filters.length; i++)
+              if (snap(rawStops[i + 1]) - snap(rawStops[i]) > 0)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: snap(rawStops[i]),
+                  height: snap(rawStops[i + 1]) - snap(rawStops[i]),
+                  child: ClipRect(
+                    child: BackdropFilter(
+                      filter: filters[i],
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                ),
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: [
+                    0.0,
+                    edge * 0.55,
+                    edge,
+                    edge + (1.0 - edge) * 0.5,
+                    1.0,
+                  ],
+                  colors: [
+                    tint.withValues(
+                      alpha: disableBlur ? .98 : (dark ? .86 : .84),
+                    ),
+                    tint.withValues(
+                      alpha: disableBlur ? .93 : (dark ? .72 : .68),
+                    ),
+                    tint.withValues(
+                      alpha: disableBlur ? .68 : (dark ? .46 : .42),
+                    ),
+                    tint.withValues(
+                      alpha: disableBlur ? .28 : (dark ? .18 : .16),
+                    ),
+                    tint.withValues(alpha: 0),
+                  ],
+                ),
               ),
             ),
           ),
-        Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: [0, edge * .6, edge, 1],
-                colors: [
-                  tint.withValues(alpha: disableBlur ? .98 : (dark ? .86 : .88)),
-                  tint.withValues(alpha: disableBlur ? .94 : (dark ? .72 : .74)),
-                  tint.withValues(alpha: disableBlur ? .70 : (dark ? .40 : .40)),
-                  tint.withValues(alpha: 0),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ]);
+        ],
+      );
     });
   }
 }

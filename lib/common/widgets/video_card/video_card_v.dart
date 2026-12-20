@@ -94,39 +94,32 @@ class VideoCardV extends StatelessWidget {
             onTap: onPushDetail,
             onLongPress: onLongPress,
             onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
-            borderRadius: const .all(.circular(12)),
+            borderRadius: const .all(.circular(16)),
             child: Column(
               crossAxisAlignment: .start,
               children: [
-                AspectRatio(
-                  aspectRatio: Style.aspectRatio,
-                  child: LayoutBuilder(
-                    builder: (context, boxConstraints) {
-                      double maxWidth = boxConstraints.maxWidth;
-                      double maxHeight = boxConstraints.maxHeight;
-                      return Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          NetworkImgLayer(
-                            src: videoItem.cover,
-                            width: maxWidth,
-                            height: maxHeight,
-                            borderRadius: const .vertical(top: .circular(12)),
-                          ),
-                          if (videoItem.duration > 0)
-                            PBadge(
-                              bottom: 6,
-                              right: 7,
-                              size: .small,
-                              type: .gray,
-                              text: DurationUtils.formatDuration(
-                                videoItem.duration,
-                              ),
-                            ),
-                        ],
-                      );
-                    },
-                  ),
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    AspectRatio(
+                      aspectRatio: Style.aspectRatio,
+                      child: NetworkImgLayer.adaptive(
+                        src: videoItem.cover,
+                        borderRadius: BorderRadius.zero,
+                        fadeInDuration: Duration.zero,
+                      ),
+                    ),
+                    if (videoItem.duration > 0)
+                      PBadge(
+                        bottom: 6,
+                        right: 7,
+                        size: .small,
+                        type: .gray,
+                        text: DurationUtils.formatDuration(
+                          videoItem.duration,
+                        ),
+                      ),
+                  ],
                 ),
                 content(context),
               ],
@@ -150,71 +143,75 @@ class VideoCardV extends StatelessWidget {
   }
 
   Widget content(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const .fromLTRB(6, 5, 6, 5),
-      child: Column(
-        crossAxisAlignment: .start,
-        children: [
-          Text(
-            videoItem.title,
-            maxLines: 2,
-            overflow: .ellipsis,
-            style: const TextStyle(height: 1.38),
-          ),
-          const SizedBox(height: 3),
-          videoStat(theme),
-          Row(
-            spacing: 2,
-            children: [
-              if (videoItem.goto == 'bangumi')
-                PBadge(
-                  text: videoItem.pgcBadge,
-                  isStack: false,
-                  size: .small,
-                  type: .line_primary,
-                  fontSize: 9,
-                ),
-              if (videoItem.rcmdReason != null)
-                PBadge(
-                  text: videoItem.rcmdReason,
-                  isStack: false,
-                  size: .small,
-                  type: .secondary,
-                ),
-              if (videoItem.goto == 'picture')
-                const PBadge(
-                  text: '动态',
-                  isStack: false,
-                  size: .small,
-                  type: .line_primary,
-                  fontSize: 9,
-                ),
-              if (videoItem.isFollowed)
-                const PBadge(
-                  text: '已关注',
-                  isStack: false,
-                  size: .small,
-                  type: .secondary,
-                ),
-              Expanded(
-                flex: 1,
-                child: Text(
-                  videoItem.owner.name.toString(),
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  semanticsLabel: 'UP：${videoItem.owner.name}',
-                  style: TextStyle(
-                    height: 1.5,
-                    fontSize: theme.textTheme.labelMedium!.fontSize,
-                    color: theme.colorScheme.outline,
+    final colorScheme = ColorScheme.of(context);
+    final textTheme = TextTheme.of(context);
+    return Expanded(
+      child: Padding(
+        padding: const .fromLTRB(6, 5, 6, 5),
+        child: Column(
+          crossAxisAlignment: .start,
+          children: [
+            Expanded(
+              child: Text(
+                videoItem.title,
+                maxLines: 2,
+                overflow: .ellipsis,
+                style: const TextStyle(height: 1.38),
+              ),
+            ),
+            videoStat(colorScheme, textTheme),
+            Row(
+              spacing: 2,
+              children: [
+                if (videoItem.goto == 'bangumi')
+                  PBadge(
+                    text: videoItem.pgcBadge,
+                    isStack: false,
+                    size: .small,
+                    type: .line_primary,
+                    fontSize: 9,
+                  ),
+                if (videoItem.rcmdReason != null)
+                  PBadge(
+                    text: videoItem.rcmdReason,
+                    isStack: false,
+                    size: .small,
+                    type: .secondary,
+                  ),
+                if (videoItem.goto == 'picture')
+                  const PBadge(
+                    text: '动态',
+                    isStack: false,
+                    size: .small,
+                    type: .line_primary,
+                    fontSize: 9,
+                  ),
+                if (videoItem.isFollowed)
+                  const PBadge(
+                    text: '已关注',
+                    isStack: false,
+                    size: .small,
+                    type: .secondary,
+                  ),
+                Expanded(
+                  flex: 1,
+                  child: Text(
+                    videoItem.owner.name.toString(),
+                    maxLines: 1,
+                    overflow: .ellipsis,
+                    semanticsLabel: 'UP：${videoItem.owner.name}',
+                    style: TextStyle(
+                      height: 1.5,
+                      fontSize: textTheme.labelMedium!.fontSize,
+                      color: colorScheme.outline,
+                    ),
                   ),
                 ),
-              ),
-              if (videoItem.goto == 'av') const SizedBox(width: 10),
-            ],
-          ),
-        ],
+                if (videoItem.goto == 'av') const SizedBox(width: 10),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -222,7 +219,7 @@ class VideoCardV extends StatelessWidget {
   static final shortFormat = DateFormat('M-d');
   static final longFormat = DateFormat('yy-M-d');
 
-  Widget videoStat(ThemeData theme) {
+  Widget videoStat(ColorScheme colorScheme, TextTheme textTheme) {
     return Row(
       children: [
         StatWidget(
@@ -242,8 +239,8 @@ class VideoCardV extends StatelessWidget {
             maxLines: 1,
             TextSpan(
               style: TextStyle(
-                fontSize: theme.textTheme.labelSmall!.fontSize,
-                color: theme.colorScheme.outline.withValues(alpha: 0.8),
+                fontSize: textTheme.labelSmall!.fontSize,
+                color: colorScheme.outline.withValues(alpha: 0.8),
               ),
               text: DateFormatUtils.dateFormat(
                 videoItem.pubdate,
