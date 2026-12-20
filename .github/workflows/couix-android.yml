@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'lib/**'
+      - 'shaders/**'
       - 'android/**'
       - 'pubspec.*'
       - '.github/workflows/couix-android.yml'

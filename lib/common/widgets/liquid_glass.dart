@@ -1,4 +1,4 @@
-import 'dart:ui' show ImageFilter, TileMode;
+import 'dart:ui' show FragmentProgram, FragmentShader, ImageFilter, TileMode;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -26,13 +26,8 @@ class LiquidGlass extends StatelessWidget {
     if (!capsule) {
       return Stack(
         fit: StackFit.passthrough,
-        clipBehavior: Clip.none,
         children: [
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            bottom: -_HeaderFrost.bleed,
+          Positioned.fill(
             child: IgnorePointer(
               child: RepaintBoundary(
                 child: _HeaderFrost(
@@ -103,13 +98,14 @@ class LiquidGlass extends StatelessWidget {
   );
 }
 
-/// Progressive defocus (variable-sigma) backdrop blur for the floating header.
+/// Single-pass continuous per-pixel optical defocus blur for the floating
+/// header, strictly confined to the header bounds so un-scrolled first-row
+/// cards are never obscured.
 ///
-/// Uses disjoint, pixel-snapped horizontal bands with [TileMode.clamp] so total
-/// blurred pixel area stays 1x (no chained/stacked blur passes) while smoothly
-/// tapering blur radius from full defocus behind the status/tab bar down to
-/// crisp feed content across the [bleed] feather zone.
-class _HeaderFrost extends StatelessWidget {
+/// Uses an Impeller GLSL [FragmentShader] (`shaders/defocus_blur.frag`) via
+/// [ImageFilter.shader] for zero-banding progressive bokeh defocus; falls back
+/// to a single [ImageFilter.blur] on non-Impeller backends.
+class _HeaderFrost extends StatefulWidget {
   const _HeaderFrost({
     required this.tint,
     required this.dark,
@@ -122,100 +118,115 @@ class _HeaderFrost extends StatelessWidget {
   final bool disableBlur;
   final bool isTablet;
 
-  static const bleed = 26.0;
+  @override
+  State<_HeaderFrost> createState() => _HeaderFrostState();
+}
 
-  // Phone: 5 progressive defocus bands (total 1x area, zero stacked passes).
-  static final _phoneFilters = <ImageFilter>[
-    ImageFilter.blur(sigmaX: 14.0, sigmaY: 14.0, tileMode: TileMode.clamp),
-    ImageFilter.blur(sigmaX: 9.5, sigmaY: 9.5, tileMode: TileMode.clamp),
-    ImageFilter.blur(sigmaX: 5.5, sigmaY: 5.5, tileMode: TileMode.clamp),
-    ImageFilter.blur(sigmaX: 2.6, sigmaY: 2.6, tileMode: TileMode.clamp),
-    ImageFilter.blur(sigmaX: 1.0, sigmaY: 1.0, tileMode: TileMode.clamp),
-  ];
+class _HeaderFrostState extends State<_HeaderFrost> {
+  static Future<FragmentProgram?>? _programFuture;
+  static FragmentProgram? _cachedProgram;
 
-  // Tablet: 3 lightweight bands to keep high-res framebuffers smooth at 120Hz.
-  static final _tabletFilters = <ImageFilter>[
-    ImageFilter.blur(sigmaX: 9.0, sigmaY: 9.0, tileMode: TileMode.clamp),
-    ImageFilter.blur(sigmaX: 4.5, sigmaY: 4.5, tileMode: TileMode.clamp),
-    ImageFilter.blur(sigmaX: 1.5, sigmaY: 1.5, tileMode: TileMode.clamp),
-  ];
+  static final _fallbackBlur = ImageFilter.blur(
+    sigmaX: 12,
+    sigmaY: 12,
+    tileMode: TileMode.clamp,
+  );
+
+  FragmentShader? _shader;
+
+  @override
+  void initState() {
+    super.initState();
+    _initShader();
+  }
+
+  void _initShader() {
+    if (!ImageFilter.isShaderFilterSupported) return;
+    final cached = _cachedProgram;
+    if (cached != null) {
+      _shader = cached.fragmentShader();
+      return;
+    }
+    _programFuture ??= FragmentProgram.fromAsset('shaders/defocus_blur.frag')
+        .then<FragmentProgram?>((program) {
+          _cachedProgram = program;
+          return program;
+        })
+        .catchError((Object _) => null);
+    _programFuture!.then((program) {
+      if (!mounted || program == null || _shader != null) return;
+      setState(() {
+        _shader = program.fragmentShader();
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _shader?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    return LayoutBuilder(builder: (context, bounds) {
-      final height = bounds.maxHeight;
-      if (height <= bleed) return const SizedBox.shrink();
-      final body = height - bleed;
-      final edge = body / height;
+    final disableBlur = widget.disableBlur;
+    final dark = widget.dark;
+    final tint = widget.tint;
+    final maxRadiusDp = widget.isTablet ? 8.5 : 11.0;
 
-      final filters = isTablet ? _tabletFilters : _phoneFilters;
-      final List<double> rawStops = isTablet
-          ? <double>[0.0, body * 0.72, body + bleed * 0.45, height]
-          : <double>[
-              0.0,
-              body * 0.62,
-              body,
-              body + bleed * 0.34,
-              body + bleed * 0.68,
-              height,
-            ];
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final height = bounds.maxHeight;
+        if (height <= 0) return const SizedBox.shrink();
 
-      double snap(double y) => (y * dpr).roundToDouble() / dpr;
+        final ImageFilter? filter;
+        if (disableBlur) {
+          filter = null;
+        } else if (_shader case final shader?) {
+          shader
+            ..setFloat(2, maxRadiusDp * dpr)
+            ..setFloat(3, height * dpr);
+          filter = ImageFilter.shader(shader);
+        } else {
+          filter = _fallbackBlur;
+        }
 
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          if (!disableBlur)
-            for (var i = 0; i < filters.length; i++)
-              if (snap(rawStops[i + 1]) - snap(rawStops[i]) > 0)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: snap(rawStops[i]),
-                  height: snap(rawStops[i + 1]) - snap(rawStops[i]),
-                  child: ClipRect(
-                    child: BackdropFilter(
-                      filter: filters[i],
-                      child: const SizedBox.expand(),
-                    ),
-                  ),
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            if (filter != null)
+              ClipRect(
+                child: BackdropFilter(
+                  filter: filter,
+                  child: const SizedBox.expand(),
                 ),
-          Positioned.fill(
-            child: DecoratedBox(
+              ),
+            DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  stops: [
-                    0.0,
-                    edge * 0.55,
-                    edge,
-                    edge + (1.0 - edge) * 0.5,
-                    1.0,
-                  ],
+                  stops: const [0.0, 0.50, 0.85, 1.0],
                   colors: [
                     tint.withValues(
-                      alpha: disableBlur ? .98 : (dark ? .86 : .84),
+                      alpha: disableBlur ? .98 : (dark ? .82 : .78),
                     ),
                     tint.withValues(
-                      alpha: disableBlur ? .93 : (dark ? .72 : .68),
+                      alpha: disableBlur ? .92 : (dark ? .60 : .56),
                     ),
                     tint.withValues(
-                      alpha: disableBlur ? .68 : (dark ? .46 : .42),
-                    ),
-                    tint.withValues(
-                      alpha: disableBlur ? .28 : (dark ? .18 : .16),
+                      alpha: disableBlur ? .58 : (dark ? .26 : .24),
                     ),
                     tint.withValues(alpha: 0),
                   ],
                 ),
               ),
             ),
-          ),
-        ],
-      );
-    });
+          ],
+        );
+      },
+    );
   }
 }
 
