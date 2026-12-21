@@ -275,9 +275,6 @@ flutter:
     - path: assets/images/paycoins/
     - path: assets/shaders/
 
-  shaders:
-    - shaders/defocus_blur.frag
-
   fonts:
     - family: digital_id_num
       fonts:

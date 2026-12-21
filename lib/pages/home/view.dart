@@ -162,29 +162,66 @@ class _HomePageState extends CommonPageState<HomePage>
         !_mainController.useSideBar && MediaQuery.isPortraitOf(context);
     final toolbar = hasToolbar ? _buildCollapsibleToolbar(customAppBar()) : null;
     final tabBarHeight = _homeController.tabs.length > 1 ? 52.0 : 6.0;
+    final baseHeaderHeight = topInset + tabBarHeight;
     final staticInsetHeight =
-        topInset + (hasToolbar ? Style.topBarHeight : 0.0) + tabBarHeight;
+        baseHeaderHeight + (hasToolbar ? Style.topBarHeight : 0.0);
+
+    final insetBody = ScrollHeaderInset(height: staticInsetHeight, child: body);
+    final Widget defocusedBody;
+    if (hasToolbar && _homeController.hideTopBar) {
+      if (_mainController.barOffset case final offset?) {
+        defocusedBody = Obx(
+          () => TopDefocusBlur(
+            blurHeight:
+                baseHeaderHeight +
+                (Style.topBarHeight - offset.value).clamp(0.0, Style.topBarHeight),
+            child: insetBody,
+          ),
+        );
+      } else if (_homeController.showTopBar case final visible?) {
+        defocusedBody = Obx(
+          () => TweenAnimationBuilder<double>(
+            tween: Tween(
+              end: visible.value
+                  ? baseHeaderHeight + Style.topBarHeight
+                  : baseHeaderHeight,
+            ),
+            duration: const Duration(milliseconds: 320),
+            curve: Curves.easeOutCubic,
+            child: insetBody,
+            builder: (context, h, child) =>
+                TopDefocusBlur(blurHeight: h, child: child!),
+          ),
+        );
+      } else {
+        defocusedBody = TopDefocusBlur(
+          blurHeight: staticInsetHeight,
+          child: insetBody,
+        );
+      }
+    } else {
+      defocusedBody = TopDefocusBlur(
+        blurHeight: staticInsetHeight,
+        child: insetBody,
+      );
+    }
 
     return Stack(
       fit: StackFit.expand,
       children: [
-        ScrollHeaderInset(height: staticInsetHeight, child: body),
+        defocusedBody,
         Positioned(
           top: 0,
           left: 0,
           right: 0,
-          child: RepaintBoundary(
-            child: LiquidGlass(
-              child: Padding(
-                padding: EdgeInsets.only(top: topInset),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ?toolbar,
-                    tabBar,
-                  ],
-                ),
-              ),
+          child: Padding(
+            padding: EdgeInsets.only(top: topInset),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ?toolbar,
+                tabBar,
+              ],
             ),
           ),
         ),
