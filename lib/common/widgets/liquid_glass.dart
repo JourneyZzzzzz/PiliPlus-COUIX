@@ -207,16 +207,19 @@ class _HeaderFrostState extends State<_HeaderFrost> {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  stops: const [0.0, 0.50, 0.85, 1.0],
+                  stops: const [0.0, 0.38, 0.68, 0.88, 1.0],
                   colors: [
                     tint.withValues(
-                      alpha: disableBlur ? .98 : (dark ? .82 : .78),
+                      alpha: disableBlur ? .98 : (dark ? .82 : .80),
                     ),
                     tint.withValues(
-                      alpha: disableBlur ? .92 : (dark ? .60 : .56),
+                      alpha: disableBlur ? .90 : (dark ? .62 : .58),
                     ),
                     tint.withValues(
-                      alpha: disableBlur ? .58 : (dark ? .26 : .24),
+                      alpha: disableBlur ? .56 : (dark ? .30 : .26),
+                    ),
+                    tint.withValues(
+                      alpha: disableBlur ? .18 : (dark ? .08 : .07),
                     ),
                     tint.withValues(alpha: 0),
                   ],

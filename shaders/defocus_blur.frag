@@ -27,9 +27,10 @@ void main() {
     vec2 uv = fragCoord / safeSize;
 
     // Continuous vertical defocus profile: full bokeh behind status bar and
-    // upper tab bar, easing smoothly to 0.0 right at the bottom edge.
+    // upper header, easing smoothly to 0.0 across the lower tab feather zone.
     float yNorm = clamp(fragCoord.y / max(uHeaderHeight, 1.0), 0.0, 1.0);
-    float strength = 1.0 - smoothstep(0.42, 1.0, yNorm);
+    float strength = 1.0 - smoothstep(0.28, 1.0, yNorm);
+    strength = strength * strength;
 
     vec2 sampleUv = uv;
 #ifdef IMPELLER_TARGET_OPENGLES
