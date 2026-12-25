@@ -275,6 +275,10 @@ flutter:
     - path: assets/images/paycoins/
     - path: assets/shaders/
 
+  shaders:
+    - shaders/liquid_glass_bar.frag
+    - shaders/liquid_glass_lens.frag
+
   fonts:
     - family: digital_id_num
       fonts:

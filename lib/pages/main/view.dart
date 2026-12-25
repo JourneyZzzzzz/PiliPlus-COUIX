@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/floating_navigation_bar.dart';
 import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
+import 'package:PiliPlus/common/widgets/glasmio_liquid_glass.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/main_layout.dart';
 import 'package:PiliPlus/common/widgets/route_aware_mixin.dart';
@@ -32,6 +33,7 @@ class MainApp extends StatefulWidget {
 class _MainAppState extends PopScopeState<MainApp>
     with RouteAware, RouteAwareMixin, WidgetsBindingObserver {
   final _mainController = Get.put(MainController());
+  final _glassBackdropController = GlassBackdropController();
   late EdgeInsets _padding;
   late ColorScheme _colorScheme;
   Brightness? _brightness;
@@ -359,11 +361,17 @@ class _MainAppState extends PopScopeState<MainApp>
       padding = .only(top: _padding.top, right: _padding.right);
     }
 
-    child = Material(
-      child: MainLayout(
-        sideBar: sideBar,
-        bottomNav: bottomNav,
-        body: Padding(padding: padding, child: child),
+    child = GlassBackdropScope(
+      controller: _glassBackdropController,
+      child: Material(
+        child: MainLayout(
+          sideBar: sideBar,
+          bottomNav: bottomNav,
+          body: GlassBackdropSource(
+            controller: _glassBackdropController,
+            child: Padding(padding: padding, child: child),
+          ),
+        ),
       ),
     );
 

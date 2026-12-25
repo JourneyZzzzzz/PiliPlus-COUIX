@@ -1,0 +1,111 @@
+name: PiliPlus LiquidGlass Android
+on:
+  workflow_dispatch:
+  push:
+    branches: [liquidglass]
+    paths:
+      - 'lib/**'
+      - 'shaders/**'
+      - 'android/**'
+      - 'pubspec.*'
+      - '.github/workflows/liquidglass-android.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: '21'
+          cache: 'gradle'
+          cache-dependency-path: |
+            android/*.gradle*
+            android/app/*.gradle*
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: pubspec.yaml
+          channel: stable
+      - name: Apply PiliPlus SDK and dependency patches
+        shell: pwsh
+        run: lib/scripts/patch.ps1 android
+      - name: Generate build metadata
+        shell: pwsh
+        run: lib/scripts/build.ps1 android
+      - name: Stamp monotonic LiquidGlass version
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re
+
+          run_num = int(os.environ['GITHUB_RUN_NUMBER'])
+          with open('pili_release.json', 'r', encoding='utf-8-sig') as f:
+              data = json.load(f)
+
+          base = data['pili.name'].split('-', 1)[0]
+          short_sha = data['pili.hash'][:7]
+          new_code = int(data['pili.code']) + run_num
+          new_name = f'{base}-lg.{run_num}-{short_sha}'
+
+          data['pili.name'] = new_name
+          data['pili.code'] = new_code
+          with open('pili_release.json', 'w', encoding='utf-8') as f:
+              json.dump(data, f, separators=(',', ':'))
+
+          with open('pubspec.yaml', 'r', encoding='utf-8-sig') as f:
+              pub = f.read()
+          pub_new, n = re.subn(
+              r'(?m)^version:\s*.*$',
+              f'version: {new_name}+{new_code}',
+              pub,
+              count=1,
+          )
+          assert n == 1, 'version line not found in pubspec.yaml'
+          with open('pubspec.yaml', 'w', encoding='utf-8') as f:
+              f.write(pub_new)
+
+          print(f'Stamped LiquidGlass version: {new_name}+{new_code}')
+          PY
+      - name: Configure fixed release signing
+        shell: bash
+        env:
+          COUIX_KEYSTORE_B64: ${{ secrets.COUIX_KEYSTORE_B64 }}
+          COUIX_KEYSTORE_PASS: ${{ secrets.COUIX_KEYSTORE_PASS }}
+          COUIX_KEY_ALIAS: ${{ secrets.COUIX_KEY_ALIAS }}
+          COUIX_KEY_PASS: ${{ secrets.COUIX_KEY_PASS }}
+        run: |
+          set -euo pipefail
+          if [ -n "${COUIX_KEYSTORE_B64:-}" ] && [ -n "${COUIX_KEYSTORE_PASS:-}" ] && [ -n "${COUIX_KEY_ALIAS:-}" ] && [ -n "${COUIX_KEY_PASS:-}" ]; then
+            printf '%s' "$COUIX_KEYSTORE_B64" | base64 -d > android/app/couix-release.jks
+            printf 'storeFile=couix-release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+              "$COUIX_KEYSTORE_PASS" "$COUIX_KEY_ALIAS" "$COUIX_KEY_PASS" > android/key.properties
+          fi
+      - name: Build ARM64 release APK
+        run: flutter build apk --release --split-per-abi --target-platform android-arm64 --no-pub --dart-define-from-file=pili_release.json
+      - name: Verify signature and package identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          build_tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$build_tools/apksigner" verify "$apk"
+          "$build_tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/lg-badging"
+          grep -F "package: name='com.piliplus.liquidglass'" "$RUNNER_TEMP/lg-badging"
+          grep -F "application-label:'PiliPlus LiquidGlass'" "$RUNNER_TEMP/lg-badging"
+          cp "$apk" PiliPlus-LiquidGlass-arm64-v8a.apk
+          sha256sum PiliPlus-LiquidGlass-arm64-v8a.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PiliPlus-LiquidGlass-arm64-v8a.apk
+          path: PiliPlus-LiquidGlass-arm64-v8a.apk
+          archive: false
+          if-no-files-found: error
