@@ -73,6 +73,9 @@ class GlasmioSurface extends StatefulWidget {
     this.prominentTint,
     this.prominentOpacity = 0.78,
     this.disableGlass = false,
+    this.primaryCapsule,
+    this.secondaryCapsule,
+    this.unionSmoothness = 0.0,
   });
 
   final double cornerRadius;
@@ -83,6 +86,9 @@ class GlasmioSurface extends StatefulWidget {
   final Color? prominentTint;
   final double prominentOpacity;
   final bool disableGlass;
+  final Rect? primaryCapsule;
+  final Rect? secondaryCapsule;
+  final double unionSmoothness;
 
   @override
   State<GlasmioSurface> createState() => _GlasmioSurfaceState();
@@ -142,6 +148,9 @@ class _GlasmioSurfaceState extends State<GlasmioSurface> {
       prominentTint: widget.prominentTint,
       prominentOpacity: widget.prominentOpacity,
       lens: widget.lens,
+      primaryCapsule: widget.primaryCapsule,
+      secondaryCapsule: widget.secondaryCapsule,
+      unionSmoothness: widget.unionSmoothness,
       shaderVersion: GlasmioShaderRegistry.readyVersion.value,
       child: widget.child,
     );
@@ -228,6 +237,9 @@ class _GlasmioSurfaceRenderWidget extends SingleChildRenderObjectWidget {
     required this.prominentTint,
     required this.prominentOpacity,
     required this.lens,
+    required this.primaryCapsule,
+    required this.secondaryCapsule,
+    required this.unionSmoothness,
     required this.shaderVersion,
     required super.child,
   });
@@ -243,6 +255,9 @@ class _GlasmioSurfaceRenderWidget extends SingleChildRenderObjectWidget {
   final Color? prominentTint;
   final double prominentOpacity;
   final GlasmioLensState lens;
+  final Rect? primaryCapsule;
+  final Rect? secondaryCapsule;
+  final double unionSmoothness;
   final int shaderVersion;
 
   @override
@@ -259,6 +274,9 @@ class _GlasmioSurfaceRenderWidget extends SingleChildRenderObjectWidget {
       prominentTint: prominentTint,
       prominentOpacity: prominentOpacity,
       lens: lens,
+      primaryCapsule: primaryCapsule,
+      secondaryCapsule: secondaryCapsule,
+      unionSmoothness: unionSmoothness,
       shaderVersion: shaderVersion,
     );
   }
@@ -280,6 +298,9 @@ class _GlasmioSurfaceRenderWidget extends SingleChildRenderObjectWidget {
       ..prominentTint = prominentTint
       ..prominentOpacity = prominentOpacity
       ..lens = lens
+      ..primaryCapsule = primaryCapsule
+      ..secondaryCapsule = secondaryCapsule
+      ..unionSmoothness = unionSmoothness
       ..shaderVersion = shaderVersion;
   }
 }
@@ -297,6 +318,9 @@ class _RenderGlasmioSurface extends RenderProxyBox {
     required Color? prominentTint,
     required double prominentOpacity,
     required GlasmioLensState lens,
+    required Rect? primaryCapsule,
+    required Rect? secondaryCapsule,
+    required double unionSmoothness,
     required int shaderVersion,
   }) : _controller = controller,
        _cornerRadius = cornerRadius,
@@ -309,6 +333,9 @@ class _RenderGlasmioSurface extends RenderProxyBox {
        _prominentTint = prominentTint,
        _prominentOpacity = prominentOpacity,
        _lens = lens,
+       _primaryCapsule = primaryCapsule,
+       _secondaryCapsule = secondaryCapsule,
+       _unionSmoothness = unionSmoothness,
        _shaderVersion = shaderVersion;
 
   GlasmioBackdropController _controller;
@@ -388,6 +415,27 @@ class _RenderGlasmioSurface extends RenderProxyBox {
     markNeedsCompositedLayerUpdate();
   }
 
+  Rect? _primaryCapsule;
+  set primaryCapsule(Rect? value) {
+    if (_primaryCapsule == value) return;
+    _primaryCapsule = value;
+    markNeedsCompositedLayerUpdate();
+  }
+
+  Rect? _secondaryCapsule;
+  set secondaryCapsule(Rect? value) {
+    if (_secondaryCapsule == value) return;
+    _secondaryCapsule = value;
+    markNeedsCompositedLayerUpdate();
+  }
+
+  double _unionSmoothness;
+  set unionSmoothness(double value) {
+    if (_unionSmoothness == value) return;
+    _unionSmoothness = value;
+    markNeedsCompositedLayerUpdate();
+  }
+
   int _shaderVersion;
   set shaderVersion(int value) {
     if (_shaderVersion == value) return;
@@ -420,6 +468,9 @@ class _RenderGlasmioSurface extends RenderProxyBox {
       ..prominentTint = _prominentTint
       ..prominentOpacity = _prominentOpacity
       ..lens = _lens
+      ..primaryCapsule = _primaryCapsule
+      ..secondaryCapsule = _secondaryCapsule
+      ..unionSmoothness = _unionSmoothness
       ..shaderVersion = _shaderVersion;
     return nextLayer;
   }
@@ -537,6 +588,27 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
   set lens(GlasmioLensState value) {
     if (_lens == value) return;
     _lens = value;
+    markNeedsAddToScene();
+  }
+
+  Rect? _primaryCapsule;
+  set primaryCapsule(Rect? value) {
+    if (_primaryCapsule == value) return;
+    _primaryCapsule = value;
+    markNeedsAddToScene();
+  }
+
+  Rect? _secondaryCapsule;
+  set secondaryCapsule(Rect? value) {
+    if (_secondaryCapsule == value) return;
+    _secondaryCapsule = value;
+    markNeedsAddToScene();
+  }
+
+  double _unionSmoothness = 0.0;
+  set unionSmoothness(double value) {
+    if (_unionSmoothness == value) return;
+    _unionSmoothness = value;
     markNeedsAddToScene();
   }
 
@@ -738,6 +810,18 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
       ..setFloat(19, tint != null ? tint.g : 0.0)
       ..setFloat(20, tint != null ? tint.b : 0.0)
       ..setFloat(21, tint != null ? _prominentOpacity.clamp(0.0, 1.0) : 0.0)
+      // Slot 22..25: uPrimaryCapsule (cx, cy, w, h)
+      ..setFloat(22, _primaryCapsule?.center.dx ?? 0.0)
+      ..setFloat(23, _primaryCapsule?.center.dy ?? 0.0)
+      ..setFloat(24, _primaryCapsule?.width ?? 0.0)
+      ..setFloat(25, _primaryCapsule?.height ?? 0.0)
+      // Slot 26..29: uSecondaryCapsule (cx, cy, w, h)
+      ..setFloat(26, _secondaryCapsule?.center.dx ?? 0.0)
+      ..setFloat(27, _secondaryCapsule?.center.dy ?? 0.0)
+      ..setFloat(28, _secondaryCapsule?.width ?? 0.0)
+      ..setFloat(29, _secondaryCapsule?.height ?? 0.0)
+      // Slot 30: uUnionSmoothness
+      ..setFloat(30, _unionSmoothness.clamp(0.0, 64.0))
       // Samplers
       ..setImageSampler(0, capture.images.sharp)
       ..setImageSampler(1, capture.images.blurred);
@@ -753,20 +837,38 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
   ui.Picture _recordFallbackPicture() {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
-    final rect = Offset.zero & _size;
-    final rrect = RRect.fromRectAndRadius(rect, Radius.circular(_cornerRadius));
     final fillColor = _prominentTint != null
         ? _prominentTint!.withValues(alpha: _prominentOpacity)
-        : (_dark ? const Color(0xD81C1C22) : const Color(0xE8F7F8FA));
-    canvas
-      ..drawRRect(rrect, Paint()..color = fillColor)
-      ..drawRRect(
-        rrect.deflate(0.5),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.0
-          ..color = Colors.white.withValues(alpha: _dark ? 0.22 : 0.85),
+        : (_dark ? const Color(0xCC242428) : const Color(0xF2FFFFFF));
+    final fillPaint = Paint()..color = fillColor;
+    final innerRimPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0
+      ..color = Colors.white.withValues(alpha: _dark ? 0.20 : 0.88);
+    final outerEdgePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.75
+      ..color = _dark
+          ? Colors.white.withValues(alpha: 0.14)
+          : Colors.black.withValues(alpha: 0.08);
+
+    void drawCapsule(Rect rect) {
+      final double r = _cornerRadius.clamp(
+        0.0,
+        (rect.width < rect.height ? rect.width : rect.height) * 0.5,
       );
+      final rrect = RRect.fromRectAndRadius(rect, Radius.circular(r));
+      canvas
+        ..drawRRect(rrect, fillPaint)
+        ..drawRRect(rrect.deflate(0.8), innerRimPaint)
+        ..drawRRect(rrect.deflate(0.35), outerEdgePaint);
+    }
+
+    drawCapsule(_primaryCapsule ?? (Offset.zero & _size));
+    final secondary = _secondaryCapsule;
+    if (secondary != null && secondary.width > 0.5 && secondary.height > 0.5) {
+      drawCapsule(secondary);
+    }
     return recorder.endRecording();
   }
 

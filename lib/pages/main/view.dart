@@ -330,16 +330,7 @@ class _MainAppState extends PopScopeState<MainApp>
 
   @override
   Widget build(BuildContext context) {
-    final pages = _mainController.navigationBars
-        .map(
-          (i) => i == NavigationBarType.home
-              ? i.page
-              : Padding(
-                  padding: EdgeInsets.only(top: _padding.top),
-                  child: i.page,
-                ),
-        )
-        .toList();
+    final pages = _mainController.navigationBars.map((i) => i.page).toList();
     Widget child;
     if (_mainController.mainTabBarView) {
       child = TabBarView(

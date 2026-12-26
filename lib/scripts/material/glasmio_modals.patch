@@ -1,0 +1,321 @@
+diff --git a/lib/src/dialog.dart b/lib/src/dialog.dart
+index 77b3bb5..a5f9760 100644
+--- a/lib/src/dialog.dart
++++ b/lib/src/dialog.dart
+@@ -10,7 +10,9 @@
+ /// @docImport 'text_button.dart';
+ library;
+ 
+-import 'dart:ui' show SemanticsHitTestBehavior, SemanticsRole, clampDouble, lerpDouble;
++import 'dart:math' as math;
++import 'dart:ui'
++    show ImageFilter, SemanticsHitTestBehavior, SemanticsRole, TileMode, clampDouble, lerpDouble;
+ 
+ import 'package:cupertino_ui/cupertino_ui.dart';
+ import 'package:flutter/foundation.dart';
+@@ -291,6 +293,63 @@ class Dialog extends StatelessWidget {
+             : _avoidViewInsets(context, padding: effectivePadding, child: child!),
+       );
+     } else {
++      final ShapeBorder effectiveShape = shape ?? dialogTheme.shape ?? defaults.shape!;
++      final Color? effectiveBg =
++          backgroundColor ?? dialogTheme.backgroundColor ?? defaults.backgroundColor;
++      final double effectiveElevation = elevation ?? dialogTheme.elevation ?? defaults.elevation!;
++      final bool blurEnabled =
++          !MediaQuery.disableAnimationsOf(context) &&
++          effectiveBg != null &&
++          effectiveBg.a > 0.02 &&
++          effectiveBg.a < 0.99;
++
++      Widget dialogCard = Material(
++        color: effectiveBg,
++        elevation: blurEnabled ? 0.0 : effectiveElevation,
++        shadowColor: shadowColor ?? dialogTheme.shadowColor ?? defaults.shadowColor,
++        surfaceTintColor:
++            surfaceTintColor ?? dialogTheme.surfaceTintColor ?? defaults.surfaceTintColor,
++        shape: effectiveShape,
++        type: MaterialType.card,
++        clipBehavior: clipBehavior ?? dialogTheme.clipBehavior ?? defaults.clipBehavior!,
++        child: child,
++      );
++
++      if (blurEnabled) {
++        dialogCard = ClipPath(
++          clipper: ShapeBorderClipper(
++            shape: effectiveShape,
++            textDirection: Directionality.maybeOf(context),
++          ),
++          child: BackdropFilter(
++            filter: ImageFilter.blur(
++              sigmaX: 20.0,
++              sigmaY: 20.0,
++              tileMode: TileMode.clamp,
++            ),
++            child: dialogCard,
++          ),
++        );
++        if (effectiveElevation > 0.0) {
++          dialogCard = DecoratedBox(
++            decoration: ShapeDecoration(
++              shape: effectiveShape,
++              shadows: <BoxShadow>[
++                BoxShadow(
++                  color: Colors.black.withValues(
++                    alpha: theme.brightness == Brightness.dark ? 0.36 : 0.14,
++                  ),
++                  blurRadius: 24.0,
++                  spreadRadius: -2.0,
++                  offset: const Offset(0.0, 10.0),
++                ),
++              ],
++            ),
++            child: dialogCard,
++          );
++        }
++      }
++
+       dialogChild = _avoidViewInsets(
+         context,
+         padding: effectivePadding,
+@@ -298,17 +357,7 @@ class Dialog extends StatelessWidget {
+           alignment: alignment ?? dialogTheme.alignment ?? defaults.alignment!,
+           child: ConstrainedBox(
+             constraints: boxConstraints,
+-            child: Material(
+-              color: backgroundColor ?? dialogTheme.backgroundColor ?? defaults.backgroundColor,
+-              elevation: elevation ?? dialogTheme.elevation ?? defaults.elevation!,
+-              shadowColor: shadowColor ?? dialogTheme.shadowColor ?? defaults.shadowColor,
+-              surfaceTintColor:
+-                  surfaceTintColor ?? dialogTheme.surfaceTintColor ?? defaults.surfaceTintColor,
+-              shape: shape ?? dialogTheme.shape ?? defaults.shape!,
+-              type: MaterialType.card,
+-              clipBehavior: clipBehavior ?? dialogTheme.clipBehavior ?? defaults.clipBehavior!,
+-              child: child,
+-            ),
++            child: dialogCard,
+           ),
+         ),
+       );
+@@ -1374,7 +1423,30 @@ Widget _buildMaterialDialogTransitions(
+   Animation<double> secondaryAnimation,
+   Widget child,
+ ) {
+-  return child;
++  if (MediaQuery.disableAnimationsOf(context)) {
++    return child;
++  }
++  return AnimatedBuilder(
++    animation: animation,
++    child: child,
++    builder: (BuildContext context, Widget? child) {
++      if (animation.status == AnimationStatus.reverse) {
++        return child!;
++      }
++      // Glasmio docs/alert-motion.md: 404ms critically damped spring (omega = 22.855)
++      // scaling 1.20 -> 1.00 on entrance, identity scale fade on dismissal.
++      const double omegaT = 22.855 * 0.404;
++      final double tail = (1.0 + omegaT) * math.exp(-omegaT);
++      final double t = clampDouble(animation.value, 0.0, 1.0);
++      final double wt = omegaT * t;
++      final double rawDecay = (1.0 + wt) * math.exp(-wt);
++      final double decay = clampDouble((rawDecay - tail) / (1.0 - tail), 0.0, 1.0);
++      return Transform.scale(
++        scale: 1.0 + 0.20 * decay,
++        child: child,
++      );
++    },
++  );
+ }
+ 
+ // Wrapper that makes dialogs fill the entire window without insets or rounded corners.
+@@ -1854,19 +1926,23 @@ class DialogRoute<T> extends RawDialogRoute<T> {
+                return dialog;
+              },
+          barrierLabel: barrierLabel ?? MaterialLocalizations.of(context).modalBarrierDismissLabel,
+-         transitionDuration: animationStyle?.duration ?? const Duration(milliseconds: 150),
++         transitionDuration: animationStyle?.duration ?? const Duration(milliseconds: 404),
+          transitionBuilder: _buildMaterialDialogTransitions,
+        );
+ 
+   CurvedAnimation? _curvedAnimation;
+   final AnimationStyle? _animationStyle;
+ 
++  @override
++  Duration get reverseTransitionDuration =>
++      _animationStyle?.reverseDuration ?? const Duration(milliseconds: 180);
++
+   void _setAnimation(Animation<double> animation) {
+     if (_curvedAnimation?.parent != animation) {
+       _curvedAnimation?.dispose();
+       _curvedAnimation = CurvedAnimation(
+         parent: animation,
+-        curve: _animationStyle?.curve ?? Curves.easeOut,
++        curve: _animationStyle?.curve ?? const Interval(0.0, 0.42, curve: Curves.easeOut),
+         reverseCurve: _animationStyle?.reverseCurve ?? Curves.easeOut,
+       );
+     }
+diff --git a/lib/src/bottom_sheet.dart b/lib/src/bottom_sheet.dart
+index 91025d0..c4e51bb 100644
+--- a/lib/src/bottom_sheet.dart
++++ b/lib/src/bottom_sheet.dart
+@@ -6,7 +6,7 @@
+ library;
+ 
+ import 'dart:math' as math;
+-import 'dart:ui' show SemanticsHitTestBehavior;
++import 'dart:ui' show ImageFilter, SemanticsHitTestBehavior, TileMode;
+ 
+ import 'package:flutter/foundation.dart';
+ import 'package:flutter/gestures.dart';
+@@ -26,9 +26,9 @@ import 'theme.dart';
+ 
+ part 'generated/bottom_sheet_defaults_m3.g.dart';
+ 
+-const Duration _kBottomSheetEnterDuration = Duration(milliseconds: 250);
+-const Duration _kBottomSheetExitDuration = Duration(milliseconds: 200);
+-const Curve _kModalBottomSheetCurve = Easing.legacyDecelerate;
++const Duration _kBottomSheetEnterDuration = Duration(milliseconds: 344);
++const Duration _kBottomSheetExitDuration = Duration(milliseconds: 240);
++const Curve _kModalBottomSheetCurve = Curves.easeOutCubic;
+ const double _kMinFlingVelocity = 700.0;
+ const double _kCloseProgressThreshold = 0.5;
+ const double _kDefaultScrollControlDisabledMaxHeightRatio = 9.0 / 16.0;
+@@ -417,6 +417,12 @@ class _BottomSheetState<T extends BottomSheet> extends State<T> {
+       }
+     }
+ 
++    final bool blurEnabled =
++        !MediaQuery.disableAnimationsOf(context) &&
++        color != null &&
++        color.a > 0.02 &&
++        color.a < 0.99;
++
+     Widget bottomSheet = Material(
+       key: _childKey,
+       color: color,
+@@ -442,6 +448,23 @@ class _BottomSheetState<T extends BottomSheet> extends State<T> {
+       ),
+     );
+ 
++    if (blurEnabled) {
++      bottomSheet = ClipPath(
++        clipper: ShapeBorderClipper(
++          shape: shape ?? const RoundedRectangleBorder(),
++          textDirection: Directionality.maybeOf(context),
++        ),
++        child: BackdropFilter(
++          filter: ImageFilter.blur(
++            sigmaX: 22.0,
++            sigmaY: 22.0,
++            tileMode: TileMode.clamp,
++          ),
++          child: bottomSheet,
++        ),
++      );
++    }
++
+     if (constraints != null) {
+       bottomSheet = Align(
+         alignment: Alignment.bottomCenter,
+diff --git a/lib/src/popup_menu.dart b/lib/src/popup_menu.dart
+index a1d71f2..b2af1b8 100644
+--- a/lib/src/popup_menu.dart
++++ b/lib/src/popup_menu.dart
+@@ -794,30 +794,78 @@ class _PopupMenuState<T> extends State<_PopupMenu<T>> {
+       ),
+     );
+ 
++    final ShapeBorder? effectiveShape = widget.route.shape ?? popupMenuTheme.shape ?? defaults.shape;
++    final Color? effectiveColor = widget.route.color ?? popupMenuTheme.color ?? defaults.color;
++    final double effectiveElevation =
++        widget.route.elevation ?? popupMenuTheme.elevation ?? defaults.elevation!;
++    final bool blurEnabled =
++        !MediaQuery.disableAnimationsOf(context) &&
++        effectiveColor != null &&
++        effectiveColor.a > 0.02 &&
++        effectiveColor.a < 0.99;
++
+     return AnimatedBuilder(
+       animation: widget.route.animation!,
+       builder: (BuildContext context, Widget? child) {
++        Widget menuCard = Material(
++          shape: effectiveShape,
++          color: effectiveColor,
++          clipBehavior: widget.clipBehavior,
++          type: MaterialType.card,
++          elevation: blurEnabled ? 0.0 : effectiveElevation,
++          shadowColor:
++              widget.route.shadowColor ?? popupMenuTheme.shadowColor ?? defaults.shadowColor,
++          surfaceTintColor:
++              widget.route.surfaceTintColor ??
++              popupMenuTheme.surfaceTintColor ??
++              defaults.surfaceTintColor,
++          child: Align(
++            alignment: AlignmentDirectional.topEnd,
++            widthFactor: width.evaluate(widget.route.animation!),
++            heightFactor: height.evaluate(widget.route.animation!),
++            child: child,
++          ),
++        );
++
++        if (blurEnabled) {
++          final ShapeBorder clipShape = effectiveShape ?? const RoundedRectangleBorder();
++          menuCard = ClipPath(
++            clipper: ShapeBorderClipper(
++              shape: clipShape,
++              textDirection: Directionality.maybeOf(context),
++            ),
++            child: BackdropFilter(
++              filter: ImageFilter.blur(
++                sigmaX: 18.0,
++                sigmaY: 18.0,
++                tileMode: TileMode.clamp,
++              ),
++              child: menuCard,
++            ),
++          );
++          if (effectiveElevation > 0.0) {
++            menuCard = DecoratedBox(
++              decoration: ShapeDecoration(
++                shape: clipShape,
++                shadows: <BoxShadow>[
++                  BoxShadow(
++                    color: Colors.black.withValues(
++                      alpha: theme.brightness == Brightness.dark ? 0.36 : 0.12,
++                    ),
++                    blurRadius: 20.0,
++                    spreadRadius: -2.0,
++                    offset: const Offset(0.0, 8.0),
++                  ),
++                ],
++              ),
++              child: menuCard,
++            );
++          }
++        }
++
+         return FadeTransition(
+           opacity: opacity.animate(widget.route.animation!),
+-          child: Material(
+-            shape: widget.route.shape ?? popupMenuTheme.shape ?? defaults.shape,
+-            color: widget.route.color ?? popupMenuTheme.color ?? defaults.color,
+-            clipBehavior: widget.clipBehavior,
+-            type: MaterialType.card,
+-            elevation: widget.route.elevation ?? popupMenuTheme.elevation ?? defaults.elevation!,
+-            shadowColor:
+-                widget.route.shadowColor ?? popupMenuTheme.shadowColor ?? defaults.shadowColor,
+-            surfaceTintColor:
+-                widget.route.surfaceTintColor ??
+-                popupMenuTheme.surfaceTintColor ??
+-                defaults.surfaceTintColor,
+-            child: Align(
+-              alignment: AlignmentDirectional.topEnd,
+-              widthFactor: width.evaluate(widget.route.animation!),
+-              heightFactor: height.evaluate(widget.route.animation!),
+-              child: child,
+-            ),
+-          ),
++          child: menuCard,
+         );
+       },
+       child: child,

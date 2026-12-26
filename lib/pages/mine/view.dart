@@ -7,6 +7,7 @@ import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/player_bar.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/mine_tab_type.dart';
 import 'package:PiliPlus/models/common/nav_bar_config.dart';
@@ -84,39 +85,65 @@ class _MediaPageState extends CommonPageState<MinePage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return Column(
-      children: [
-        Padding(
-          padding: const .symmetric(vertical: 10),
-          child: _buildHeaderActions,
-        ),
-        Expanded(
-          child: Material(
-            type: .transparency,
-            child: refreshIndicator(
-              onRefresh: controller.onRefresh,
-              child: onBuild(
-                ListView(
-                  padding: .zero,
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  children: [
-                    _buildUserInfo(),
-                    _buildActions(),
-                    for (final tab in controller.mineTabs)
-                      switch (tab) {
-                        .favorite => Obx(_buildFav),
-                        .history => Obx(_buildHistory),
-                        .later => Obx(_buildLater),
-                        .sub => Obx(_buildSub),
-                      },
-                    const ViewSafeArea.bottom(minBottom: 100),
-                  ],
-                ),
+    final glasmio = GlasmioColors.of(context);
+    final double topInset = MediaQuery.paddingOf(context).top;
+    const double headerHeight = 56.0;
+    final double totalHeaderHeight = topInset + headerHeight;
+
+    final Widget scrollContent = Material(
+      type: .transparency,
+      child: refreshIndicator(
+        onRefresh: controller.onRefresh,
+        child: onBuild(
+          ListView(
+            padding: EdgeInsets.only(top: totalHeaderHeight + 6.0),
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: [
+              GlasmioGroupedCard(
+                margin: const EdgeInsets.fromLTRB(16.0, 2.0, 16.0, 10.0),
+                showDividers: false,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16.0),
+                    child: _buildUserInfo(),
+                  ),
+                ],
               ),
-            ),
+              GlasmioGroupedCard(
+                margin: const EdgeInsets.fromLTRB(16.0, 0.0, 16.0, 10.0),
+                showDividers: false,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8.0),
+                    child: _buildActions(),
+                  ),
+                ],
+              ),
+              for (final tab in controller.mineTabs)
+                switch (tab) {
+                  .favorite => Obx(_buildFav),
+                  .history => Obx(_buildHistory),
+                  .later => Obx(_buildLater),
+                  .sub => Obx(_buildSub),
+                },
+              const ViewSafeArea.bottom(minBottom: 100),
+            ],
           ),
         ),
-      ],
+      ),
+    );
+
+    return GlasmioBackdropHost(
+      sampledContent: GlasmioProgressiveTopBlur(
+        blurHeight: totalHeaderHeight + 28.0,
+        child: scrollContent,
+      ),
+      overlayContent: Positioned(
+        top: topInset + 6.0,
+        left: 0.0,
+        right: 0.0,
+        child: _buildHeaderActions(glasmio),
+      ),
     );
   }
 
@@ -142,84 +169,155 @@ class _MediaPageState extends CommonPageState<MinePage>
     );
   }
 
-  Widget get _buildHeaderActions {
-    const iconSize = 22.0;
+  Widget _buildHeaderActions(GlasmioColors glasmio) {
+    const iconSize = 20.0;
     const padding = EdgeInsets.all(8);
     const style = ButtonStyle(tapTargetSize: .shrinkWrap);
     return PlayerBar(
       left: widget.showBackBtn
-          ? const Padding(
-              padding: EdgeInsets.only(left: 8),
-              child: BackButton(),
+          ? Padding(
+              padding: const EdgeInsets.only(left: 16),
+              child: GlasmioGlassButton.icon(
+                size: GlasmioSpacing.headerButtonSize,
+                semanticLabel: '返回',
+                onTap: () => Navigator.of(context).maybePop(),
+                child: Icon(
+                  Icons.arrow_back_ios_new_rounded,
+                  size: 18,
+                  color: glasmio.content,
+                ),
+              ),
             )
-          : const SizedBox.shrink(),
-      right: Row(
-        spacing: 5,
-        mainAxisSize: .min,
-        children: [
-          if (!_mainController.hasHome) ...[
-            IconButton(
-              iconSize: iconSize,
-              padding: padding,
-              style: style,
-              tooltip: '搜索',
-              onPressed: () => Get.toNamed('/search'),
-              icon: const Icon(Icons.search),
+          : Padding(
+              padding: const EdgeInsets.only(left: 20),
+              child: Text(
+                '我的',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  color: glasmio.content,
+                ),
+              ),
             ),
-            msgBadge(_mainController),
+      right: Padding(
+        padding: const EdgeInsets.only(right: 16),
+        child: Row(
+          spacing: 8,
+          mainAxisSize: .min,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: const BorderRadius.all(
+                  Radius.circular(GlasmioSpacing.headerButtonSize * 0.5),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(
+                      alpha: glasmio.isDark ? 0.28 : 0.06,
+                    ),
+                    blurRadius: 12,
+                    spreadRadius: -2,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: SizedBox(
+                height: GlasmioSpacing.headerButtonSize,
+                child: GlasmioSurface(
+                  cornerRadius: GlasmioSpacing.headerButtonSize * 0.5,
+                  material: GlasmioMaterialPreset.regularSmall,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Row(
+                      mainAxisSize: .min,
+                      children: [
+                        if (!_mainController.hasHome) ...[
+                          IconButton(
+                            iconSize: iconSize,
+                            padding: padding,
+                            style: style,
+                            tooltip: '搜索',
+                            onPressed: () => Get.toNamed('/search'),
+                            icon: Icon(Icons.search, color: glasmio.content),
+                          ),
+                          msgBadge(_mainController),
+                        ],
+                        if (GStorage.reply != null)
+                          IconButton(
+                            iconSize: iconSize,
+                            padding: padding,
+                            style: style,
+                            tooltip: '评论记录',
+                            onPressed: () => Get.toNamed('/myReply'),
+                            icon: Icon(
+                              Icons.message_outlined,
+                              color: glasmio.content,
+                            ),
+                          ),
+                        Obx(
+                          () {
+                            final anonymity = MineController.anonymity.value;
+                            return IconButton(
+                              iconSize: iconSize,
+                              padding: padding,
+                              style: style,
+                              tooltip: "${anonymity ? '退出' : '进入'}无痕模式",
+                              onPressed: MineController.onChangeAnonymity,
+                              icon: Icon(
+                                anonymity
+                                    ? MdiIcons.incognito
+                                    : MdiIcons.incognitoOff,
+                                color: glasmio.content,
+                              ),
+                            );
+                          },
+                        ),
+                        IconButton(
+                          iconSize: iconSize,
+                          padding: padding,
+                          style: style,
+                          tooltip: '切换账号',
+                          onPressed: () =>
+                              LoginPageController.switchAccountDialog(context),
+                          icon: Icon(
+                            Icons.switch_account_outlined,
+                            color: glasmio.content,
+                          ),
+                        ),
+                        Obx(
+                          () => IconButton(
+                            iconSize: iconSize,
+                            padding: padding,
+                            style: style,
+                            tooltip: '切换至${controller.nextThemeType.label}主题',
+                            onPressed: controller.onChangeTheme,
+                            icon: IconTheme(
+                              data: IconThemeData(
+                                size: iconSize,
+                                color: glasmio.content,
+                              ),
+                              child: controller.themeType.value.icon,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            GlasmioGlassButton.icon(
+              size: GlasmioSpacing.headerButtonSize,
+              semanticLabel: '设置',
+              onTap: () => Get.toNamed('/setting', preventDuplicates: false),
+              child: Icon(
+                Icons.settings_outlined,
+                size: 21,
+                color: glasmio.content,
+              ),
+            ),
           ],
-          if (GStorage.reply != null)
-            IconButton(
-              iconSize: iconSize,
-              padding: padding,
-              style: style,
-              tooltip: '评论记录',
-              onPressed: () => Get.toNamed('/myReply'),
-              icon: const Icon(Icons.message_outlined),
-            ),
-          Obx(
-            () {
-              final anonymity = MineController.anonymity.value;
-              return IconButton(
-                iconSize: iconSize,
-                padding: padding,
-                style: style,
-                tooltip: "${anonymity ? '退出' : '进入'}无痕模式",
-                onPressed: MineController.onChangeAnonymity,
-                icon: anonymity
-                    ? const Icon(MdiIcons.incognito)
-                    : const Icon(MdiIcons.incognitoOff),
-              );
-            },
-          ),
-          IconButton(
-            iconSize: iconSize,
-            padding: padding,
-            style: style,
-            tooltip: '切换账号',
-            onPressed: () => LoginPageController.switchAccountDialog(context),
-            icon: const Icon(Icons.switch_account_outlined),
-          ),
-          Obx(
-            () => IconButton(
-              iconSize: iconSize,
-              padding: padding,
-              style: style,
-              tooltip: '切换至${controller.nextThemeType.label}主题',
-              onPressed: controller.onChangeTheme,
-              icon: controller.themeType.value.icon,
-            ),
-          ),
-          IconButton(
-            iconSize: iconSize,
-            padding: padding,
-            style: style,
-            tooltip: '设置',
-            onPressed: () => Get.toNamed('/setting', preventDuplicates: false),
-            icon: const Icon(Icons.settings_outlined),
-          ),
-          const SizedBox(width: 16),
-        ],
+        ),
       ),
     );
   }
@@ -527,14 +625,15 @@ class _MediaPageState extends CommonPageState<MinePage>
           child: Center(child: Text(errMsg, textAlign: .center)),
         );
     }
-    return Column(
+    return GlasmioGroupedCard(
+      margin: const EdgeInsets.fromLTRB(16.0, 0.0, 16.0, 12.0),
+      showDividers: false,
       children: [
-        Divider(height: 20, color: colorScheme.outline.withValues(alpha: 0.1)),
         ListTile(
           dense: true,
           onTap: onPushDetail,
           title: Padding(
-            padding: const .only(left: 10),
+            padding: const .only(left: 4),
             child: Text.rich(
               TextSpan(
                 children: [
@@ -550,7 +649,7 @@ class _MediaPageState extends CommonPageState<MinePage>
                   WidgetSpan(
                     child: Icon(
                       Icons.arrow_forward_ios,
-                      size: 18,
+                      size: 16,
                       color: secondary,
                     ),
                   ),
@@ -564,7 +663,10 @@ class _MediaPageState extends CommonPageState<MinePage>
             icon: const Icon(Icons.refresh, size: 20),
           ),
         ),
-        child,
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10.0),
+          child: child,
+        ),
       ],
     );
   }

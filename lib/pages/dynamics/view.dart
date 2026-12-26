@@ -1,4 +1,5 @@
 import 'package:PiliPlus/common/widgets/scroll_physics.dart' show tabBarView;
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamics_type.dart';
 import 'package:PiliPlus/models/common/dynamic/up_panel_position.dart';
@@ -29,27 +30,35 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
   @override
   bool get wantKeepAlive => true;
 
-  Widget _createDynamicBtn(ColorScheme colorScheme, {bool isRight = true}) =>
-      Container(
-        width: 34,
-        height: 34,
-        margin: isRight ? const .only(right: 16) : const .only(left: 16),
-        child: IconButton(
-          tooltip: '发布动态',
-          style: ButtonStyle(
-            padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-            backgroundColor: WidgetStatePropertyAll(
-              colorScheme.secondaryContainer,
-            ),
-          ),
-          onPressed: () => CreateDynPanel.onCreateDyn(context),
-          icon: Icon(
-            Icons.add,
-            size: 18,
-            color: colorScheme.onSecondaryContainer,
-          ),
-        ),
-      );
+  Widget _createDynamicBtn(GlasmioColors glasmio) => GlasmioGlassButton.icon(
+    size: GlasmioSpacing.headerButtonSize,
+    semanticLabel: '发布动态',
+    onTap: () => CreateDynPanel.onCreateDyn(context),
+    child: Icon(
+      Icons.add_rounded,
+      size: 22,
+      color: glasmio.content,
+    ),
+  );
+
+  Widget _drawerOrbBtn(GlasmioColors glasmio, {required bool isEnd}) => Builder(
+    builder: (ctx) => GlasmioGlassButton.icon(
+      size: GlasmioSpacing.headerButtonSize,
+      semanticLabel: '关注列表',
+      onTap: () {
+        if (isEnd) {
+          Scaffold.of(ctx).openEndDrawer();
+        } else {
+          Scaffold.of(ctx).openDrawer();
+        }
+      },
+      child: Icon(
+        Icons.menu_rounded,
+        size: 20,
+        color: glasmio.content,
+      ),
+    ),
+  );
 
   Widget upPanelPart(ColorScheme colorScheme) {
     final isTop = upPanelPosition == .top;
@@ -116,6 +125,10 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
   Widget build(BuildContext context) {
     super.build(context);
     final colorScheme = ColorScheme.of(context);
+    final glasmio = GlasmioColors.of(context);
+    final double topInset = MediaQuery.paddingOf(context).top;
+    const double headerHeight = 56.0;
+    final double totalHeaderHeight = topInset + headerHeight;
 
     Widget? drawer;
     Widget? endDrawer;
@@ -130,81 +143,147 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
           .toList(),
     );
 
+    final bool topHandlesInset = upPanelPosition == .top;
+
     switch (upPanelPosition) {
       case .top:
         child = Column(
           children: [
-            upPanelPart(colorScheme),
+            Padding(
+              padding: EdgeInsets.only(top: totalHeaderHeight),
+              child: upPanelPart(colorScheme),
+            ),
             Expanded(child: child),
           ],
         );
-        actions = _createDynamicBtn(colorScheme);
+        actions = _createDynamicBtn(glasmio);
       case .leftFixed:
         child = Row(
           children: [
-            upPanelPart(colorScheme),
+            Padding(
+              padding: EdgeInsets.only(top: totalHeaderHeight),
+              child: upPanelPart(colorScheme),
+            ),
             Expanded(child: child),
           ],
         );
-        actions = _createDynamicBtn(colorScheme);
+        actions = _createDynamicBtn(glasmio);
       case .rightFixed:
         child = Row(
           children: [
             Expanded(child: child),
-            upPanelPart(colorScheme),
+            Padding(
+              padding: EdgeInsets.only(top: totalHeaderHeight),
+              child: upPanelPart(colorScheme),
+            ),
           ],
         );
-        actions = _createDynamicBtn(colorScheme);
+        actions = _createDynamicBtn(glasmio);
       case .leftDrawer:
         drawer = upPanelPart(colorScheme);
-        actions = _createDynamicBtn(colorScheme);
-        leading = const DrawerButton();
+        actions = _createDynamicBtn(glasmio);
+        leading = _drawerOrbBtn(glasmio, isEnd: false);
       case .rightDrawer:
         endDrawer = upPanelPart(colorScheme);
-        leading = _createDynamicBtn(colorScheme, isRight: false);
-        actions = const EndDrawerButton();
+        leading = _createDynamicBtn(glasmio);
+        actions = _drawerOrbBtn(glasmio, isEnd: true);
     }
+
+    final Widget floatingTabBar = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: const BorderRadius.all(
+          Radius.circular(GlasmioSpacing.headerButtonSize * 0.5),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(
+              alpha: glasmio.isDark ? 0.28 : 0.06,
+            ),
+            blurRadius: 12,
+            spreadRadius: -2,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: SizedBox(
+        height: GlasmioSpacing.headerButtonSize,
+        child: GlasmioSurface(
+          cornerRadius: GlasmioSpacing.headerButtonSize * 0.5,
+          material: GlasmioMaterialPreset.regularSmall,
+          child: TabBar(
+            dividerHeight: 0,
+            isScrollable: true,
+            tabAlignment: .start,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+            labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+            dividerColor: Colors.transparent,
+            indicator: BoxDecoration(
+              color: glasmio.isDark
+                  ? Colors.white.withValues(alpha: 0.16)
+                  : Colors.black.withValues(alpha: 0.065),
+              borderRadius: const BorderRadius.all(Radius.circular(18)),
+            ),
+            labelColor: glasmio.content,
+            unselectedLabelColor: glasmio.secondaryContent,
+            controller: _dynamicsController.tabController,
+            labelStyle: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
+            unselectedLabelStyle: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
+            splashBorderRadius: const BorderRadius.all(Radius.circular(18)),
+            tabs: DynamicsTabType.values
+                .map(
+                  (e) => Tab(
+                    height: 36,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Text(e.label),
+                    ),
+                  ),
+                )
+                .toList(),
+            onTap: (index) {
+              if (!_dynamicsController.tabController.indexIsChanging) {
+                _dynamicsController.animateToTop();
+              }
+            },
+          ),
+        ),
+      ),
+    );
 
     return Scaffold(
       primary: false,
       resizeToAvoidBottomInset: false,
       backgroundColor: Colors.transparent,
-      appBar: PreferredSize(
-        preferredSize: const .fromHeight(50),
-        child: Row(
-          children: [
-            ?leading,
-            Expanded(
-              child: TabBar(
-                dividerHeight: 0,
-                isScrollable: true,
-                tabAlignment: .start,
-                dividerColor: Colors.transparent,
-                labelColor: colorScheme.primary,
-                indicatorColor: colorScheme.primary,
-                controller: _dynamicsController.tabController,
-                unselectedLabelColor: colorScheme.onSurface,
-                labelStyle:
-                    TabBarTheme.of(context).labelStyle
-                        ?.copyWith(fontSize: 13) ??
-                    const TextStyle(fontSize: 13),
-                tabs: DynamicsTabType.values
-                    .map((e) => Tab(text: e.label))
-                    .toList(),
-                onTap: (index) {
-                  if (!_dynamicsController.tabController.indexIsChanging) {
-                    _dynamicsController.animateToTop();
-                  }
-                },
-              ),
-            ),
-            actions,
-          ],
-        ),
-      ),
       drawer: drawer,
       endDrawer: endDrawer,
-      body: onBuild(child),
+      body: GlasmioBackdropHost(
+        sampledContent: GlasmioProgressiveTopBlur(
+          blurHeight: totalHeaderHeight + 28.0,
+          child: GlasmioHeaderInset(
+            height: topHandlesInset ? 0.0 : totalHeaderHeight,
+            child: onBuild(child),
+          ),
+        ),
+        overlayContent: Positioned(
+          top: topInset + 6.0,
+          left: 16.0,
+          right: 16.0,
+          child: Row(
+            spacing: 10.0,
+            children: [
+              ?leading,
+              Expanded(child: floatingTabBar),
+              actions,
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -28,6 +28,14 @@ uniform vec4 uMaterialParams;
 uniform vec4 uOpticalParams;
 // Slot 18..21: prominent semantic tint (r, g, b, opacity).
 uniform vec4 uTintColor;
+// Slot 22..25: optional primary capsule (cx, cy, width, height) in logical px.
+// When width or height <= 0.0, defaults to full surface bounds (uSize).
+uniform vec4 uPrimaryCapsule;
+// Slot 26..29: optional secondary capsule (cx, cy, width, height) in logical px
+// for single-SDF liquid neck fusion (e.g. BottomNavigationContact + Search orb).
+uniform vec4 uSecondaryCapsule;
+// Slot 30: polynomial smooth-union radius k in logical px (0.0 = separate).
+uniform float uUnionSmoothness;
 
 // Sampler 0: crisp unblurred opaque backdrop behind the glass surface.
 uniform sampler2D uBackdropSharp;
@@ -114,11 +122,48 @@ vec3 sampleBlur(vec2 logicalPos) {
     return s.rgb / max(s.a, 0.00001);
 }
 
+// Evaluates either a single full-bounds capsule or a dual-capsule smooth union
+// (polynomial smin with exact analytic gradient normal) in one pass.
+// Returns vec4(signedDistance, normal.x, normal.y, saddleAttenuation).
+vec4 evaluateGlassField(vec2 p) {
+    bool hasPrimary = uPrimaryCapsule.z > 0.5 && uPrimaryCapsule.w > 0.5;
+    vec2 cA = hasPrimary ? uPrimaryCapsule.xy : uSize * 0.5;
+    vec2 sA = hasPrimary ? uPrimaryCapsule.zw : uSize;
+    float rA = min(uCornerRadius, min(sA.x, sA.y) * 0.5);
+    vec3 fA = nativeGlassCapsuleField(p - (cA - sA * 0.5), sA, rA);
+
+    bool hasSecondary = uSecondaryCapsule.z > 0.5 && uSecondaryCapsule.w > 0.5;
+    if (!hasSecondary) {
+        return vec4(fA, 1.0);
+    }
+
+    vec2 cB = uSecondaryCapsule.xy;
+    vec2 sB = uSecondaryCapsule.zw;
+    float rB = min(uCornerRadius, min(sB.x, sB.y) * 0.5);
+    vec3 fB = nativeGlassCapsuleField(p - (cB - sB * 0.5), sB, rB);
+
+    float k = max(uUnionSmoothness, 0.0);
+    if (k <= 0.001) {
+        return fA.x <= fB.x ? vec4(fA, 1.0) : vec4(fB, 1.0);
+    }
+
+    // Exact Inigo Quilez polynomial smooth-union and exact gradient blend:
+    // d(smin)/dp = h * grad(d1) + (1 - h) * grad(d2).
+    float h = clamp(0.5 + 0.5 * (fB.x - fA.x) / k, 0.0, 1.0);
+    float sd = mix(fB.x, fA.x, h) - k * h * (1.0 - h);
+    vec2 rawN = mix(fB.yz, fA.yz, h);
+    float nLen = length(rawN);
+    vec2 n = nLen > 0.001 ? rawN / nLen : (fA.x <= fB.x ? fA.yz : fB.yz);
+    float saddle = clamp(nLen / 0.25, 0.0, 1.0);
+    return vec4(sd, n, saddle);
+}
+
 void main() {
     vec2 p = FlutterFragCoord().xy;
-    vec3 field = nativeGlassCapsuleField(p, uSize, uCornerRadius);
+    vec4 field = evaluateGlassField(p);
     float sd = field.x;
     vec2 n = field.yz;
+    float saddle = field.w;
 
     float dpr = max(uDpr, 1.0);
     float aa = max((abs(n.x) + abs(n.y)) / dpr, 0.38);
@@ -133,7 +178,7 @@ void main() {
     float extent = max(min(uSize.x, uSize.y), 24.0);
 
     // 1. Fold-free monotonic convex bevel refraction (dy/dd >= 0.12 > 0 everywhere).
-    float refractScale = clamp(uOpticalParams.w, 0.0, 1.0);
+    float refractScale = clamp(uOpticalParams.w, 0.0, 1.0) * saddle;
     float rimWidth = min(extent * 0.34, 18.0);
     float u = clamp(depth / rimWidth, 0.0, 1.0);
     float bevel = (1.0 - u) * (1.0 - u);

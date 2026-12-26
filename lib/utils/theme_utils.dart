@@ -156,7 +156,7 @@ abstract final class ThemeUtils {
       popupMenuTheme: PopupMenuThemeData(
         elevation: 10,
         shadowColor: Colors.black.withValues(alpha: isDark ? 0.42 : 0.12),
-        color: isDark ? const Color(0xE8202024) : const Color(0xEEFFFFFF),
+        color: isDark ? const Color(0xBA202026) : const Color(0xCCF8F9FC),
         surfaceTintColor: Colors.transparent,
         shape: RoundedSuperellipseBorder(
           borderRadius: const BorderRadius.all(
@@ -210,14 +210,14 @@ abstract final class ThemeUtils {
           color: glasmio.content,
         ),
         backgroundColor: isDark
-            ? const Color(0xE81E1E22)
-            : const Color(0xEEFFFFFF),
+            ? const Color(0xB81E1E24)
+            : const Color(0xCCF7F8FB),
         constraints: const BoxConstraints(minWidth: 270, maxWidth: 340),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: isDark
-            ? const Color(0xF01C1C1E)
-            : const Color(0xF5F8F8FA),
+            ? const Color(0xC81C1C20)
+            : const Color(0xD6F6F7FA),
         surfaceTintColor: Colors.transparent,
         clipBehavior: Clip.antiAlias,
         dragHandleColor: glasmio.tertiaryContent,
@@ -308,9 +308,11 @@ abstract final class ThemeUtils {
       cardTheme: theme.cardTheme.copyWith(
         color: const Color(0xFF141416),
       ),
-      dialogTheme: theme.dialogTheme.copyWith(backgroundColor: color),
+      dialogTheme: theme.dialogTheme.copyWith(
+        backgroundColor: const Color(0xBF141418),
+      ),
       bottomSheetTheme: theme.bottomSheetTheme.copyWith(
-        backgroundColor: const Color(0xF2141416),
+        backgroundColor: const Color(0xCC121216),
       ),
       bottomNavigationBarTheme: theme.bottomNavigationBarTheme.copyWith(
         backgroundColor: color,
@@ -321,7 +323,9 @@ abstract final class ThemeUtils {
       navigationRailTheme: theme.navigationRailTheme.copyWith(
         backgroundColor: Colors.black,
       ),
-      popupMenuTheme: theme.popupMenuTheme.copyWith(color: color),
+      popupMenuTheme: theme.popupMenuTheme.copyWith(
+        color: const Color(0xBF16161A),
+      ),
       colorScheme: colorScheme.copyWith(
         primary: colorScheme.primary.darken(0.1),
         onPrimary: colorScheme.onPrimary.darken(0.1),

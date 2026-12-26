@@ -24,7 +24,7 @@ import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:flutter/rendering.dart' show ChildLayoutHelper;
 import 'package:material_ui/material_ui.dart';
 
-class SimpleScaffold extends StatelessWidget {
+class SimpleScaffold extends StatefulWidget {
   const SimpleScaffold({
     super.key,
     this.backgroundColor,
@@ -41,14 +41,37 @@ class SimpleScaffold extends StatelessWidget {
   final bool extendBodyBehindAppBar;
 
   @override
+  State<SimpleScaffold> createState() => _SimpleScaffoldState();
+}
+
+class _SimpleScaffoldState extends State<SimpleScaffold> {
+  final _backdropController = GlasmioBackdropController();
+
+  @override
   Widget build(BuildContext context) {
-    return Material(
-      color: backgroundColor ?? GlasmioColors.of(context).groupedBackground,
-      child: ScaffoldLayout(
-        fab: fab,
-        appBar: appBar,
-        body: body,
-        extendBodyBehindAppBar: extendBodyBehindAppBar,
+    Widget sampledBody = widget.body;
+    if (widget.extendBodyBehindAppBar && widget.appBar != null) {
+      final double topInset = MediaQuery.viewPaddingOf(context).top;
+      sampledBody = GlasmioProgressiveTopBlur(
+        blurHeight: topInset + kToolbarHeight + 28.0,
+        child: sampledBody,
+      );
+    }
+
+    return GlasmioBackdropScope(
+      controller: _backdropController,
+      child: Material(
+        color:
+            widget.backgroundColor ?? GlasmioColors.of(context).groupedBackground,
+        child: ScaffoldLayout(
+          fab: widget.fab,
+          appBar: widget.appBar,
+          body: GlasmioBackdropSource(
+            controller: _backdropController,
+            child: sampledBody,
+          ),
+          extendBodyBehindAppBar: widget.extendBodyBehindAppBar,
+        ),
       ),
     );
   }

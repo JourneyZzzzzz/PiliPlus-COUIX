@@ -221,9 +221,12 @@ $AppBarPatchMaterial = "lib/scripts/material/app_bar.patch"
 
 $FlexibleSpaceBarPatchMaterial = "lib/scripts/material/flexible_space_bar.patch"
 
+$GlasmioModalsPatchMaterial = "lib/scripts/material/glasmio_modals.patch"
+
 $patches_material = @($ModalBarrierPatchMaterial, $NavigationDrawerPatchMaterial, $PopupMenuPatchMaterial,
                     $FABPatchMaterial, $TextFieldPatchMaterial, $ScaffoldPatchMaterial, $TabsPatchMaterial,
-                    $HeroControllerPatchMaterial, $AppBarPatchMaterial, $FlexibleSpaceBarPatchMaterial)
+                    $HeroControllerPatchMaterial, $AppBarPatchMaterial, $FlexibleSpaceBarPatchMaterial,
+                    $GlasmioModalsPatchMaterial)
 
 $PubCacheDir = "~/.pub-cache"
 

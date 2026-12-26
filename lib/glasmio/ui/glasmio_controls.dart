@@ -428,9 +428,10 @@ class GlasmioGroupedCard extends StatelessWidget {
   }
 }
 
-/// Glasmio circular glass navigation orb icon (`40x40` inside 48x48 AppBar
+/// Glasmio circular glass navigation orb icon (`38x38` inside 48x48 AppBar
 /// touch target) installed globally via `ThemeData.actionIconTheme` so every
-/// secondary AppBar gets the signature iOS 27 `<` / `×` circular glass button.
+/// secondary AppBar gets the signature iOS 27 `<` / `×` circular Liquid Glass
+/// button backed by [GlasmioSurface].
 class GlasmioNavOrbIcon extends StatelessWidget {
   const GlasmioNavOrbIcon({super.key, required this.icon, this.size = 18.0});
 
@@ -440,32 +441,31 @@ class GlasmioNavOrbIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final glasmio = GlasmioColors.of(context);
-    return Container(
+    return SizedBox(
       width: 38.0,
       height: 38.0,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: glasmio.isDark
-            ? const Color(0xCC242428)
-            : const Color(0xF2FFFFFF),
-        border: Border.all(
-          color: glasmio.isDark
-              ? Colors.white.withValues(alpha: 0.16)
-              : Colors.black.withValues(alpha: 0.08),
-          width: 0.8,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(
-              alpha: glasmio.isDark ? 0.30 : 0.07,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(
+                alpha: glasmio.isDark ? 0.30 : 0.07,
+              ),
+              blurRadius: 10.0,
+              spreadRadius: -1.5,
+              offset: const Offset(0.0, 2.0),
             ),
-            blurRadius: 10.0,
-            offset: const Offset(0.0, 2.0),
+          ],
+        ),
+        child: GlasmioSurface(
+          cornerRadius: 19.0,
+          material: GlasmioMaterialPreset.regularSmall,
+          child: Center(
+            child: Icon(icon, size: size, color: glasmio.content),
           ),
-        ],
+        ),
       ),
-      alignment: Alignment.center,
-      child: Icon(icon, size: size, color: glasmio.content),
     );
   }
 }
