@@ -11,6 +11,7 @@ import 'package:PiliPlus/common/widgets/modal_bottom_sheet_layout.dart';
 import 'package:PiliPlus/common/widgets/scroll_behavior.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart' show tabBarView;
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/http/live.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/user.dart';
@@ -148,8 +149,9 @@ class _MemberPageState extends State<MemberPage> {
 
   @override
   Widget build(BuildContext context) {
+    final glasmio = GlasmioColors.of(context);
     return Material(
-      color: colorScheme.surface,
+      color: glasmio.groupedBackground,
       child: Obx(
         () => switch (_userController.loadingState.value) {
           Loading() => m3eLoading,
@@ -165,15 +167,27 @@ class _MemberPageState extends State<MemberPage> {
                     child: Column(
                       children: [
                         if ((_userController.tab2?.length ?? 0) > 1)
-                          SizedBox(
-                            height: 45,
-                            child: TabBar(
-                              labelPadding: .zero,
-                              controller: _userController.tabController,
-                              tabs: _userController.tabs,
-                              onTap: _userController.onTapTab,
-                              dividerColor: colorScheme.outline.withValues(
-                                alpha: 0.2,
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: glasmio.elevatedBackground,
+                              border: Border(
+                                bottom: BorderSide(
+                                  color: glasmio.separator.withValues(
+                                    alpha: 0.40,
+                                  ),
+                                  width: 0.5,
+                                ),
+                              ),
+                            ),
+                            child: SizedBox(
+                              height: 46,
+                              child: TabBar(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                                controller: _userController.tabController,
+                                tabs: _userController.tabs,
+                                onTap: _userController.onTapTab,
                               ),
                             ),
                           ),

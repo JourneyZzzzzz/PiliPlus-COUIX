@@ -18,6 +18,7 @@
  */
 
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:PiliPlus/common/widgets/slotted_layout_helper.dart';
 import 'package:PiliPlus/glasmio/glasmio.dart';
@@ -49,23 +50,64 @@ class _SimpleScaffoldState extends State<SimpleScaffold> {
 
   @override
   Widget build(BuildContext context) {
+    final glasmio = GlasmioColors.of(context);
+    final bool reduced = MediaQuery.disableAnimationsOf(context);
     Widget sampledBody = widget.body;
-    if (widget.extendBodyBehindAppBar && widget.appBar != null) {
+    Widget? resolvedAppBar = widget.appBar;
+
+    if (widget.extendBodyBehindAppBar && resolvedAppBar != null) {
       final double topInset = MediaQuery.viewPaddingOf(context).top;
       sampledBody = GlasmioProgressiveTopBlur(
         blurHeight: topInset + kToolbarHeight + 28.0,
         child: sampledBody,
+      );
+    } else if (resolvedAppBar != null) {
+      final Color barFill = glasmio.groupedBackground.withValues(
+        alpha: reduced ? 1.0 : (glasmio.isDark ? 0.82 : 0.88),
+      );
+      resolvedAppBar = ClipRect(
+        child: reduced
+            ? DecoratedBox(
+                decoration: BoxDecoration(
+                  color: barFill,
+                  border: Border(
+                    bottom: BorderSide(
+                      color: glasmio.separator.withValues(alpha: 0.42),
+                      width: 0.5,
+                    ),
+                  ),
+                ),
+                child: resolvedAppBar,
+              )
+            : BackdropFilter(
+                filter: ui.ImageFilter.blur(
+                  sigmaX: 20.0,
+                  sigmaY: 20.0,
+                  tileMode: ui.TileMode.clamp,
+                ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: barFill,
+                    border: Border(
+                      bottom: BorderSide(
+                        color: glasmio.separator.withValues(alpha: 0.42),
+                        width: 0.5,
+                      ),
+                    ),
+                  ),
+                  child: resolvedAppBar,
+                ),
+              ),
       );
     }
 
     return GlasmioBackdropScope(
       controller: _backdropController,
       child: Material(
-        color:
-            widget.backgroundColor ?? GlasmioColors.of(context).groupedBackground,
+        color: widget.backgroundColor ?? glasmio.groupedBackground,
         child: ScaffoldLayout(
           fab: widget.fab,
-          appBar: widget.appBar,
+          appBar: resolvedAppBar,
           body: GlasmioBackdropSource(
             controller: _backdropController,
             child: sampledBody,

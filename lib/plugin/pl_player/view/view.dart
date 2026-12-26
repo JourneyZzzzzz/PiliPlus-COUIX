@@ -493,8 +493,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
           }
         },
         child: Icon(
-          enabled ? CustomIcons.dm_on : CustomIcons.dm_off,
-          size: 20,
+          enabled ? Icons.subtitles_rounded : Icons.subtitles_off_outlined,
+          size: 20.5,
           color: enabled ? Colors.white : const Color(0x78FFFFFF),
         ),
       );
@@ -538,7 +538,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       onTap: videoDetailController.showShootDanmakuSheet,
       child: const Icon(
         Icons.add_comment_outlined,
-        size: 19,
+        size: 20.0,
         color: Colors.white,
       ),
     );

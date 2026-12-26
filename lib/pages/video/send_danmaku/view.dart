@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart'
     show platformClampingPhysics;
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/http/danmaku.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/publish_panel_type.dart';
@@ -137,22 +139,71 @@ class _SendDanmakuPanelState extends CommonTextPubPageState<SendDanmakuPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final glasmio = GlasmioColors.of(context);
+    final bool reduced = MediaQuery.disableAnimationsOf(context);
+    const shape = RoundedSuperellipseBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28.0)),
+    );
+    final Color fill = glasmio.isDark
+        ? (reduced ? const Color(0xF01C1C20) : const Color(0xD81A1A20))
+        : (reduced ? const Color(0xF5F6F7FA) : const Color(0xE2F6F7FA));
+
+    Widget sheet = DecoratedBox(
+      decoration: ShapeDecoration(
+        shape: RoundedSuperellipseBorder(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28.0)),
+          side: BorderSide(
+            color: glasmio.isDark
+                ? Colors.white.withValues(alpha: 0.16)
+                : Colors.white.withValues(alpha: 0.85),
+            width: 0.8,
+          ),
+        ),
+        color: fill,
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 8.0, bottom: 2.0),
+              child: Container(
+                width: 36.0,
+                height: 4.0,
+                decoration: BoxDecoration(
+                  color: glasmio.tertiaryContent,
+                  borderRadius: const BorderRadius.all(Radius.circular(2.0)),
+                ),
+              ),
+            ),
+            _buildInputView(),
+            buildPanelContainer(Colors.transparent),
+          ],
+        ),
+      ),
+    );
+
+    sheet = ClipPath(
+      clipper: const ShapeBorderClipper(shape: shape),
+      child: reduced
+          ? sheet
+          : BackdropFilter(
+              filter: ui.ImageFilter.blur(
+                sigmaX: 24.0,
+                sigmaY: 24.0,
+                tileMode: ui.TileMode.clamp,
+              ),
+              child: sheet,
+            ),
+    );
+
     return ViewSafeArea.horizontal(
       child: Align(
         alignment: Alignment.bottomCenter,
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 450),
-          decoration: BoxDecoration(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
-            color: theme.colorScheme.surface,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildInputView(),
-              buildPanelContainer(Colors.transparent),
-            ],
-          ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: sheet,
         ),
       ),
     );

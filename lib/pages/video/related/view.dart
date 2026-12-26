@@ -1,5 +1,7 @@
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_h.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/model_hot_video_item.dart';
 import 'package:PiliPlus/pages/video/related/controller.dart';
@@ -29,9 +31,43 @@ class _RelatedVideoPanelState extends State<RelatedVideoPanel> with GridMixin {
 
   @override
   Widget build(BuildContext context) {
-    return SliverPadding(
-      padding: const EdgeInsets.only(top: 7, bottom: 100),
-      sliver: Obx(() => _buildBody(_relatedController.loadingState.value)),
+    final glasmio = GlasmioColors.of(context);
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              Style.safeSpace,
+              10,
+              Style.safeSpace,
+              4,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Divider(
+                  height: 0.5,
+                  thickness: 0.5,
+                  color: glasmio.separator.withValues(alpha: 0.45),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  '相关推荐',
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    color: glasmio.content,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.only(top: 4, bottom: 104),
+          sliver: Obx(() => _buildBody(_relatedController.loadingState.value)),
+        ),
+      ],
     );
   }
 

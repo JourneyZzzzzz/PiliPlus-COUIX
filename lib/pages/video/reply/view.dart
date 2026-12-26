@@ -6,6 +6,7 @@ import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/sliver/sliver_floating_header.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/grpc/bilibili/main/community/reply/v1.pb.dart'
     show ReplyInfo, MainListReply;
 import 'package:PiliPlus/http/loading_state.dart';
@@ -70,6 +71,9 @@ class _VideoReplyPanelState extends State<VideoReplyPanel>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final glasmio = GlasmioColors.of(context);
+    final Color headerBg =
+        glasmio.isDark ? glasmio.groupedBackground : Colors.white;
     return fabAnimWrapper(
       child: refreshIndicator(
         onRefresh: controller.onRefresh,
@@ -81,50 +85,85 @@ class _VideoReplyPanelState extends State<VideoReplyPanel>
             key: const PageStorageKey(_VideoReplyPanelState),
             slivers: [
               SliverFloatingHeaderWidget(
-                backgroundColor: colorScheme.surface,
-                child: Padding(
-                  padding: const .fromLTRB(12, 2.5, 6, 2.5),
-                  child: Obx(() {
-                    final sortType = controller.sortType.value;
-                    return Row(
-                      mainAxisAlignment: .spaceBetween,
-                      children: [
-                        Text(
-                          sortType.desc,
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                        TextButton.icon(
-                          style: Style.buttonStyle,
-                          onPressed: controller.queryBySort,
-                          icon: Icon(
-                            Icons.sort,
-                            size: 16,
-                            color: colorScheme.secondary,
-                          ),
-                          label: Text(
-                            sortType.descShort,
+                backgroundColor: headerBg,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        color: glasmio.separator.withValues(alpha: 0.35),
+                        width: 0.5,
+                      ),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+                    child: Obx(() {
+                      final sortType = controller.sortType.value;
+                      return Row(
+                        mainAxisAlignment: .spaceBetween,
+                        children: [
+                          Text(
+                            sortType.desc,
                             style: TextStyle(
-                              fontSize: 13,
-                              color: colorScheme.secondary,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: glasmio.content,
                             ),
                           ),
-                        ),
-                      ],
-                    );
-                  }),
+                          Material(
+                            color: glasmio.segmentedBackground,
+                            shape: GlasmioShapes.continuous(14.0),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              onTap: controller.queryBySort,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  spacing: 4,
+                                  children: [
+                                    Icon(
+                                      Icons.sort_rounded,
+                                      size: 15,
+                                      color: glasmio.secondaryContent,
+                                    ),
+                                    Text(
+                                      sortType.descShort,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: glasmio.secondaryContent,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    }),
+                  ),
                 ),
               ),
               Obx(() => _buildBody(controller.loadingState.value)),
+              if (widget.isNested)
+                const SliverToBoxAdapter(child: SizedBox(height: 86)),
             ],
           ),
           fab: SlideTransition(
             position: fabAnimation,
             child: ViewSafeArea.bottom(
-              minRight: kFloatingActionButtonMargin,
-              minBottom: kFloatingActionButtonMargin,
-              child: FloatingActionButton(
-                heroTag: null,
-                onPressed: () {
+              minRight: 16,
+              minBottom: widget.isNested ? 74 : 18,
+              child: GlasmioGlassButton.icon(
+                size: 48,
+                semanticLabel: '发表评论',
+                prominent: true,
+                onTap: () {
                   feedBack();
                   controller.onReply(
                     null,
@@ -133,8 +172,11 @@ class _VideoReplyPanelState extends State<VideoReplyPanel>
                     mentionItem: controller.mentionItem,
                   );
                 },
-                tooltip: '发表评论',
-                child: const Icon(Icons.reply),
+                child: const Icon(
+                  Icons.edit_rounded,
+                  size: 20,
+                  color: Colors.white,
+                ),
               ),
             ),
           ),

@@ -1,6 +1,7 @@
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart' show tabBarView;
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/models/common/search/search_type.dart';
 import 'package:PiliPlus/pages/search/controller.dart';
 import 'package:PiliPlus/pages/search_panel/all/view.dart';
@@ -66,15 +67,9 @@ class _SearchResultPageState extends State<SearchResultPage>
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final glasmio = GlasmioColors.of(context);
     return SimpleScaffold(
       appBar: AppBar(
-        shape: Border(
-          bottom: BorderSide(
-            color: theme.dividerColor.withValues(alpha: 0.08),
-            width: 1,
-          ),
-        ),
         title: GestureDetector(
           onTap: () {
             if (_isFromSearch) {
@@ -87,12 +82,35 @@ class _SearchResultPageState extends State<SearchResultPage>
             }
           },
           behavior: HitTestBehavior.opaque,
-          child: SizedBox(
-            width: double.infinity,
-            child: Text(
-              _searchResultController.keyword,
-              style: theme.textTheme.titleMedium,
-              maxLines: 1,
+          child: Container(
+            height: 36,
+            margin: const EdgeInsets.only(right: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: ShapeDecoration(
+              color: glasmio.segmentedBackground,
+              shape: GlasmioShapes.continuous(18.0),
+            ),
+            child: Row(
+              spacing: 6,
+              children: [
+                Icon(
+                  Icons.search_rounded,
+                  size: 18,
+                  color: glasmio.secondaryContent,
+                ),
+                Expanded(
+                  child: Text(
+                    _searchResultController.keyword,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: glasmio.content,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -123,22 +141,22 @@ class _SearchResultPageState extends State<SearchResultPage>
               indicatorWeight: 0,
               indicatorPadding: const EdgeInsets.symmetric(
                 horizontal: 3,
-                vertical: 8,
+                vertical: 6,
               ),
               indicator: BoxDecoration(
-                color: theme.colorScheme.secondaryContainer,
-                borderRadius: const BorderRadius.all(Radius.circular(20)),
+                color: glasmio.segmentedBackground,
+                borderRadius: const BorderRadius.all(Radius.circular(18)),
               ),
               indicatorSize: TabBarIndicatorSize.tab,
-              labelColor: theme.colorScheme.onSecondaryContainer,
+              labelColor: glasmio.content,
               labelStyle:
                   TabBarTheme.of(
                     context,
-                  ).labelStyle?.copyWith(fontSize: 13) ??
-                  const TextStyle(fontSize: 13),
+                  ).labelStyle?.copyWith(fontSize: 13.5) ??
+                  const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
               dividerColor: Colors.transparent,
               dividerHeight: 0,
-              unselectedLabelColor: theme.colorScheme.outline,
+              unselectedLabelColor: glasmio.secondaryContent,
               tabAlignment: TabAlignment.start,
               onTap: (index) {
                 if (!_tabController.indexIsChanging) {

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' show max;
+import 'dart:ui' as ui;
 
 import 'package:PiliPlus/common/widgets/button/toolbar_icon_button.dart';
 import 'package:PiliPlus/common/widgets/flutter/text_field/controller.dart'
@@ -10,6 +11,7 @@ import 'package:PiliPlus/common/widgets/icon/custom_icons.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart'
     show platformClampingPhysics;
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/grpc/bilibili/main/community/reply/v1.pb.dart'
     show ReplyInfo;
 import 'package:PiliPlus/http/loading_state.dart';
@@ -87,24 +89,76 @@ class _ReplyPageState extends CommonRichTextPubPageState<ReplyPage> {
 
   @override
   Widget build(BuildContext context) {
+    final glasmio =
+        theme.extension<GlasmioColors>() ?? GlasmioColors.of(context);
+    final bool reduced = MediaQuery.disableAnimationsOf(context);
+    const shape = RoundedSuperellipseBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28.0)),
+    );
+    final Color fill = glasmio.isDark
+        ? (reduced ? const Color(0xF01C1C20) : const Color(0xD81A1A20))
+        : (reduced ? const Color(0xF5F6F7FA) : const Color(0xE2F6F7FA));
+
+    Widget sheet = DecoratedBox(
+      decoration: ShapeDecoration(
+        shape: RoundedSuperellipseBorder(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28.0)),
+          side: BorderSide(
+            color: glasmio.isDark
+                ? Colors.white.withValues(alpha: 0.16)
+                : Colors.white.withValues(alpha: 0.85),
+            width: 0.8,
+          ),
+        ),
+        color: fill,
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 8.0, bottom: 2.0),
+                child: Container(
+                  width: 36.0,
+                  height: 4.0,
+                  decoration: BoxDecoration(
+                    color: glasmio.tertiaryContent,
+                    borderRadius: const BorderRadius.all(Radius.circular(2.0)),
+                  ),
+                ),
+              ),
+            ),
+            ...buildInputView(),
+            buildImagePreview(),
+            Flexible(child: buildPanelContainer(Colors.transparent)),
+          ],
+        ),
+      ),
+    );
+
+    sheet = ClipPath(
+      clipper: const ShapeBorderClipper(shape: shape),
+      child: reduced
+          ? sheet
+          : BackdropFilter(
+              filter: ui.ImageFilter.blur(
+                sigmaX: 24.0,
+                sigmaY: 24.0,
+                tileMode: ui.TileMode.clamp,
+              ),
+              child: sheet,
+            ),
+    );
+
     Widget child = ViewSafeArea.horizontal(
       child: Align(
         alignment: Alignment.bottomCenter,
-        child: Container(
+        child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
-          decoration: BoxDecoration(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
-            color: theme.colorScheme.surface,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ...buildInputView(),
-              buildImagePreview(),
-              Flexible(child: buildPanelContainer(Colors.transparent)),
-            ],
-          ),
+          child: sheet,
         ),
       ),
     );

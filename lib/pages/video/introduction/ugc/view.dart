@@ -770,103 +770,77 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
       );
     });
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 4, bottom: 16),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              if (!hasStaff) upAvatarOrb,
-              Obx(() {
-                final liked = introController.hasLike.value;
-                return _buildIosCircleAction(
-                  glasmio: glasmio,
-                  active: liked,
-                  semanticsLabel: '点赞',
-                  badge: !isLoading ? NumUtils.numFormat(stat?.like) : null,
-                  onTapDown: (_) => introController.onStartTriple(),
-                  onTapUp: (_) => introController.onCancelTriple(true),
-                  onTapCancel: () => introController.onCancelTriple(),
-                  icon: Icon(
-                    liked
-                        ? FontAwesomeIcons.solidThumbsUp
-                        : FontAwesomeIcons.thumbsUp,
-                    size: 19,
-                    color: liked ? glasmio.accent : glasmio.secondaryContent,
-                  ),
-                );
-              }),
-              Obx(() {
-                final coined = introController.hasCoin;
-                return _buildIosCircleAction(
-                  glasmio: glasmio,
-                  active: coined,
-                  semanticsLabel: '投币',
-                  badge: !isLoading ? NumUtils.numFormat(stat?.coin) : null,
-                  onTap: introController.actionCoinVideo,
-                  icon: Icon(
-                    FontAwesomeIcons.b,
-                    size: 18,
-                    color: coined ? glasmio.accent : glasmio.secondaryContent,
-                  ),
-                );
-              }),
-              Obx(() {
-                final faved = introController.hasFav.value;
-                return _buildIosCircleAction(
-                  glasmio: glasmio,
-                  active: faved,
-                  semanticsLabel: '收藏',
-                  badge: !isLoading
-                      ? NumUtils.numFormat(stat?.favorite)
-                      : null,
-                  onTap: () => introController.showFavBottomSheet(context),
-                  onLongPress: () => introController.showFavBottomSheet(
-                    context,
-                    isLongPress: true,
-                  ),
-                  icon: Icon(
-                    faved ? FontAwesomeIcons.solidStar : FontAwesomeIcons.star,
-                    size: 19,
-                    color: faved ? glasmio.accent : glasmio.secondaryContent,
-                  ),
-                );
-              }),
-              _buildIosCircleAction(
-                glasmio: glasmio,
-                semanticsLabel: '更多操作',
-                onTap: () => _showMoreActionsSheet(context),
-                icon: Icon(
-                  Icons.more_horiz_rounded,
-                  size: 22,
-                  color: glasmio.secondaryContent,
-                ),
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 12),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          if (!hasStaff) upAvatarOrb,
+          Obx(() {
+            final liked = introController.hasLike.value;
+            return _buildIosCircleAction(
+              glasmio: glasmio,
+              active: liked,
+              semanticsLabel: '点赞',
+              badge: !isLoading ? NumUtils.numFormat(stat?.like) : null,
+              onTapDown: (_) => introController.onStartTriple(),
+              onTapUp: (_) => introController.onCancelTriple(true),
+              onTapCancel: () => introController.onCancelTriple(),
+              icon: Icon(
+                liked
+                    ? FontAwesomeIcons.solidThumbsUp
+                    : FontAwesomeIcons.thumbsUp,
+                size: 19,
+                color: liked ? glasmio.accent : glasmio.secondaryContent,
               ),
-            ],
-          ),
-        ),
-        if (videoDetailCtr.showRelatedVideo) ...[
-          Divider(
-            height: 0.5,
-            thickness: 0.5,
-            color: glasmio.separator.withValues(alpha: 0.45),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 14, bottom: 4),
-            child: Text(
-              '相关推荐',
-              style: TextStyle(
-                fontSize: 15.5,
-                fontWeight: FontWeight.w700,
-                color: glasmio.content,
+            );
+          }),
+          Obx(() {
+            final coined = introController.hasCoin;
+            return _buildIosCircleAction(
+              glasmio: glasmio,
+              active: coined,
+              semanticsLabel: '投币',
+              badge: !isLoading ? NumUtils.numFormat(stat?.coin) : null,
+              onTap: introController.actionCoinVideo,
+              icon: Icon(
+                FontAwesomeIcons.b,
+                size: 18,
+                color: coined ? glasmio.accent : glasmio.secondaryContent,
               ),
+            );
+          }),
+          Obx(() {
+            final faved = introController.hasFav.value;
+            return _buildIosCircleAction(
+              glasmio: glasmio,
+              active: faved,
+              semanticsLabel: '收藏',
+              badge: !isLoading ? NumUtils.numFormat(stat?.favorite) : null,
+              onTap: () => introController.showFavBottomSheet(context),
+              onLongPress: () => introController.showFavBottomSheet(
+                context,
+                isLongPress: true,
+              ),
+              icon: Icon(
+                faved ? FontAwesomeIcons.solidStar : FontAwesomeIcons.star,
+                size: 19,
+                color: faved ? glasmio.accent : glasmio.secondaryContent,
+              ),
+            );
+          }),
+          _buildIosCircleAction(
+            glasmio: glasmio,
+            semanticsLabel: '更多操作',
+            onTap: () => _showMoreActionsSheet(context),
+            icon: Icon(
+              Icons.more_horiz_rounded,
+              size: 22,
+              color: glasmio.secondaryContent,
             ),
           ),
         ],
-      ],
+      ),
     );
   }
 

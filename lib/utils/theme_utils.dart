@@ -117,11 +117,13 @@ abstract final class ThemeUtils {
       ),
       appBarTheme: AppBarTheme(
         elevation: 0,
-        titleSpacing: 0,
+        titleSpacing: 6,
         centerTitle: false,
         scrolledUnderElevation: 0,
-        backgroundColor: glasmio.groupedBackground,
+        backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
+        iconTheme: IconThemeData(color: glasmio.content),
+        actionsIconTheme: IconThemeData(color: glasmio.content),
         systemOverlayStyle: SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
           statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
@@ -129,9 +131,9 @@ abstract final class ThemeUtils {
           systemStatusBarContrastEnforced: false,
         ),
         titleTextStyle: TextStyle(
-          fontSize: 17,
+          fontSize: 18,
           fontWeight: fontWeight == FontWeight.normal
-              ? FontWeight.w600
+              ? FontWeight.w700
               : fontWeight,
           fontFamily: fontFamily,
           color: glasmio.content,
@@ -153,17 +155,26 @@ abstract final class ThemeUtils {
         labelColor: glasmio.content,
         unselectedLabelColor: glasmio.secondaryContent,
         labelStyle: TextStyle(
-          fontSize: 15,
+          fontSize: 14.5,
           fontWeight: FontWeight.w600,
           fontFamily: fontFamily,
         ),
         unselectedLabelStyle: TextStyle(
-          fontSize: 15,
+          fontSize: 14.5,
           fontWeight: FontWeight.w500,
           fontFamily: fontFamily,
         ),
         indicatorSize: TabBarIndicatorSize.tab,
-        splashBorderRadius: const BorderRadius.all(Radius.circular(20)),
+        indicatorPadding: const EdgeInsets.symmetric(
+          horizontal: 3,
+          vertical: 6,
+        ),
+        labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+        indicator: BoxDecoration(
+          color: glasmio.segmentedBackground,
+          borderRadius: const BorderRadius.all(Radius.circular(18)),
+        ),
+        splashBorderRadius: const BorderRadius.all(Radius.circular(18)),
       ),
       navigationBarTheme: NavigationBarThemeData(
         surfaceTintColor: Colors.transparent,
@@ -186,8 +197,8 @@ abstract final class ThemeUtils {
       ),
       popupMenuTheme: PopupMenuThemeData(
         elevation: 10,
-        shadowColor: Colors.black.withValues(alpha: isDark ? 0.42 : 0.12),
-        color: isDark ? const Color(0xBA202026) : const Color(0xCCF8F9FC),
+        shadowColor: Colors.black.withValues(alpha: isDark ? 0.44 : 0.10),
+        color: isDark ? const Color(0xD41C1C22) : const Color(0xEBF7F8FC),
         surfaceTintColor: Colors.transparent,
         shape: RoundedSuperellipseBorder(
           borderRadius: const BorderRadius.all(
@@ -195,8 +206,8 @@ abstract final class ThemeUtils {
           ),
           side: BorderSide(
             color: isDark
-                ? Colors.white.withValues(alpha: 0.14)
-                : Colors.white.withValues(alpha: 0.80),
+                ? Colors.white.withValues(alpha: 0.16)
+                : Colors.white.withValues(alpha: 0.86),
             width: 0.8,
           ),
         ),
@@ -207,7 +218,40 @@ abstract final class ThemeUtils {
         color: glasmio.elevatedBackground,
         shadowColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
-        shape: GlasmioShapes.small,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: const BorderRadius.all(
+            Radius.circular(GlasmioShapes.smallRadius),
+          ),
+          side: BorderSide(
+            color: glasmio.separator.withValues(alpha: isDark ? 0.45 : 0.28),
+            width: 0.5,
+          ),
+        ),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        elevation: 4,
+        highlightElevation: 6,
+        backgroundColor: glasmio.accent,
+        foregroundColor: Colors.white,
+        shape: const StadiumBorder(),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: glasmio.segmentedBackground,
+        selectedColor: glasmio.accent.withValues(alpha: isDark ? 0.24 : 0.14),
+        side: BorderSide(
+          color: glasmio.separator.withValues(alpha: 0.40),
+          width: 0.5,
+        ),
+        shape: const StadiumBorder(),
+        labelStyle: TextStyle(
+          fontSize: 13.5,
+          color: glasmio.content,
+          fontFamily: fontFamily,
+        ),
+      ),
+      checkboxTheme: CheckboxThemeData(
+        shape: const CircleBorder(),
+        side: BorderSide(color: glasmio.tertiaryContent, width: 1.5),
       ),
       progressIndicatorTheme: isDark
           ? ProgressIndicatorThemeData(
@@ -241,14 +285,14 @@ abstract final class ThemeUtils {
           color: glasmio.content,
         ),
         backgroundColor: isDark
-            ? const Color(0xB81E1E24)
-            : const Color(0xCCF7F8FB),
+            ? const Color(0xD41C1C22)
+            : const Color(0xECF7F8FC),
         constraints: const BoxConstraints(minWidth: 270, maxWidth: 340),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: isDark
-            ? const Color(0xC81C1C20)
-            : const Color(0xD6F6F7FA),
+            ? const Color(0xD81A1A20)
+            : const Color(0xECF7F8FC),
         surfaceTintColor: Colors.transparent,
         clipBehavior: Clip.antiAlias,
         dragHandleColor: glasmio.tertiaryContent,
@@ -256,7 +300,14 @@ abstract final class ThemeUtils {
         shape: GlasmioShapes.sheetTop,
       ),
       // ignore: deprecated_member_use
-      sliderTheme: const SliderThemeData(year2023: false),
+      sliderTheme: SliderThemeData(
+        year2023: false,
+        trackHeight: 5.0,
+        activeTrackColor: glasmio.accent,
+        inactiveTrackColor: glasmio.segmentedBackground,
+        thumbColor: Colors.white,
+        overlayColor: glasmio.accent.withValues(alpha: 0.14),
+      ),
       tooltipTheme: TooltipThemeData(
         textStyle: TextStyle(
           fontSize: 13,

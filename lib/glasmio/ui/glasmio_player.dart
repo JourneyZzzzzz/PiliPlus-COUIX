@@ -1,26 +1,86 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:PiliPlus/glasmio/core/glasmio_tokens.dart';
-import 'package:PiliPlus/glasmio/glass/glasmio_surface.dart';
 import 'package:PiliPlus/utils/feed_back.dart' show enableFeedback;
+import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
+
+/// Paints iOS 26/27 AVPlayer directional dual-lobe Fresnel specular rim
+/// (bright upper-left key highlight + subtle lower-right counter-caustic,
+/// fading smoothly along the side grazing zones) over a continuous capsule.
+class _GlasmioMediaRimPainter extends CustomPainter {
+  const _GlasmioMediaRimPainter({
+    required this.cornerRadius,
+    required this.highlightAlpha,
+    required this.strokeWidth,
+  });
+
+  final double cornerRadius;
+  final double highlightAlpha;
+  final double strokeWidth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Rect rect = Offset.zero & size;
+    final double r = math.min(
+      cornerRadius,
+      math.min(size.width, size.height) * 0.5,
+    );
+    final RRect outer = RRect.fromRectAndRadius(
+      rect.deflate(strokeWidth * 0.5),
+      Radius.circular(math.max(0.0, r - strokeWidth * 0.5)),
+    );
+
+    final double keyA = (highlightAlpha * 1.0).clamp(0.0, 0.92);
+    final double fillA = (highlightAlpha * 0.62).clamp(0.0, 0.72);
+    final double sideA = (highlightAlpha * 0.16).clamp(0.0, 0.28);
+
+    final Paint rimPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..shader = SweepGradient(
+        center: Alignment.center,
+        startAngle: 0.0,
+        endAngle: math.pi * 2.0,
+        colors: [
+          Colors.white.withValues(alpha: sideA), // 0 deg (right)
+          Colors.white.withValues(alpha: fillA), // 45 deg (bottom-right)
+          Colors.white.withValues(alpha: sideA), // 135 deg (bottom-left)
+          Colors.white.withValues(alpha: keyA), // 225 deg (top-left key)
+          Colors.white.withValues(alpha: keyA * 0.72), // 285 deg (top)
+          Colors.white.withValues(alpha: sideA), // 360 deg (right)
+        ],
+        stops: const [0.0, 0.14, 0.38, 0.63, 0.79, 1.0],
+      ).createShader(rect);
+
+    canvas.drawRRect(outer, rimPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _GlasmioMediaRimPainter oldDelegate) =>
+      oldDelegate.cornerRadius != cornerRadius ||
+      oldDelegate.highlightAlpha != highlightAlpha ||
+      oldDelegate.strokeWidth != strokeWidth;
+}
 
 /// Zero-copy GPU-native Liquid Glass surface engineered for live 60fps video
 /// overlays (AVPlayer / Glasmio dark-media `Clear` / `RegularSmall` style).
 ///
-/// Uses real-time GPU `BackdropFilter` directly over the hardware video
+/// Uses high-sigma GPU `BackdropFilter` directly over the hardware video
 /// `Texture` layer (avoiding `toImageSync` stalls during playback), paired with
-/// continuous superellipse geometry and a diagonal specular rim.
+/// an internal vertical optical sheen gradient and a dual-lobe directional
+/// Fresnel specular rim so video highlights glow genuinely through the glass.
 class GlasmioMediaGlass extends StatelessWidget {
   const GlasmioMediaGlass({
     super.key,
     required this.child,
     this.cornerRadius = 20.0,
-    this.blurSigma = 14.0,
+    this.blurSigma = 20.0,
     this.tintColor,
     this.padding,
-    this.borderAlpha = 0.24,
+    this.borderAlpha = 0.68,
   });
 
   final Widget child;
@@ -34,47 +94,71 @@ class GlasmioMediaGlass extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool reduced = MediaQuery.disableAnimationsOf(context);
     final shape = GlasmioShapes.continuous(cornerRadius);
-    final Color fill = tintColor ?? const Color(0x66141418);
+    final Color fill = tintColor ?? const Color(0x42101014);
 
-    Widget body = DecoratedBox(
+    Widget inner = DecoratedBox(
       decoration: ShapeDecoration(
-        color: reduced ? const Color(0xCC16161A) : fill,
-        shape: RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.all(Radius.circular(cornerRadius)),
-          side: BorderSide(
-            color: Colors.white.withValues(alpha: borderAlpha),
-            width: 0.75,
-          ),
+        shape: shape,
+        gradient: reduced
+            ? null
+            : const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0x24FFFFFF),
+                  Color(0x06FFFFFF),
+                  Color(0x14FFFFFF),
+                ],
+                stops: [0.0, 0.48, 1.0],
+              ),
+        color: reduced ? const Color(0xCC16161A) : null,
+      ),
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          shape: shape,
+          color: reduced ? Colors.transparent : fill,
         ),
+        child: CustomPaint(
+          foregroundPainter: _GlasmioMediaRimPainter(
+            cornerRadius: cornerRadius,
+            highlightAlpha: reduced ? 0.28 : borderAlpha,
+            strokeWidth: 1.05,
+          ),
+          child: padding != null ? Padding(padding: padding!, child: child) : child,
+        ),
+      ),
+    );
+
+    final Widget clipped = (reduced || blurSigma <= 0.1)
+        ? ClipPath(
+            clipper: ShapeBorderClipper(shape: shape),
+            child: inner,
+          )
+        : ClipPath(
+            clipper: ShapeBorderClipper(shape: shape),
+            child: BackdropFilter(
+              filter: ui.ImageFilter.blur(
+                sigmaX: blurSigma,
+                sigmaY: blurSigma,
+                tileMode: ui.TileMode.clamp,
+              ),
+              child: inner,
+            ),
+          );
+
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        shape: shape,
         shadows: const [
           BoxShadow(
-            color: Color(0x3D000000),
-            blurRadius: 16.0,
+            color: Color(0x44000000),
+            blurRadius: 18.0,
             spreadRadius: -3.0,
-            offset: Offset(0.0, 5.0),
+            offset: Offset(0.0, 6.0),
           ),
         ],
       ),
-      child: padding != null ? Padding(padding: padding!, child: child) : child,
-    );
-
-    if (reduced || blurSigma <= 0.1) {
-      return ClipPath(
-        clipper: ShapeBorderClipper(shape: shape),
-        child: body,
-      );
-    }
-
-    return ClipPath(
-      clipper: ShapeBorderClipper(shape: shape),
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(
-          sigmaX: blurSigma,
-          sigmaY: blurSigma,
-          tileMode: ui.TileMode.clamp,
-        ),
-        child: body,
-      ),
+      child: clipped,
     );
   }
 }
@@ -119,13 +203,13 @@ class _GlasmioMediaOrbState extends State<GlasmioMediaOrb> {
         dimension: widget.size,
         child: GlasmioMediaGlass(
           cornerRadius: widget.size * 0.5,
-          blurSigma: 14.0,
+          blurSigma: 20.0,
           tintColor: widget.active
               ? glasmio.accent.withValues(alpha: 0.72)
               : (_pressed
-                    ? const Color(0x8A282830)
-                    : const Color(0x66141418)),
-          borderAlpha: _pressed || widget.active ? 0.42 : 0.30,
+                    ? const Color(0x6626262E)
+                    : const Color(0x42101014)),
+          borderAlpha: _pressed || widget.active ? 0.84 : 0.68,
           child: Center(child: widget.icon),
         ),
       ),
@@ -167,9 +251,9 @@ class GlasmioMediaPillGroup extends StatelessWidget {
     super.key,
     required this.segments,
     this.height = 40.0,
-    this.blurSigma = 16.0,
-    this.tintColor = const Color(0x66141418),
-    this.borderAlpha = 0.30,
+    this.blurSigma = 20.0,
+    this.tintColor = const Color(0x42101014),
+    this.borderAlpha = 0.68,
   });
 
   final List<Widget> segments;
@@ -305,9 +389,9 @@ class GlasmioMediaTitlePill extends StatelessWidget {
         height: height,
         child: GlasmioMediaGlass(
           cornerRadius: height * 0.5,
-          blurSigma: 16.0,
-          tintColor: const Color(0x66141418),
-          borderAlpha: 0.28,
+          blurSigma: 20.0,
+          tintColor: const Color(0x42101014),
+          borderAlpha: 0.64,
           padding: EdgeInsets.only(
             left: leading != null ? 10.0 : 16.0,
             right: 16.0,
@@ -470,49 +554,90 @@ class GlasmioPlayerSheetContainer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final glasmio = GlasmioColors.of(context);
+    final bool isLandscape = !MediaQuery.isPortraitOf(context);
+    final bool useDarkGlass = isLandscape || GlasmioColors.of(context).isDark;
+    final bool reduced = MediaQuery.disableAnimationsOf(context);
+    final shape = GlasmioShapes.continuous(cornerRadius);
+    final Color surfaceFill = useDarkGlass
+        ? (reduced ? const Color(0xF018181C) : const Color(0xC2141418))
+        : (reduced ? const Color(0xF5F5F6FA) : const Color(0xD8F5F6FA));
+    final Color grabberColor = useDarkGlass
+        ? const Color(0x52FFFFFF)
+        : const Color(0x38000000);
+
+    Widget sheetContent = Material(
+      type: MaterialType.transparency,
+      child: showGrabber
+          ? Column(
+              mainAxisSize: MainAxisSize.max,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 8.0, bottom: 2.0),
+                  child: Container(
+                    width: 36.0,
+                    height: 4.5,
+                    decoration: BoxDecoration(
+                      color: grabberColor,
+                      borderRadius: const BorderRadius.all(
+                        Radius.circular(2.5),
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(child: child),
+              ],
+            )
+          : child,
+    );
+
+    if (isLandscape) {
+      sheetContent = Theme(data: ThemeUtils.darkTheme, child: sheetContent);
+    }
+
+    Widget shell = DecoratedBox(
+      decoration: ShapeDecoration(
+        shape: shape,
+        color: surfaceFill,
+      ),
+      child: CustomPaint(
+        foregroundPainter: _GlasmioMediaRimPainter(
+          cornerRadius: cornerRadius,
+          highlightAlpha: useDarkGlass ? 0.44 : 0.75,
+          strokeWidth: 0.9,
+        ),
+        child: sheetContent,
+      ),
+    );
+
+    shell = ClipPath(
+      clipper: ShapeBorderClipper(shape: shape),
+      child: reduced
+          ? shell
+          : BackdropFilter(
+              filter: ui.ImageFilter.blur(
+                sigmaX: 28.0,
+                sigmaY: 28.0,
+                tileMode: ui.TileMode.clamp,
+              ),
+              child: shell,
+            ),
+    );
+
     return Padding(
       padding: margin,
       child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.all(Radius.circular(cornerRadius)),
-          boxShadow: [
+        decoration: ShapeDecoration(
+          shape: shape,
+          shadows: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: glasmio.isDark ? 0.44 : 0.14),
-              blurRadius: 28.0,
+              color: Colors.black.withValues(alpha: useDarkGlass ? 0.50 : 0.16),
+              blurRadius: 30.0,
               spreadRadius: -4.0,
               offset: const Offset(0.0, 10.0),
             ),
           ],
         ),
-        child: GlasmioSurface(
-          cornerRadius: cornerRadius,
-          material: GlasmioMaterialPreset.regularLarge,
-          child: Material(
-            type: MaterialType.transparency,
-            child: showGrabber
-                ? Column(
-                    mainAxisSize: MainAxisSize.max,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8.0, bottom: 2.0),
-                        child: Container(
-                          width: 36.0,
-                          height: 4.5,
-                          decoration: BoxDecoration(
-                            color: glasmio.tertiaryContent,
-                            borderRadius: const BorderRadius.all(
-                              Radius.circular(2.5),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Expanded(child: child),
-                    ],
-                  )
-                : child,
-          ),
-        ),
+        child: shell,
       ),
     );
   }
