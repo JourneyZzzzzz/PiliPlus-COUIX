@@ -258,6 +258,7 @@ class GlasmioGlassButton extends StatefulWidget {
   const GlasmioGlassButton({
     super.key,
     required this.onTap,
+    this.onLongPress,
     required this.child,
     this.width,
     this.height = GlasmioSpacing.headerButtonSize,
@@ -272,6 +273,7 @@ class GlasmioGlassButton extends StatefulWidget {
   const GlasmioGlassButton.icon({
     super.key,
     required this.onTap,
+    this.onLongPress,
     required this.child,
     double size = GlasmioSpacing.headerButtonSize,
     this.material = GlasmioMaterialPreset.regularSmall,
@@ -284,6 +286,7 @@ class GlasmioGlassButton extends StatefulWidget {
        padding = EdgeInsets.zero;
 
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final Widget child;
   final double? width;
   final double height;
@@ -369,6 +372,7 @@ class _GlasmioGlassButtonState extends State<GlasmioGlassButton> {
         onTapCancel: () {
           if (_pressed) setState(() => _pressed = false);
         },
+        onLongPress: widget.onLongPress,
         child: content,
       ),
     );
@@ -714,6 +718,194 @@ class GlasmioSectionTitle extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Framework-level iOS 26/27 3-piece floating Liquid Glass bottom dock:
+/// `[ optional left orb ]  [ floating segmented glass pill ]  [ optional right orb ]`
+///
+/// Designed for detail pages (e.g. Video Detail `<` + `[ 简介 | 评论 ]` + `弹+`)
+/// hosted inside [GlasmioBackdropHost] so scrolling content flows underneath
+/// the translucent Liquid Glass pills.
+class GlasmioFloatingSegmentedDock extends StatelessWidget {
+  const GlasmioFloatingSegmentedDock({
+    super.key,
+    required this.tabs,
+    required this.controller,
+    this.onActiveTabTap,
+    this.leftOrb,
+    this.rightOrb,
+    this.height = 50.0,
+  });
+
+  final List<String> tabs;
+  final TabController controller;
+  final VoidCallback? onActiveTabTap;
+  final Widget? leftOrb;
+  final Widget? rightOrb;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final glasmio = GlasmioColors.of(context);
+    final bool dark = glasmio.isDark;
+    final double pillRadius = height * 0.5;
+
+    final Widget? centerPill = tabs.isEmpty
+        ? null
+        : LayoutBuilder(
+            builder: (context, constraints) {
+              final int count = tabs.length;
+              final double targetW = (count * 94.0).clamp(
+                140.0,
+                constraints.maxWidth,
+              );
+              const double hPad = 4.0;
+              const double vPad = 4.0;
+              final double innerW = targetW - hPad * 2.0;
+              final double segW = innerW / count;
+              final double indicatorH = height - vPad * 2.0;
+
+              return Center(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.all(Radius.circular(pillRadius)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: dark ? 0.34 : 0.075,
+                        ),
+                        blurRadius: 18.0,
+                        spreadRadius: -3.0,
+                        offset: const Offset(0.0, 6.0),
+                      ),
+                    ],
+                  ),
+                  child: SizedBox(
+                    width: targetW,
+                    height: height,
+                    child: GlasmioSurface(
+                      cornerRadius: pillRadius,
+                      material: GlasmioMaterialPreset.regularSmall,
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: AnimatedBuilder(
+                          animation: controller.animation ?? controller,
+                          builder: (context, _) {
+                            final double animVal =
+                                (controller.animation?.value ??
+                                        controller.index.toDouble())
+                                    .clamp(0.0, (count - 1).toDouble());
+                            final int visualIdx = animVal.round().clamp(
+                              0,
+                              count - 1,
+                            );
+                            return Stack(
+                              children: [
+                                if (count > 1)
+                                  Positioned(
+                                    left: hPad + animVal * segW,
+                                    top: vPad,
+                                    width: segW,
+                                    height: indicatorH,
+                                    child: IgnorePointer(
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.all(
+                                            Radius.circular(indicatorH * 0.5),
+                                          ),
+                                          color: dark
+                                              ? Colors.white.withValues(
+                                                  alpha: 0.14,
+                                                )
+                                              : Colors.black.withValues(
+                                                  alpha: 0.068,
+                                                ),
+                                          border: Border.all(
+                                            color: dark
+                                                ? Colors.white.withValues(
+                                                    alpha: 0.08,
+                                                  )
+                                                : Colors.white.withValues(
+                                                    alpha: 0.45,
+                                                  ),
+                                            width: 0.5,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: hPad,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      for (int i = 0; i < count; i++)
+                                        Expanded(
+                                          child: GestureDetector(
+                                            behavior: HitTestBehavior.opaque,
+                                            onTap: () {
+                                              if (enableFeedback) {
+                                                HapticFeedback.selectionClick();
+                                              }
+                                              if (controller.index == i) {
+                                                onActiveTabTap?.call();
+                                              } else {
+                                                controller.animateTo(i);
+                                              }
+                                            },
+                                            child: Center(
+                                              child: Text(
+                                                tabs[i],
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 15.0,
+                                                  fontWeight: i == visualIdx
+                                                      ? FontWeight.w600
+                                                      : FontWeight.w500,
+                                                  color: i == visualIdx
+                                                      ? glasmio.content
+                                                      : glasmio.content
+                                                            .withValues(
+                                                              alpha: dark
+                                                                  ? 0.68
+                                                                  : 0.72,
+                                                            ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          );
+
+    return SizedBox(
+      height: height,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          ?leftOrb,
+          if (leftOrb != null) const SizedBox(width: 12.0),
+          Expanded(child: centerPill ?? const SizedBox.shrink()),
+          if (rightOrb != null) const SizedBox(width: 12.0),
+          ?rightOrb,
+        ],
       ),
     );
   }

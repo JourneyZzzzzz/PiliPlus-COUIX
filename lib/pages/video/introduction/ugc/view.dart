@@ -107,23 +107,52 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
     final videoDetail = introController.videoDetail.value;
     final isLoading = videoDetail.bvid == null;
 
-    final user = _buildOwnerInfo(isPortrait, videoDetail);
+    final hasStaff =
+        videoDetail.staff != null && videoDetail.staff!.isNotEmpty;
+    final user = isPortrait && !hasStaff
+        ? const SizedBox.shrink()
+        : _buildOwnerInfo(isPortrait, videoDetail);
 
-    Widget stat = _buildInfo(videoDetail.stat, videoDetail.pubdate);
+    Widget stat = _buildInfo(videoDetail, videoDetail.stat, videoDetail.pubdate);
     if (introController.enableAi) {
       stat = Stack(clipBehavior: .none, children: [stat, _aiBtn]);
     }
 
+    final glasmio = GlasmioColors.of(context);
     final body = GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: isLoading
           ? null
           : () => {feedBack(), introController.expand.toggle()},
       child: TranslucentColumn(
         crossAxisAlignment: .start,
         children: [
-          const SizedBox(height: 8),
-          _buildTitle(isLoading, !isPortrait, videoDetail),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _buildTitle(isLoading, !isPortrait, videoDetail),
+              ),
+              if (!isLoading)
+                Obx(
+                  () => Padding(
+                    padding: const EdgeInsets.only(left: 8, top: 2),
+                    child: AnimatedRotation(
+                      turns: introController.expand.value ? 0.5 : 0.0,
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      child: Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 22,
+                        color: glasmio.secondaryContent,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
           stat,
           if (introController.showArgueMsg)
             if (videoDetail.argueInfo?.argueMsg case final argueMsg?
@@ -168,7 +197,9 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
       ),
     );
 
-    final actions = actionGrid(isLoading, videoDetail.stat);
+    final actions = isPortrait
+        ? _buildIosActionRow(isLoading, videoDetail)
+        : actionGrid(isLoading, videoDetail.stat);
 
     Widget? season, part;
     if (!isLoading &&
@@ -408,14 +439,22 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
       if (isSelectable) {
         return SelectionText.rich(
           textSpan,
-          style: const TextStyle(fontSize: 16),
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            height: 1.32,
+          ),
         );
       }
       return Text.rich(
         textSpan,
         maxLines: isExpand ? null : 2,
         overflow: isExpand ? null : .ellipsis,
-        style: const TextStyle(fontSize: 16),
+        style: const TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          height: 1.32,
+        ),
       );
     }
 
@@ -454,6 +493,380 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildIosCircleAction({
+    required GlasmioColors glasmio,
+    required Widget icon,
+    String? badge,
+    bool active = false,
+    VoidCallback? onTap,
+    VoidCallback? onLongPress,
+    GestureTapDownCallback? onTapDown,
+    GestureTapUpCallback? onTapUp,
+    VoidCallback? onTapCancel,
+    String? semanticsLabel,
+  }) {
+    final Color circleBg = active
+        ? glasmio.accent.withValues(alpha: glasmio.isDark ? 0.24 : 0.12)
+        : glasmio.segmentedBackground;
+    final Widget circle = Semantics(
+      button: true,
+      label: semanticsLabel,
+      child: Material(
+        color: circleBg,
+        shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          onLongPress: onLongPress,
+          onTapDown: onTapDown,
+          onTapUp: onTapUp,
+          onTapCancel: onTapCancel,
+          child: SizedBox.square(
+            dimension: 48.0,
+            child: Center(child: icon),
+          ),
+        ),
+      ),
+    );
+
+    if (badge == null || badge.isEmpty) {
+      return circle;
+    }
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        circle,
+        Positioned(
+          top: -5,
+          right: -10,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: glasmio.isDark
+                    ? const Color(0xFF2C2C2E)
+                    : Colors.white,
+                borderRadius: const BorderRadius.all(Radius.circular(10.0)),
+                border: Border.all(
+                  color: glasmio.separator.withValues(alpha: 0.35),
+                  width: 0.5,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(
+                      alpha: glasmio.isDark ? 0.32 : 0.08,
+                    ),
+                    blurRadius: 6.0,
+                    offset: const Offset(0, 1.5),
+                  ),
+                ],
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 6.5,
+                  vertical: 1.5,
+                ),
+                child: Text(
+                  badge,
+                  style: TextStyle(
+                    fontSize: 11.0,
+                    fontWeight: FontWeight.w600,
+                    color: active ? glasmio.accent : glasmio.content,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _showMoreActionsSheet(BuildContext context) {
+    final glasmio = GlasmioColors.of(context);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          child: GlasmioSheetFrame(
+            child: Material(
+              type: MaterialType.transparency,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 6, 8, 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Obx(() {
+                      final disliked = introController.hasDislike.value;
+                      return ListTile(
+                        leading: Icon(
+                          disliked
+                              ? FontAwesomeIcons.solidThumbsDown
+                              : FontAwesomeIcons.thumbsDown,
+                          size: 18,
+                          color: disliked ? glasmio.accent : glasmio.content,
+                        ),
+                        title: Text(
+                          disliked ? '已点踩' : '点踩',
+                          style: TextStyle(color: glasmio.content),
+                        ),
+                        onTap: () {
+                          Navigator.of(sheetCtx).pop();
+                          introController.handleAction(
+                            introController.actionDislikeVideo,
+                          );
+                        },
+                      );
+                    }),
+                    ListTile(
+                      leading: Icon(
+                        CustomIcons.download,
+                        size: 20,
+                        color: glasmio.content,
+                      ),
+                      title: Text(
+                        '离线缓存',
+                        style: TextStyle(color: glasmio.content),
+                      ),
+                      onTap: () {
+                        Navigator.of(sheetCtx).pop();
+                        videoDetailCtr.onDownload(context);
+                      },
+                    ),
+                    Obx(() {
+                      final later = introController.hasLater.value;
+                      return ListTile(
+                        leading: Icon(
+                          later
+                              ? FontAwesomeIcons.solidClock
+                              : FontAwesomeIcons.clock,
+                          size: 18,
+                          color: later ? glasmio.accent : glasmio.content,
+                        ),
+                        title: Text(
+                          later ? '已加入稍后再看' : '稍后再看',
+                          style: TextStyle(color: glasmio.content),
+                        ),
+                        onTap: () {
+                          Navigator.of(sheetCtx).pop();
+                          introController.handleAction(
+                            introController.viewLater,
+                          );
+                        },
+                      );
+                    }),
+                    ListTile(
+                      leading: Icon(
+                        FontAwesomeIcons.shareFromSquare,
+                        size: 18,
+                        color: glasmio.content,
+                      ),
+                      title: Text(
+                        '分享视频',
+                        style: TextStyle(color: glasmio.content),
+                      ),
+                      onTap: () {
+                        Navigator.of(sheetCtx).pop();
+                        introController.actionShareVideo(context);
+                      },
+                    ),
+                    if (!videoDetailCtr.isFileSource && videoDetailCtr.isUgc)
+                      ListTile(
+                        leading: Icon(
+                          Icons.headphones_rounded,
+                          size: 20,
+                          color: glasmio.content,
+                        ),
+                        title: Text(
+                          '听音频',
+                          style: TextStyle(color: glasmio.content),
+                        ),
+                        onTap: () {
+                          Navigator.of(sheetCtx).pop();
+                          videoDetailCtr.toAudioPage();
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildIosActionRow(bool isLoading, VideoDetailData videoDetail) {
+    final glasmio = GlasmioColors.of(context);
+    final stat = videoDetail.stat;
+    final mid = videoDetail.owner?.mid;
+    final hasStaff =
+        videoDetail.staff != null && videoDetail.staff!.isNotEmpty;
+
+    final Widget upAvatarOrb = Obx(() {
+      final userStat = introController.userStat.value;
+      final face = userStat.card?.face ?? videoDetail.owner?.face;
+      final attr = introController.followStatus.value.attribute ?? 0;
+      final bool followed = attr != 0;
+      return SizedBox.square(
+        dimension: 48.0,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            GestureDetector(
+              onTap: () {
+                if (mid != null) {
+                  feedBack();
+                  Get.toNamed(
+                    '/member?mid=$mid&from_view_aid=${videoDetailCtr.aid}',
+                  );
+                }
+              },
+              child: NetworkImgLayer(
+                src: face,
+                type: .avatar,
+                width: 46,
+                height: 46,
+              ),
+            ),
+            Positioned(
+              right: -2,
+              bottom: -2,
+              child: GestureDetector(
+                onTap: () => introController.actionRelationMod(context),
+                child: Container(
+                  width: 20,
+                  height: 20,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: followed
+                        ? glasmio.systemGray4
+                        : const Color(0xFFFF2D55),
+                    border: Border.all(
+                      color: glasmio.isDark
+                          ? glasmio.groupedBackground
+                          : Colors.white,
+                      width: 1.8,
+                    ),
+                  ),
+                  child: Icon(
+                    followed ? Icons.check_rounded : Icons.add_rounded,
+                    size: 12.5,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    });
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 16),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              if (!hasStaff) upAvatarOrb,
+              Obx(() {
+                final liked = introController.hasLike.value;
+                return _buildIosCircleAction(
+                  glasmio: glasmio,
+                  active: liked,
+                  semanticsLabel: '点赞',
+                  badge: !isLoading ? NumUtils.numFormat(stat?.like) : null,
+                  onTapDown: (_) => introController.onStartTriple(),
+                  onTapUp: (_) => introController.onCancelTriple(true),
+                  onTapCancel: () => introController.onCancelTriple(),
+                  icon: Icon(
+                    liked
+                        ? FontAwesomeIcons.solidThumbsUp
+                        : FontAwesomeIcons.thumbsUp,
+                    size: 19,
+                    color: liked ? glasmio.accent : glasmio.secondaryContent,
+                  ),
+                );
+              }),
+              Obx(() {
+                final coined = introController.hasCoin;
+                return _buildIosCircleAction(
+                  glasmio: glasmio,
+                  active: coined,
+                  semanticsLabel: '投币',
+                  badge: !isLoading ? NumUtils.numFormat(stat?.coin) : null,
+                  onTap: introController.actionCoinVideo,
+                  icon: Icon(
+                    FontAwesomeIcons.b,
+                    size: 18,
+                    color: coined ? glasmio.accent : glasmio.secondaryContent,
+                  ),
+                );
+              }),
+              Obx(() {
+                final faved = introController.hasFav.value;
+                return _buildIosCircleAction(
+                  glasmio: glasmio,
+                  active: faved,
+                  semanticsLabel: '收藏',
+                  badge: !isLoading
+                      ? NumUtils.numFormat(stat?.favorite)
+                      : null,
+                  onTap: () => introController.showFavBottomSheet(context),
+                  onLongPress: () => introController.showFavBottomSheet(
+                    context,
+                    isLongPress: true,
+                  ),
+                  icon: Icon(
+                    faved ? FontAwesomeIcons.solidStar : FontAwesomeIcons.star,
+                    size: 19,
+                    color: faved ? glasmio.accent : glasmio.secondaryContent,
+                  ),
+                );
+              }),
+              _buildIosCircleAction(
+                glasmio: glasmio,
+                semanticsLabel: '更多操作',
+                onTap: () => _showMoreActionsSheet(context),
+                icon: Icon(
+                  Icons.more_horiz_rounded,
+                  size: 22,
+                  color: glasmio.secondaryContent,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (videoDetailCtr.showRelatedVideo) ...[
+          Divider(
+            height: 0.5,
+            thickness: 0.5,
+            color: glasmio.separator.withValues(alpha: 0.45),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 14, bottom: 4),
+            child: Text(
+              '相关推荐',
+              style: TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w700,
+                color: glasmio.content,
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -943,39 +1356,46 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
     ),
   );
 
-  Widget _buildInfo(VideoStat? stat, int? pubdate) {
+  Widget _buildInfo(VideoDetailData videoDetail, VideoStat? stat, int? pubdate) {
+    final glasmio = GlasmioColors.of(context);
+    final upName =
+        introController.userStat.value.card?.name ?? videoDetail.owner?.name;
+    final parts = <String>[
+      if (upName != null && upName.isNotEmpty) upName,
+      if (stat?.view != null) '${NumUtils.numFormat(stat!.view)}观看',
+      if (stat?.danmaku != null) '${NumUtils.numFormat(stat!.danmaku)}弹幕',
+      if (pubdate != null) DateFormatUtils.format(pubdate),
+    ];
     return Row(
-      spacing: 10,
+      spacing: 8,
       children: [
-        StatWidget(
-          type: .play,
-          value: stat?.view,
-          color: colorScheme.outline,
-        ),
-        StatWidget(
-          type: .danmaku,
-          value: stat?.danmaku,
-          color: colorScheme.outline,
-        ),
-        Text(
-          DateFormatUtils.format(pubdate),
-          style: TextStyle(
-            fontSize: 12,
-            color: colorScheme.outline,
+        Expanded(
+          child: Text(
+            parts.join(' · '),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13.0,
+              color: glasmio.secondaryContent,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
         ),
         if (MineController.anonymity.value)
           Icon(
             MdiIcons.incognito,
             size: 15,
-            color: colorScheme.outline,
+            color: glasmio.secondaryContent,
             semanticLabel: '无痕',
           ),
         if (introController.isShowOnlineTotal)
           Obx(
             () => Text(
               '${introController.total.value}人在看',
-              style: TextStyle(fontSize: 12, color: colorScheme.outline),
+              style: TextStyle(
+                fontSize: 12.5,
+                color: glasmio.secondaryContent,
+              ),
             ),
           ),
       ],

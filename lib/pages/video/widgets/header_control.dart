@@ -1846,34 +1846,89 @@ class HeaderControlState extends State<HeaderControl>
   Widget build(BuildContext context) {
     final isFullScreen = this.isFullScreen;
     final isFSOrPip = isFullScreen || plPlayerController.isDesktopPip;
-    final showFSActionItem =
-        !isFileSource && plPlayerController.showFSActionItem && isFSOrPip;
 
     showCurrTimeIfNeeded(isFullScreen);
 
-    Widget? title;
-    Widget? subtitle;
-    if (introController.videoDetail.value.title != null &&
-        (isFullScreen ||
-            ((!horizontalScreen || plPlayerController.isDesktopPip) &&
-                !isPortrait))) {
-      title = Padding(
-        padding: isPortrait ? .zero : const .only(right: 10),
-        child: Obx(_titleBuilder),
+    // Portrait mode: clean unobstructed iOS 26/27 video canvas with only a
+    // floating circular Cast glass orb in the top-right (back orb lives on the
+    // floating Liquid Glass bottom dock; settings live in the bottom-right pill).
+    if (!isFSOrPip) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+        child: Row(
+          children: [
+            const Spacer(),
+            if (!isFileSource)
+              GlasmioMediaOrb(
+                size: 38.0,
+                tooltip: '投屏',
+                onTap: videoDetailCtr.onCast,
+                icon: const Icon(
+                  Icons.cast_rounded,
+                  size: 19,
+                  color: Colors.white,
+                ),
+              ),
+          ],
+        ),
       );
-      if (introController.isShowOnlineTotal) {
-        subtitle = Obx(_watchingBuilder);
-      }
     }
 
+    // Fullscreen / landscape mode: iOS 26/27 floating dark-media Liquid Glass
+    // title capsule on top-left + Cast orb & clock/battery status on top-right.
+    final double maxTitleW =
+        (MediaQuery.sizeOf(context).width * 0.56).clamp(180.0, 440.0);
+
     return Padding(
-      padding: const .symmetric(vertical: 12),
-      child: HeaderLayout(
-        leading: _buildLeading(),
-        title: title,
-        subtitle: subtitle,
-        actions: _buildActions(isFSOrPip),
-        subactions: showFSActionItem ? _buildSubactions() : null,
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          if (introController.videoDetail.value.title != null)
+            GlasmioMediaTitlePill(
+              height: 40.0,
+              maxWidth: maxTitleW,
+              onTap: () =>
+                  plPlayerController.onPopInvokedWithResult(false, null),
+              leading: const Icon(
+                Icons.arrow_back_ios_new_rounded,
+                size: 15,
+                color: Colors.white,
+              ),
+              child: Obx(_titleBuilder),
+            )
+          else
+            GlasmioMediaOrb(
+              size: 40.0,
+              tooltip: '返回',
+              onTap: () =>
+                  plPlayerController.onPopInvokedWithResult(false, null),
+              icon: const Icon(
+                Icons.arrow_back_ios_new_rounded,
+                size: 16,
+                color: Colors.white,
+              ),
+            ),
+          const Spacer(),
+          if (!isFileSource) ...[
+            GlasmioMediaOrb(
+              size: 40.0,
+              tooltip: '投屏',
+              onTap: videoDetailCtr.onCast,
+              icon: const Icon(
+                Icons.cast_rounded,
+                size: 19.5,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(width: 10),
+          ],
+          if (timeBatteryWidgets.isNotEmpty)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: timeBatteryWidgets,
+            ),
+        ],
       ),
     );
   }

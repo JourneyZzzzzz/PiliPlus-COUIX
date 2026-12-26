@@ -123,9 +123,9 @@ class _GlasmioMediaOrbState extends State<GlasmioMediaOrb> {
           tintColor: widget.active
               ? glasmio.accent.withValues(alpha: 0.72)
               : (_pressed
-                    ? const Color(0x8026262C)
-                    : const Color(0x5E141418)),
-          borderAlpha: _pressed || widget.active ? 0.36 : 0.24,
+                    ? const Color(0x8A282830)
+                    : const Color(0x66141418)),
+          borderAlpha: _pressed || widget.active ? 0.42 : 0.30,
           child: Center(child: widget.icon),
         ),
       ),
@@ -154,6 +154,187 @@ class _GlasmioMediaOrbState extends State<GlasmioMediaOrb> {
       return Tooltip(message: widget.tooltip, child: orb);
     }
     return orb;
+  }
+}
+
+/// Merged multi-action dark-media Liquid Glass capsule pill for AVPlayer /
+/// Glasmio media toolbars (`[ 1080P+ | 弹幕 ]`, `[ 发弹幕 | ⚙ ]`).
+///
+/// Automatically inserts `0.75dp` translucent vertical hairlines between
+/// adjacent segments and shares one continuous GPU-blurred capsule shell.
+class GlasmioMediaPillGroup extends StatelessWidget {
+  const GlasmioMediaPillGroup({
+    super.key,
+    required this.segments,
+    this.height = 40.0,
+    this.blurSigma = 16.0,
+    this.tintColor = const Color(0x66141418),
+    this.borderAlpha = 0.30,
+  });
+
+  final List<Widget> segments;
+  final double height;
+  final double blurSigma;
+  final Color tintColor;
+  final double borderAlpha;
+
+  @override
+  Widget build(BuildContext context) {
+    if (segments.isEmpty) return const SizedBox.shrink();
+    final children = <Widget>[];
+    for (int i = 0; i < segments.length; i++) {
+      children.add(segments[i]);
+      if (i < segments.length - 1) {
+        children.add(
+          Container(
+            width: 0.75,
+            height: height * 0.46,
+            color: const Color(0x45FFFFFF),
+          ),
+        );
+      }
+    }
+    return SizedBox(
+      height: height,
+      child: GlasmioMediaGlass(
+        cornerRadius: height * 0.5,
+        blurSigma: blurSigma,
+        tintColor: tintColor,
+        borderAlpha: borderAlpha,
+        padding: const EdgeInsets.symmetric(horizontal: 4.0),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: children,
+        ),
+      ),
+    );
+  }
+}
+
+/// Individual touch segment inside [GlasmioMediaPillGroup] with clean hit
+/// area, subtle press feedback, and optional tooltip.
+class GlasmioMediaSegmentButton extends StatefulWidget {
+  const GlasmioMediaSegmentButton({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.onLongPress,
+    this.tooltip,
+    this.horizontalPadding = 11.0,
+    this.minWidth = 38.0,
+  });
+
+  final Widget child;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final String? tooltip;
+  final double horizontalPadding;
+  final double minWidth;
+
+  @override
+  State<GlasmioMediaSegmentButton> createState() =>
+      _GlasmioMediaSegmentButtonState();
+}
+
+class _GlasmioMediaSegmentButtonState extends State<GlasmioMediaSegmentButton> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget body = ConstrainedBox(
+      constraints: BoxConstraints(minWidth: widget.minWidth),
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: widget.horizontalPadding),
+        child: Center(
+          child: AnimatedOpacity(
+            duration: const Duration(milliseconds: 90),
+            opacity: _pressed ? 0.55 : 1.0,
+            child: widget.child,
+          ),
+        ),
+      ),
+    );
+
+    if (widget.onTap != null || widget.onLongPress != null) {
+      body = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) {
+          setState(() => _pressed = false);
+          if (enableFeedback) HapticFeedback.selectionClick();
+          widget.onTap?.call();
+        },
+        onTapCancel: () {
+          if (_pressed) setState(() => _pressed = false);
+        },
+        onLongPress: widget.onLongPress,
+        child: body,
+      );
+    }
+
+    if (widget.tooltip != null) {
+      return Tooltip(message: widget.tooltip, child: body);
+    }
+    return body;
+  }
+}
+
+/// Fullscreen floating dark-media Liquid Glass title capsule (`40dp` height).
+class GlasmioMediaTitlePill extends StatelessWidget {
+  const GlasmioMediaTitlePill({
+    super.key,
+    required this.child,
+    this.leading,
+    this.onTap,
+    this.height = 40.0,
+    this.maxWidth = 360.0,
+  });
+
+  final Widget child;
+  final Widget? leading;
+  final VoidCallback? onTap;
+  final double height;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget pill = ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth, minHeight: height),
+      child: SizedBox(
+        height: height,
+        child: GlasmioMediaGlass(
+          cornerRadius: height * 0.5,
+          blurSigma: 16.0,
+          tintColor: const Color(0x66141418),
+          borderAlpha: 0.28,
+          padding: EdgeInsets.only(
+            left: leading != null ? 10.0 : 16.0,
+            right: 16.0,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              if (leading != null) ...[
+                leading!,
+                const SizedBox(width: 6.0),
+              ],
+              Flexible(child: child),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (onTap != null) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: pill,
+      );
+    }
+    return pill;
   }
 }
 

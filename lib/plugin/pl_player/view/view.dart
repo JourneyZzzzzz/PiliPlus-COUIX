@@ -389,493 +389,214 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     final isPlayAll = videoDetailController.isPlayAll;
     final anySeason = isSeason || isPart || isPgc || isPlayAll;
     final isFullScreen = this.isFullScreen;
-    // TODO(dom): refa
-    const double widgetWidth = 42; // isLandscape && isFullScreen ? 42 : 35;
+    final isNotFileSource = !plPlayerController.isFileSource;
+    final double barHeight = isFullScreen ? 42.0 : 38.0;
 
-    Widget progressWidget(
-      BottomControlType bottomControl,
-    ) => switch (bottomControl) {
-      /// 播放暂停
-      BottomControlType.playOrPause => PlayOrPauseButton(
-        plPlayerController: plPlayerController,
-      ),
-
-      /// 上/下一集
-      BottomControlType.skip => Row(
-        mainAxisSize: .min,
-        children: [
-          ComBtn(
-            width: widgetWidth,
-            height: 30,
-            tooltip: '上一集',
-            icon: const Icon(
-              Icons.skip_previous,
-              size: 22,
-              color: Colors.white,
-            ),
-            onTap: () {
-              if (!introController.prevPlay()) {
-                SmartDialog.showToast('已经是第一集了');
-              }
-            },
-          ),
-          ComBtn(
-            width: widgetWidth,
-            height: 30,
-            tooltip: '下一集',
-            icon: const Icon(
-              Icons.skip_next,
-              size: 22,
-              color: Colors.white,
-            ),
-            onTap: () {
-              if (!introController.nextPlay()) {
-                SmartDialog.showToast('已经是最后一集了');
-              }
-            },
-          ),
-        ],
-      ),
-
-      /// 时间进度
-      BottomControlType.time => Obx(
-        () => _VideoTime(
-          position: DurationUtils.formatDuration(
-            plPlayerController.position.value,
-          ),
-          duration: DurationUtils.formatDuration(
-            plPlayerController.duration.value,
-          ),
-        ),
-      ),
-
-      /// 高能进度条
-      BottomControlType.dmChart => Obx(
-        () {
-          final list = videoDetailController.dmTrend.value?.dataOrNull;
-          if (list != null && list.isNotEmpty) {
-            final show = videoDetailController.showDmTrendChart.value;
-            return ComBtn(
-              width: widgetWidth,
-              height: 30,
-              tooltip: '高能进度条',
-              icon: DisabledIcon(
-                disable: !show,
-                child: const Icon(
-                  Icons.show_chart,
-                  size: 22,
-                  color: Colors.white,
-                ),
-              ),
-              onTap: () => videoDetailController.showDmTrendChart.value = !show,
-            );
-          }
-          return const SizedBox.shrink();
-        },
-      ),
-
-      /// 超分辨率
-      BottomControlType.superResolution => Obx(
-        () {
-          final type = plPlayerController.superResolutionType.value;
-          return PopupMenuButton<SuperResolutionType>(
-            tooltip: '超分辨率',
-            requestFocus: false,
-            initialValue: type,
-            color: const Color(0xD916161A),
-            shape: GlasmioShapes.small,
-            itemBuilder: (context) {
-              return SuperResolutionType.values
-                  .map(
-                    (type) => PopupMenuItem<SuperResolutionType>(
-                      height: 35,
-                      padding: const EdgeInsets.only(left: 30),
-                      value: type,
-                      onTap: () => plPlayerController.setShader(type),
-                      child: Text(
-                        type.label,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                  )
-                  .toList();
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Text(
-                type.label,
-                style: const TextStyle(color: Colors.white, fontSize: 13),
-              ),
-            ),
-          );
-        },
-      ),
-
-      /// 分段信息
-      BottomControlType.viewPoints => Obx(
-        () {
-          if (videoDetailController.viewPointList.isNotEmpty) {
-            return ComBtn(
-              width: widgetWidth,
-              height: 30,
-              tooltip: '分段信息',
-              icon: DisabledIcon(
-                disable: !videoDetailController.showVP.value,
-                child: const Icon(
-                  CustomIcons.view_headline_rotate_90,
-                  size: 22,
-                  color: Colors.white,
-                ),
-              ),
-              onTap: widget.showViewPoints,
-              onLongPress: () {
-                Feedback.forLongPress(context);
-                videoDetailController.showVP.toggle();
-              },
-              onSecondaryTap: PlatformUtils.isMobile
-                  ? null
-                  : () => videoDetailController.showVP.toggle(),
-            );
-          }
-          return const SizedBox.shrink();
-        },
-      ),
-
-      /// 选集
-      BottomControlType.episode => ComBtn(
-        width: widgetWidth,
-        height: 30,
-        tooltip: '选集',
-        icon: const Icon(
-          Icons.list,
-          size: 22,
-          color: Colors.white,
-        ),
-        onTap: () {
-          if (videoDetailController.isFileSource) {
-            widget.showEpisodes?.call(type: null);
-            return;
-          }
-          // part -> playAll -> season(pgc)
-          if (isPlayAll && !isPart) {
-            widget.showEpisodes?.call(type: null);
-            return;
-          }
-          widget.showEpisodes?.call(
-            type: isSeason
-                ? .season
-                : isPgc
-                ? .pgc
-                : .part,
-          );
-        },
-      ),
-
-      /// 画面比例
-      BottomControlType.fit => Obx(
-        () {
-          final fit = plPlayerController.videoFit.value;
-          return PopupMenuButton<VideoFitType>(
-            tooltip: '画面比例',
-            requestFocus: false,
-            initialValue: fit,
-            color: const Color(0xD916161A),
-            shape: GlasmioShapes.small,
-            itemBuilder: (context) {
-              return VideoFitType.values
-                  .map(
-                    (boxFit) => PopupMenuItem<VideoFitType>(
-                      height: 35,
-                      padding: const EdgeInsets.only(left: 30),
-                      value: boxFit,
-                      onTap: () => plPlayerController.toggleVideoFit(boxFit),
-                      child: Text(
-                        boxFit.desc,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                  )
-                  .toList();
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Text(
-                fit.desc,
-                style: const TextStyle(color: Colors.white, fontSize: 13),
-              ),
-            ),
-          );
-        },
-      ),
-
-      BottomControlType.aiTranslate => Obx(
-        () {
-          final list = videoDetailController.languages.value;
-          if (list != null && list.isNotEmpty) {
-            return PopupMenuButton<String>(
-              tooltip: '翻译',
-              requestFocus: false,
-              initialValue: videoDetailController.currLang.value,
-              onSelected: videoDetailController.setLanguage,
-              color: const Color(0xD916161A),
-              shape: GlasmioShapes.small,
-              itemBuilder: (context) => [
-                const PopupMenuItem<String>(
-                  height: 35,
-                  value: '',
-                  child: Text(
-                    "关闭翻译",
-                    style: TextStyle(color: Colors.white, fontSize: 13),
-                  ),
-                ),
-                ...list.map(
-                  (e) => PopupMenuItem<String>(
-                    height: 35,
-                    value: e.lang,
-                    child: Text(
-                      e.title!,
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
-                    ),
-                  ),
-                ),
-              ],
-              child: const SizedBox(
-                width: widgetWidth,
-                height: 30,
-                child: Icon(
-                  Icons.translate,
-                  size: 18,
-                  color: Colors.white,
-                ),
-              ),
-            );
-          }
-          return const SizedBox.shrink();
-        },
-      ),
-
-      /// 字幕
-      BottomControlType.subtitle => Obx(
-        () {
-          if (videoDetailController.subtitles.isNotEmpty) {
-            final val = videoDetailController.vttSubtitlesIndex.value;
+    // Left Pill Segment 1: Video Quality selector (or Episodes for local files).
+    final Widget qaSegment = isNotFileSource
+        ? Obx(() {
+            final currentVideoQa = videoDetailController.currentVideoQa.value;
+            final label = currentVideoQa?.shortDesc ?? '画质';
             return PopupMenuButton<int>(
-              tooltip: '字幕',
+              tooltip: '画质',
               requestFocus: false,
-              initialValue: val,
-              color: const Color(0xD916161A),
+              initialValue: currentVideoQa?.code,
+              color: const Color(0xE016161A),
               shape: GlasmioShapes.small,
               itemBuilder: (context) {
-                return [
-                  PopupMenuItem<int>(
-                    value: 0,
-                    height: 35,
-                    onTap: () => videoDetailController.setSubtitle(0),
-                    child: const Text(
-                      "关闭字幕",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                  ...videoDetailController.subtitles.mapIndexed((i, e) {
+                final videoInfo = videoDetailController.data;
+                if (videoInfo.dash == null) return const [];
+                final videoFormat = videoInfo.supportFormats!;
+                final availableQa =
+                    videoInfo.dash!.video!.availableVideoQualities;
+                return List.generate(
+                  videoFormat.length,
+                  (index) {
+                    final item = videoFormat[index];
+                    final enabled = availableQa.contains(item.quality);
                     return PopupMenuItem<int>(
-                      value: i + 1,
-                      height: 35,
-                      onTap: () => videoDetailController.setSubtitle(i + 1),
+                      enabled: enabled,
+                      height: 36,
+                      padding: const EdgeInsets.only(left: 16, right: 12),
+                      value: item.quality,
+                      onTap: () async {
+                        if (currentVideoQa?.code == item.quality) return;
+                        final int quality = item.quality!;
+                        final newQa = VideoQuality.fromCode(quality);
+                        videoDetailController
+                          ..plPlayerController.cacheVideoQa = newQa.code
+                          ..currentVideoQa.value = newQa
+                          ..updatePlayer();
+                        SmartDialog.showToast("画质已变为：${newQa.desc}");
+                        if (!plPlayerController.tempPlayerConf) {
+                          GStorage.setting.put(
+                            await ConnectivityUtils.isWiFi
+                                ? SettingBoxKey.defaultVideoQa
+                                : SettingBoxKey.defaultVideoQaCellular,
+                            quality,
+                          );
+                        }
+                      },
                       child: Text(
-                        e.lanDoc ?? e.lan,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const .new(color: Colors.white, fontSize: 13),
+                        item.newDesc ?? item.quality.toString(),
+                        style: enabled
+                            ? const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13.5,
+                              )
+                            : const TextStyle(
+                                color: Color(0x62FFFFFF),
+                                fontSize: 13.5,
+                              ),
                       ),
                     );
-                  }),
-                ];
+                  },
+                );
               },
-              child: SizedBox(
-                width: widgetWidth,
-                height: 30,
-                child: val == 0
-                    ? const Icon(
-                        Icons.closed_caption_off_outlined,
-                        size: 22,
-                        color: Colors.white,
-                      )
-                    : const Icon(
-                        Icons.closed_caption_off_rounded,
-                        size: 22,
-                        color: Colors.white,
-                      ),
+              child: GlasmioMediaSegmentButton(
+                horizontalPadding: 11.0,
+                minWidth: 44.0,
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13.0,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.1,
+                  ),
+                ),
               ),
             );
-          }
-          return const SizedBox.shrink();
-        },
-      ),
-
-      /// 播放速度
-      BottomControlType.speed => Obx(
-        () => PopupMenuButton<double>(
-          tooltip: '倍速',
-          requestFocus: false,
-          initialValue: plPlayerController.playbackSpeed,
-          color: Colors.black.withValues(alpha: 0.8),
-          itemBuilder: (context) {
-            return plPlayerController.speedList
-                .map(
-                  (double speed) => PopupMenuItem<double>(
-                    height: 35,
-                    padding: const EdgeInsets.only(left: 30),
-                    value: speed,
-                    onTap: () => plPlayerController.setPlaybackSpeed(speed),
-                    child: Text(
-                      "${speed}X",
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
-                      semanticsLabel: "$speed倍速",
-                    ),
-                  ),
-                )
-                .toList();
-          },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Text(
-              "${plPlayerController.playbackSpeed}X",
-              style: const TextStyle(color: Colors.white, fontSize: 13),
-              semanticsLabel: "${plPlayerController.playbackSpeed}倍速",
-            ),
-          ),
-        ),
-      ),
-
-      BottomControlType.qa => Obx(
-        () {
-          final currentVideoQa = videoDetailController.currentVideoQa.value;
-          if (currentVideoQa == null) return const SizedBox.shrink();
-          return PopupMenuButton<int>(
-            tooltip: '画质',
-            requestFocus: false,
-            initialValue: currentVideoQa.code,
-            color: Colors.black.withValues(alpha: 0.8),
-            itemBuilder: (context) {
-              final videoInfo = videoDetailController.data;
-              if (videoInfo.dash == null) return const [];
-              final videoFormat = videoInfo.supportFormats!;
-              final availableQa =
-                  videoInfo.dash!.video!.availableVideoQualities;
-              return List.generate(
-                videoFormat.length,
-                (index) {
-                  final item = videoFormat[index];
-                  final enabled = availableQa.contains(item.quality);
-                  return PopupMenuItem<int>(
-                    enabled: enabled,
-                    height: 35,
-                    padding: const EdgeInsets.only(left: 15, right: 10),
-                    value: item.quality,
-                    onTap: () async {
-                      if (currentVideoQa.code == item.quality) {
-                        return;
-                      }
-                      final int quality = item.quality!;
-                      final newQa = VideoQuality.fromCode(quality);
-                      videoDetailController
-                        ..plPlayerController.cacheVideoQa = newQa.code
-                        ..currentVideoQa.value = newQa
-                        ..updatePlayer();
-
-                      SmartDialog.showToast("画质已变为：${newQa.desc}");
-
-                      // update
-                      if (!plPlayerController.tempPlayerConf) {
-                        GStorage.setting.put(
-                          await ConnectivityUtils.isWiFi
-                              ? SettingBoxKey.defaultVideoQa
-                              : SettingBoxKey.defaultVideoQaCellular,
-                          quality,
-                        );
-                      }
-                    },
-                    child: Text(
-                      item.newDesc ?? item.quality.toString(),
-                      style: enabled
-                          ? const TextStyle(color: Colors.white, fontSize: 13)
-                          : const TextStyle(
-                              color: Color(0x62FFFFFF),
-                              fontSize: 13,
-                            ),
-                    ),
-                  );
-                },
-              );
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Text(
-                currentVideoQa.shortDesc,
-                style: const TextStyle(color: Colors.white, fontSize: 13),
-              ),
+          })
+        : GlasmioMediaSegmentButton(
+            tooltip: '选集',
+            onTap: () => widget.showEpisodes?.call(type: null),
+            child: const Icon(
+              Icons.playlist_play_rounded,
+              size: 21,
+              color: Colors.white,
             ),
           );
+
+    // Left Pill Segment 2: Danmaku display toggle.
+    final Widget danmakuToggleSegment = Obx(() {
+      final enabled = plPlayerController.enableShowDanmaku.value;
+      return GlasmioMediaSegmentButton(
+        tooltip: "${enabled ? '关闭' : '开启'}弹幕",
+        horizontalPadding: 10.0,
+        minWidth: 38.0,
+        onTap: () {
+          final newVal = !enabled;
+          plPlayerController.enableShowDanmaku.value = newVal;
+          if (!plPlayerController.tempPlayerConf) {
+            GStorage.setting.put(SettingBoxKey.enableShowDanmaku, newVal);
+          }
         },
-      ),
-
-      /// 全屏
-      BottomControlType.fullscreen => ComBtn(
-        width: widgetWidth,
-        height: 30,
-        tooltip: isFullScreen ? '退出全屏' : '全屏',
-        icon: isFullScreen
-            ? const Icon(Icons.fullscreen_exit, size: 24, color: Colors.white)
-            : const Icon(Icons.fullscreen, size: 24, color: Colors.white),
-        onTap: () =>
-            plPlayerController.triggerFullScreen(status: !isFullScreen),
-        onSecondaryTap: () => plPlayerController.triggerFullScreen(
-          status: !isFullScreen,
-          inAppFullScreen: true,
+        child: Icon(
+          enabled ? CustomIcons.dm_on : CustomIcons.dm_off,
+          size: 20,
+          color: enabled ? Colors.white : const Color(0x78FFFFFF),
         ),
-      ),
-    };
+      );
+    });
 
-    final isNotFileSource = !plPlayerController.isFileSource;
+    // Optional Episode trigger in fullscreen when video has parts/season.
+    final Widget? episodeSegment = isFullScreen && anySeason && isNotFileSource
+        ? GlasmioMediaSegmentButton(
+            tooltip: '选集',
+            horizontalPadding: 10.0,
+            minWidth: 38.0,
+            onTap: () {
+              if (isPlayAll && !isPart) {
+                widget.showEpisodes?.call(type: null);
+                return;
+              }
+              widget.showEpisodes?.call(
+                type: isSeason
+                    ? .season
+                    : isPgc
+                    ? .pgc
+                    : .part,
+              );
+            },
+            child: const Text(
+              '选集',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 13.0,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          )
+        : null;
 
-    List<BottomControlType> userSpecifyItemLeft = [
-      .playOrPause,
-      .time,
-      if (plPlayerController.isFileSource || anySeason) .skip,
-    ];
+    // Right Pill Segment 1: Shoot danmaku.
+    final Widget shootDanmakuSegment = GlasmioMediaSegmentButton(
+      tooltip: '发弹幕',
+      horizontalPadding: 10.0,
+      minWidth: 38.0,
+      onTap: videoDetailController.showShootDanmakuSheet,
+      child: const Icon(
+        Icons.add_comment_outlined,
+        size: 19,
+        color: Colors.white,
+      ),
+    );
 
-    final flag = isFullScreen || plPlayerController.isDesktopPip;
-    //|| maxWidth >= 500; // TODO(dom): refa
-    final List<BottomControlType> userSpecifyItemRight = [
-      if (isNotFileSource && plPlayerController.showDmChart) .dmChart,
-      if (plPlayerController.isAnim) .superResolution,
-      if (plPlayerController.showViewPoints) .viewPoints,
-      if (plPlayerController.isFileSource || anySeason) .episode,
-      if (flag) .fit,
-      if (isNotFileSource) .aiTranslate,
-      .subtitle,
-      .speed,
-      if (isNotFileSource && flag) .qa,
-      if (!plPlayerController.isDesktopPip) .fullscreen,
-    ];
-    return PlayerBar(
-      left: Row(
-        mainAxisSize: .min,
-        children: userSpecifyItemLeft.map(progressWidget).toList(),
+    // Right Pill Segment 2: Full Glasmio Settings sheet (speed/subtitle/audio/fit/PiP).
+    final Widget settingsSegment = GlasmioMediaSegmentButton(
+      tooltip: '播放设置',
+      horizontalPadding: 10.0,
+      minWidth: 38.0,
+      onTap: () => videoDetailController.onShowSettingSheet?.call(),
+      child: const Icon(
+        Icons.settings_outlined,
+        size: 19.5,
+        color: Colors.white,
       ),
-      right: Row(
-        mainAxisSize: .min,
-        children: userSpecifyItemRight.map(progressWidget).toList(),
-      ),
+    );
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        PlayOrPauseButton(
+          plPlayerController: plPlayerController,
+          size: barHeight,
+        ),
+        const SizedBox(width: 8),
+        GlasmioMediaPillGroup(
+          height: barHeight,
+          segments: [
+            qaSegment,
+            danmakuToggleSegment,
+            ?episodeSegment,
+          ],
+        ),
+        const Spacer(),
+        GlasmioMediaPillGroup(
+          height: barHeight,
+          segments: [
+            if (isNotFileSource) shootDanmakuSegment,
+            settingsSegment,
+          ],
+        ),
+        if (!plPlayerController.isDesktopPip) ...[
+          const SizedBox(width: 8),
+          GlasmioMediaOrb(
+            size: barHeight,
+            tooltip: isFullScreen ? '退出全屏' : '全屏',
+            onTap: () =>
+                plPlayerController.triggerFullScreen(status: !isFullScreen),
+            icon: Icon(
+              isFullScreen
+                  ? Icons.close_fullscreen_rounded
+                  : Icons.open_in_full_rounded,
+              size: 19,
+              color: Colors.white,
+            ),
+          ),
+        ],
+      ],
     );
   }
 

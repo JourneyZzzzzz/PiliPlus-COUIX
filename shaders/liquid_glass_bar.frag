@@ -247,7 +247,7 @@ void main() {
     float innerA = mix(min(extent * 0.36, 24.0), min(extent * 0.44, 28.0), clearFrac) * refractScale;
     float dIn = nativeGlassDisplacement(sd, 1.0 / max(innerH, 1.0), innerA);
     vec2 innerPos = p - n * dIn;
-    vec2 prismDelta = n * (dIn * mix(0.042, 0.055, clearFrac));
+    vec2 prismDelta = n * (dIn * mix(0.020, 0.048, clearFrac));
     vec3 color = sampleSpectralMain(innerPos, prismDelta);
 
     // 2. Original-coordinate blur-fill stage (docs/native-materials.md & NavigationGlassFilter.kt):
@@ -324,13 +324,14 @@ void main() {
     float grazingKey = grazingStrip * nativeHighlightAngular(n.x, grazingThreshold);
     float grazingFill = grazingStrip * nativeHighlightAngular(-n.x, grazingThreshold);
     float grazingMask = nativeHighlightBias(grazingKey, 0.5) + nativeHighlightBias(grazingFill, 0.5);
-    color *= 1.0 + (-0.30 * grazingMask) * (3.0 - 2.0 * color);
+    float grazingBias = mix(-0.14, -0.30, dark);
+    color *= 1.0 + (grazingBias * grazingMask) * (3.0 - 2.0 * color);
 
     // Subtle full-perimeter Fresnel hair-contour in light mode so circular glass buttons
     // remain crisp even over uniform #F2F2F6 surfaces (matching Glasmio controls.webp).
     if (dark < 0.5) {
         float rimContour = nativeHighlightStrip(depth, 0.65, 0.55, aa);
-        color *= 1.0 - rimContour * 0.075 * (1.0 - dark);
+        color *= 1.0 - rimContour * 0.055 * (1.0 - dark);
     }
 
     // 7. Upper CASDF NativeVibrantColorMatrix specular highlight (top-left key + bottom-right fill).

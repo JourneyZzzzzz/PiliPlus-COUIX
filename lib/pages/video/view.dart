@@ -523,6 +523,33 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   Widget _layoutV(bool isPipMode) {
     final isFullScreen = this.isFullScreen;
+    final tabs = [
+      videoDetailController.isFileSource ? '离线视频' : '简介',
+      if (videoDetailController.showReply) '评论',
+      if (_shouldShowSeasonPanel) '播放列表',
+    ];
+    if (videoDetailController.tabCtr.length != tabs.length) {
+      videoDetailController.tabCtr.dispose();
+      videoDetailController.tabCtr = TabController(
+        vsync: videoDetailController,
+        length: tabs.length,
+        initialIndex: tabs.isEmpty
+            ? 0
+            : videoDetailController.tabCtr.index.clamp(0, tabs.length - 1),
+      );
+    }
+
+    final glasmio = _glasmio;
+    final Widget detailPages = tabBarView(
+      hitTestBehavior: .translucent,
+      controller: videoDetailController.tabCtr,
+      children: [
+        videoIntro(needCtr: false),
+        if (videoDetailController.showReply) videoReplyPanel(isNested: true),
+        if (_shouldShowSeasonPanel) seasonPanel,
+      ],
+    );
+
     return VideoVLayout(
       padding: padding,
       isFullScreen: isFullScreen,
@@ -538,22 +565,53 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
             _headerSliverBuilder(isPipMode, isFullScreen),
         body: MiniScaffold(
           key: videoDetailController.childKey,
-          body: Column(
-            children: [
-              buildTabBar(onTap: videoDetailController.animToTop),
-              Expanded(
-                child: tabBarView(
-                  hitTestBehavior: .translucent,
-                  controller: videoDetailController.tabCtr,
-                  children: [
-                    videoIntro(needCtr: false),
-                    if (videoDetailController.showReply)
-                      videoReplyPanel(isNested: true),
-                    if (_shouldShowSeasonPanel) seasonPanel,
-                  ],
+          body: GlasmioBackdropHost(
+            sampledContent: detailPages,
+            overlayContent: Positioned(
+              left: 16.0,
+              right: 16.0,
+              bottom: padding.bottom + 10.0,
+              child: GlasmioFloatingSegmentedDock(
+                height: 50.0,
+                tabs: tabs,
+                controller: videoDetailController.tabCtr,
+                onActiveTabTap: videoDetailController.animToTop,
+                leftOrb: GlasmioGlassButton.icon(
+                  size: 50.0,
+                  semanticLabel: '返回',
+                  onTap: () => Navigator.of(context).maybePop(),
+                  child: Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    size: 19.0,
+                    color: glasmio.content,
+                  ),
                 ),
+                rightOrb: videoDetailController.isFileSource
+                    ? null
+                    : GlasmioGlassButton.icon(
+                        size: 50.0,
+                        semanticLabel: '发弹幕',
+                        onTap: videoDetailController.showShootDanmakuSheet,
+                        onLongPress: () {
+                          final ctr = videoDetailController.plPlayerController;
+                          final next = !ctr.enableShowDanmaku.value;
+                          ctr.enableShowDanmaku.value = next;
+                          if (!ctr.tempPlayerConf) {
+                            GStorage.setting.put(
+                              SettingBoxKey.enableShowDanmaku,
+                              next,
+                            );
+                          }
+                          SmartDialog.showToast(next ? '已开启弹幕' : '已关闭弹幕');
+                        },
+                        child: Icon(
+                          Icons.add_comment_outlined,
+                          size: 20.5,
+                          color: glasmio.content,
+                        ),
+                      ),
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -1295,7 +1353,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       );
     }
     child = Material(
-      color: _glasmio.groupedBackground,
+      color: _glasmio.isDark ? _glasmio.groupedBackground : Colors.white,
       child: child,
     );
     return videoDetailController.plPlayerController.darkVideoPage

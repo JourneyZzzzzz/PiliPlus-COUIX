@@ -567,10 +567,6 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
                                       _buildMenuRow(
                                         item: widget.items[i],
                                         hovered: _hoveredIndex == i,
-                                        showDivider:
-                                            i < widget.items.length - 1 &&
-                                            _hoveredIndex != i &&
-                                            _hoveredIndex != i + 1,
                                         glasmio: glasmio,
                                       ),
                                   ],
@@ -595,64 +591,49 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
   Widget _buildMenuRow({
     required GlasmioPopUpMenuItem item,
     required bool hovered,
-    required bool showDivider,
     required GlasmioColors glasmio,
   }) {
+    final Color ink = glasmio.content;
     return SizedBox(
       height: widget.itemHeight,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 22.0,
-                  child: item.selected
-                      ? Icon(
-                          Icons.check_rounded,
-                          size: 18.0,
-                          color: glasmio.accent,
-                        )
-                      : null,
-                ),
-                Icon(
-                  item.icon,
-                  size: 19.0,
-                  color: item.selected || hovered
-                      ? glasmio.accent
-                      : glasmio.secondaryContent,
-                ),
-                const SizedBox(width: 10.0),
-                Expanded(
-                  child: Text(
-                    item.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 16.0,
-                      fontWeight: item.selected || hovered
-                          ? FontWeight.w600
-                          : FontWeight.w500,
-                      color: glasmio.content,
-                    ),
-                  ),
-                ),
-              ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18.0),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 24.0,
+              child: item.selected
+                  ? Icon(
+                      Icons.check_rounded,
+                      size: 18.0,
+                      color: ink,
+                    )
+                  : null,
             ),
-          ),
-          if (showDivider)
-            Positioned(
-              left: 44.0,
-              right: 16.0,
-              bottom: 0.0,
-              child: Container(
-                height: 0.5,
-                color: glasmio.separator.withValues(alpha: 0.45),
+            Icon(
+              item.icon,
+              size: 19.5,
+              color: item.selected || hovered
+                  ? ink
+                  : ink.withValues(alpha: 0.78),
+            ),
+            const SizedBox(width: 12.0),
+            Expanded(
+              child: Text(
+                item.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 16.0,
+                  fontWeight: item.selected || hovered
+                      ? FontWeight.w600
+                      : FontWeight.w500,
+                  color: ink,
+                ),
               ),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }

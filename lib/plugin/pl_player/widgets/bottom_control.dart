@@ -3,6 +3,7 @@ import 'package:PiliPlus/common/widgets/progress_bar/segment_progress_bar.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/view/view.dart';
+import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
@@ -80,66 +81,107 @@ class BottomControl extends StatelessWidget {
         controller.showSeekPreview &&
         !controller.isFileSource;
 
+    const timeStyle = TextStyle(
+      color: Color(0xEBFFFFFF),
+      fontSize: 12.0,
+      fontWeight: FontWeight.w500,
+      fontFeatures: [FontFeature.tabularFigures()],
+      shadows: [Shadow(blurRadius: 3.0, color: Color(0x66000000))],
+    );
+
     return Padding(
-      padding: const .symmetric(horizontal: 10, vertical: 12),
+      padding: EdgeInsets.fromLTRB(
+        isFullScreen ? 18 : 12,
+        6,
+        isFullScreen ? 18 : 12,
+        isFullScreen ? 14 : 10,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 0, 10, 7),
+            padding: const EdgeInsets.only(bottom: 10),
             child: Obx(
               () => Offstage(
                 offstage: !controller.showControls.value,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  alignment: Alignment.bottomCenter,
+                child: Row(
                   children: [
                     Obx(
-                      () => ProgressBar(
-                        progress: controller.progress,
-                        buffered: controller.buffered.value,
-                        total: controller.duration.value,
-                        progressBarColor: primary,
-                        baseBarColor: const Color(0x38FFFFFF),
-                        bufferedBarColor: bufferedBarColor,
-                        thumbColor: primary,
-                        thumbGlowColor: thumbGlowColor,
-                        barHeight: 3.5,
-                        thumbRadius: 6,
-                        thumbGlowRadius: 25,
-                        onDragStart: onDragStart,
-                        onDragUpdate: onDragUpdate,
-                        onSeek: onSeek,
-                        onHover: enableHover ? _onHover : null,
-                        onExit: enableHover ? _onExit : null,
+                      () => Text(
+                        DurationUtils.formatDuration(controller.position.value),
+                        style: timeStyle,
                       ),
                     ),
-                    if (controller.enableBlock &&
-                        videoDetailController.segmentProgressList.isNotEmpty)
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 5.25,
-                        child: SegmentProgressBar(
-                          segments: videoDetailController.segmentProgressList,
-                        ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        alignment: Alignment.bottomCenter,
+                        children: [
+                          Obx(
+                            () => ProgressBar(
+                              progress: controller.progress,
+                              buffered: controller.buffered.value,
+                              total: controller.duration.value,
+                              progressBarColor: const Color(0xF0FFFFFF),
+                              baseBarColor: const Color(0x40FFFFFF),
+                              bufferedBarColor: bufferedBarColor,
+                              thumbColor: Colors.white,
+                              thumbGlowColor: thumbGlowColor,
+                              barHeight: 4.0,
+                              thumbRadius: 5.5,
+                              thumbGlowRadius: 24,
+                              onDragStart: onDragStart,
+                              onDragUpdate: onDragUpdate,
+                              onSeek: onSeek,
+                              onHover: enableHover ? _onHover : null,
+                              onExit: enableHover ? _onExit : null,
+                            ),
+                          ),
+                          if (controller.enableBlock &&
+                              videoDetailController
+                                  .segmentProgressList
+                                  .isNotEmpty)
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: 5.25,
+                              child: SegmentProgressBar(
+                                segments:
+                                    videoDetailController.segmentProgressList,
+                              ),
+                            ),
+                          if (controller.showViewPoints &&
+                              videoDetailController.viewPointList.isNotEmpty &&
+                              videoDetailController.showVP.value)
+                            Padding(
+                              padding: const .only(bottom: 8.75),
+                              child: ViewPointSegmentProgressBar(
+                                segments: videoDetailController.viewPointList,
+                                onSeek: PlatformUtils.isDesktop
+                                    ? controller.seekTo
+                                    : null,
+                              ),
+                            ),
+                          if (videoDetailController.showDmTrendChart.value)
+                            if (videoDetailController.dmTrend.value?.dataOrNull
+                                case final list?)
+                              buildDmChart(
+                                primary,
+                                list,
+                                videoDetailController,
+                                4.5,
+                              ),
+                        ],
                       ),
-                    if (controller.showViewPoints &&
-                        videoDetailController.viewPointList.isNotEmpty &&
-                        videoDetailController.showVP.value)
-                      Padding(
-                        padding: const .only(bottom: 8.75),
-                        child: ViewPointSegmentProgressBar(
-                          segments: videoDetailController.viewPointList,
-                          onSeek: PlatformUtils.isDesktop
-                              ? controller.seekTo
-                              : null,
-                        ),
+                    ),
+                    const SizedBox(width: 10),
+                    Obx(
+                      () => Text(
+                        DurationUtils.formatDuration(controller.duration.value),
+                        style: timeStyle,
                       ),
-                    if (videoDetailController.showDmTrendChart.value)
-                      if (videoDetailController.dmTrend.value?.dataOrNull
-                          case final list?)
-                        buildDmChart(primary, list, videoDetailController, 4.5),
+                    ),
                   ],
                 ),
               ),

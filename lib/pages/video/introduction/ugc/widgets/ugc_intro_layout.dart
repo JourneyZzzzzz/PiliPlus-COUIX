@@ -127,19 +127,29 @@ class _RenderUgcIntroLayout extends RenderBox
         actions,
         Offset(userWidth + _kUserSpacing, (dy - actionsSize.height) / 2),
       );
+
+      final bodySize = (body..layout(looseC, parentUsesSize: true)).size;
+      setOffset(body, Offset(0.0, dy));
+      dy += bodySize.height;
     } else {
+      // Portrait iOS 26/27 hierarchy: Title + metadata (body) directly below
+      // the player, followed by optional co-creator staff row (user), then the
+      // circular avatar + engagement action strip (actions).
+      final bodySize = (body..layout(looseC, parentUsesSize: true)).size;
+      setOffset(body, .zero);
+      dy += bodySize.height;
+
       final userSize = (user..layout(looseC, parentUsesSize: true)).size;
-      setOffset(user, .zero);
-      dy += userSize.height;
-    }
+      if (userSize.height > 0.0) {
+        dy += 8.0;
+        setOffset(user, Offset(0.0, dy));
+        dy += userSize.height;
+      } else {
+        setOffset(user, Offset(0.0, dy));
+      }
 
-    final bodySize = (body..layout(looseC, parentUsesSize: true)).size;
-    setOffset(body, Offset(0.0, dy));
-    dy += bodySize.height;
-
-    if (!isHorizontal) {
       final actionsSize = (actions..layout(looseC, parentUsesSize: true)).size;
-      dy += _kActionsSpacing;
+      dy += 14.0;
       setOffset(actions, Offset(0.0, dy));
       dy += actionsSize.height;
     }

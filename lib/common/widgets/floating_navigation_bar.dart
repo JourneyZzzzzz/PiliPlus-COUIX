@@ -853,8 +853,8 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
   }) {
     final theme = Theme.of(context);
     final Color color = active
-        ? theme.colorScheme.primary
-        : glasmio.secondaryContent;
+        ? glasmio.content
+        : glasmio.content.withValues(alpha: glasmio.isDark ? 0.64 : 0.72);
 
     return Semantics(
       button: true,
