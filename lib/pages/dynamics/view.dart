@@ -60,27 +60,98 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
     ),
   );
 
-  Widget upPanelPart(ColorScheme colorScheme) {
+  Widget upPanelPart(ColorScheme colorScheme, GlasmioColors glasmio) {
     final isTop = upPanelPosition == .top;
-    final needBg = upPanelPosition.index > 2;
-    return Material(
-      type: needBg ? .canvas : .transparency,
-      color: needBg ? colorScheme.surface : null,
-      child: SizedBox(
-        width: isTop ? null : 64,
-        height: isTop ? 76 : null,
-        child: NotificationListener<ScrollEndNotification>(
-          onNotification: (notification) {
-            final metrics = notification.metrics;
-            if (metrics.pixels >= metrics.maxScrollExtent - 300) {
-              _dynamicsController.onLoadMore();
-            }
-            return false;
-          },
-          child: Obx(
-            () => _buildUpPanel(_dynamicsController.loadingState.value),
+    final isDrawer = upPanelPosition.index > 2;
+    final Widget scrollArea = SizedBox(
+      width: isTop ? null : 68,
+      height: isTop ? 82 : null,
+      child: NotificationListener<ScrollEndNotification>(
+        onNotification: (notification) {
+          final metrics = notification.metrics;
+          if (metrics.pixels >= metrics.maxScrollExtent - 300) {
+            _dynamicsController.onLoadMore();
+          }
+          return false;
+        },
+        child: Obx(
+          () => _buildUpPanel(_dynamicsController.loadingState.value),
+        ),
+      ),
+    );
+
+    if (isTop) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12.0, 6.0, 12.0, 8.0),
+        child: Material(
+          color: glasmio.elevatedBackground,
+          shape: RoundedSuperellipseBorder(
+            borderRadius: const BorderRadius.all(Radius.circular(22.0)),
+            side: BorderSide(
+              color: glasmio.separator.withValues(
+                alpha: glasmio.isDark ? 0.50 : 0.32,
+              ),
+              width: 0.5,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: scrollArea,
+        ),
+      );
+    }
+
+    if (isDrawer) {
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(10.0),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: const BorderRadius.all(Radius.circular(28.0)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(
+                    alpha: glasmio.isDark ? 0.42 : 0.14,
+                  ),
+                  blurRadius: 24.0,
+                  spreadRadius: -4.0,
+                  offset: const Offset(0.0, 8.0),
+                ),
+              ],
+            ),
+            child: GlasmioSurface(
+              cornerRadius: 28.0,
+              material: GlasmioMaterialPreset.regularLarge,
+              child: Material(
+                type: .transparency,
+                child: scrollArea,
+              ),
+            ),
           ),
         ),
+      );
+    }
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: glasmio.elevatedBackground.withValues(alpha: 0.72),
+        border: Border(
+          right: upPanelPosition == .leftFixed
+              ? BorderSide(
+                  color: glasmio.separator.withValues(alpha: 0.45),
+                  width: 0.5,
+                )
+              : BorderSide.none,
+          left: upPanelPosition == .rightFixed
+              ? BorderSide(
+                  color: glasmio.separator.withValues(alpha: 0.45),
+                  width: 0.5,
+                )
+              : BorderSide.none,
+        ),
+      ),
+      child: Material(
+        type: .transparency,
+        child: scrollArea,
       ),
     );
   }
@@ -151,7 +222,7 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
           children: [
             Padding(
               padding: EdgeInsets.only(top: totalHeaderHeight),
-              child: upPanelPart(colorScheme),
+              child: upPanelPart(colorScheme, glasmio),
             ),
             Expanded(child: child),
           ],
@@ -162,7 +233,7 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
           children: [
             Padding(
               padding: EdgeInsets.only(top: totalHeaderHeight),
-              child: upPanelPart(colorScheme),
+              child: upPanelPart(colorScheme, glasmio),
             ),
             Expanded(child: child),
           ],
@@ -174,17 +245,17 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
             Expanded(child: child),
             Padding(
               padding: EdgeInsets.only(top: totalHeaderHeight),
-              child: upPanelPart(colorScheme),
+              child: upPanelPart(colorScheme, glasmio),
             ),
           ],
         );
         actions = _createDynamicBtn(glasmio);
       case .leftDrawer:
-        drawer = upPanelPart(colorScheme);
+        drawer = upPanelPart(colorScheme, glasmio);
         actions = _createDynamicBtn(glasmio);
         leading = _drawerOrbBtn(glasmio, isEnd: false);
       case .rightDrawer:
-        endDrawer = upPanelPart(colorScheme);
+        endDrawer = upPanelPart(colorScheme, glasmio);
         leading = _createDynamicBtn(glasmio);
         actions = _drawerOrbBtn(glasmio, isEnd: true);
     }
@@ -259,14 +330,14 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
     return Scaffold(
       primary: false,
       resizeToAvoidBottomInset: false,
-      backgroundColor: Colors.transparent,
+      backgroundColor: glasmio.groupedBackground,
       drawer: drawer,
       endDrawer: endDrawer,
       body: GlasmioBackdropHost(
         sampledContent: GlasmioProgressiveTopBlur(
-          blurHeight: totalHeaderHeight + 28.0,
+          blurHeight: totalHeaderHeight + 30.0,
           child: GlasmioHeaderInset(
-            height: topHandlesInset ? 0.0 : totalHeaderHeight,
+            height: topHandlesInset ? 0.0 : totalHeaderHeight + 6.0,
             child: onBuild(child),
           ),
         ),

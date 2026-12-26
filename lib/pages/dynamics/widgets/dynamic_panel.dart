@@ -1,5 +1,6 @@
 import 'package:PiliPlus/common/widgets/avatars.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
 import 'package:PiliPlus/pages/dynamics/widgets/action_panel.dart';
@@ -124,17 +125,37 @@ class DynamicPanel extends StatelessWidget {
     if (isSave || (isDetail && !isDetailPortraitW)) {
       return child;
     }
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            width: 8,
-            color: theme.dividerColor.withValues(alpha: 0.05),
+    final glasmio = GlasmioColors.of(context);
+    if (isDetail) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              width: 0.5,
+              color: glasmio.separator.withValues(alpha: 0.45),
+            ),
           ),
         ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 8),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: child,
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12.0, 0.0, 12.0, 10.0),
+      child: Material(
+        color: glasmio.elevatedBackground,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: const BorderRadius.all(Radius.circular(20.0)),
+          side: BorderSide(
+            color: glasmio.separator.withValues(
+              alpha: glasmio.isDark ? 0.50 : 0.30,
+            ),
+            width: 0.5,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
         child: child,
       ),
     );

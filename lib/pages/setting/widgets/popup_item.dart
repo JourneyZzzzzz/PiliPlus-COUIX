@@ -1,4 +1,5 @@
 import 'package:PiliPlus/common/widgets/flutter/list_tile.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/models/common/enum_with_label.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart' hide ListTile;
@@ -61,8 +62,20 @@ class _PopupListTileState<T> extends State<PopupListTile<T>> {
       final titleOffset = titleBox.localToGlobal(.zero, ancestor: thisBox);
       dx = thisOffset.dx + titleOffset.dx;
     }
+    final glasmio = GlasmioColors.of(context);
     showMenu<T>(
       context: context,
+      color: glasmio.elevatedBackground,
+      elevation: 10.0,
+      shape: RoundedSuperellipseBorder(
+        borderRadius: const BorderRadius.all(
+          Radius.circular(GlasmioShapes.mediumRadius),
+        ),
+        side: BorderSide(
+          color: glasmio.separator.withValues(alpha: 0.45),
+          width: 0.6,
+        ),
+      ),
       position: RelativeRect.fromLTRB(dx, thisOffset.dy + 5, dx, 0),
       items: widget.itemBuilder(context),
       initialValue: value,
@@ -83,6 +96,7 @@ class _PopupListTileState<T> extends State<PopupListTile<T>> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final glasmio = GlasmioColors.of(context);
     final (value, descStr) = widget.value();
     Widget title = KeyedSubtree(key: _key, child: widget.title);
     Widget? subtitle;
@@ -90,22 +104,44 @@ class _PopupListTileState<T> extends State<PopupListTile<T>> {
     final desc = Text(
       descStr,
       style: (widget.descStyle ?? theme.textTheme.labelMedium!).copyWith(
-        color: widget.enabled
-            ? theme.colorScheme.secondary
-            : theme.disabledColor,
+        color: widget.enabled ? glasmio.accent : glasmio.tertiaryContent,
+        fontWeight: FontWeight.w500,
       ),
     );
     switch (widget.descPosType) {
       case DescPosType.subtitle:
         subtitle = desc;
+        trailing = Icon(
+          Icons.unfold_more_rounded,
+          size: 18,
+          color: widget.enabled
+              ? glasmio.tertiaryContent
+              : glasmio.tertiaryContent.withValues(alpha: 0.5),
+        );
       case DescPosType.title:
         title = Row(
           spacing: 12,
           mainAxisSize: .min,
           children: [title, desc],
         );
+        trailing = Icon(
+          Icons.unfold_more_rounded,
+          size: 18,
+          color: glasmio.tertiaryContent,
+        );
       case DescPosType.trailing:
-        trailing = desc;
+        trailing = Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 2,
+          children: [
+            desc,
+            Icon(
+              Icons.unfold_more_rounded,
+              size: 17,
+              color: glasmio.tertiaryContent,
+            ),
+          ],
+        );
     }
     return ListTile(
       dense: widget.dense,
@@ -114,7 +150,9 @@ class _PopupListTileState<T> extends State<PopupListTile<T>> {
       onTapUp: (details) => _showButtonMenu(details, value),
       leading: widget.leading,
       title: title,
-      titleTextStyle: widget.titleStyle ?? theme.textTheme.titleMedium,
+      titleTextStyle:
+          widget.titleStyle ??
+          theme.textTheme.titleMedium!.copyWith(color: glasmio.content),
       subtitle: subtitle,
       trailing: trailing,
     );

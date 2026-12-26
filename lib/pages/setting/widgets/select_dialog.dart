@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/video.dart';
@@ -32,34 +33,144 @@ class SelectDialog<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final titleMedium = TextTheme.of(context).titleMedium!;
-    return AlertDialog(
-      clipBehavior: Clip.hardEdge,
-      title: Text(title),
-      constraints: subtitleBuilder != null
-          ? const BoxConstraints.tightFor(width: 320)
-          : null,
-      contentPadding: const EdgeInsets.symmetric(vertical: 12),
-      content: Material(
-        type: .transparency,
-        child: SingleChildScrollView(
-          child: RadioGroup<T>(
-            onChanged: (v) => Navigator.of(context).pop(v ?? value),
-            groupValue: value,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: List.generate(
-                values.length,
-                (index) {
-                  final item = values[index];
-                  return RadioListTile<T>(
-                    toggleable: toggleable,
-                    dense: true,
-                    value: item.$1,
-                    title: Text(item.$2, style: titleMedium),
-                    subtitle: subtitleBuilder?.call(context, index, item.$1),
-                  );
-                },
+    final glasmio = GlasmioColors.of(context);
+    final double maxHeight = MediaQuery.sizeOf(context).height * 0.62;
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minWidth: 280,
+          maxWidth: subtitleBuilder != null ? 340 : 320,
+          maxHeight: maxHeight,
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: const BorderRadius.all(
+              Radius.circular(GlasmioShapes.alertRadius),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(
+                  alpha: glasmio.isDark ? 0.45 : 0.14,
+                ),
+                blurRadius: 32.0,
+                offset: const Offset(0.0, 12.0),
+              ),
+            ],
+          ),
+          child: GlasmioSurface(
+            cornerRadius: GlasmioShapes.alertRadius,
+            material: GlasmioMaterialPreset.regularMedium,
+            child: Material(
+              type: .transparency,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+                    child: Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 17.0,
+                        fontWeight: FontWeight.w600,
+                        color: glasmio.content,
+                      ),
+                    ),
+                  ),
+                  Divider(
+                    height: 0.5,
+                    thickness: 0.5,
+                    color: glasmio.separator.withValues(alpha: 0.45),
+                  ),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: List.generate(values.length, (index) {
+                          final item = values[index];
+                          final bool selected = item.$1 == value;
+                          final Widget? sub = subtitleBuilder?.call(
+                            context,
+                            index,
+                            item.$1,
+                          );
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              InkWell(
+                                onTap: () => Navigator.of(context).pop(
+                                  toggleable && selected ? value : item.$1,
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 20,
+                                    vertical: 12,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              item.$2,
+                                              style: TextStyle(
+                                                fontSize: 15.0,
+                                                fontWeight: selected
+                                                    ? FontWeight.w600
+                                                    : FontWeight.w400,
+                                                color: selected
+                                                    ? glasmio.accent
+                                                    : glasmio.content,
+                                              ),
+                                            ),
+                                            if (sub != null) ...[
+                                              const SizedBox(height: 2),
+                                              DefaultTextStyle.merge(
+                                                style: TextStyle(
+                                                  fontSize: 12.5,
+                                                  color:
+                                                      glasmio.secondaryContent,
+                                                ),
+                                                child: sub,
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                      if (selected)
+                                        Icon(
+                                          Icons.check_rounded,
+                                          size: 20,
+                                          color: glasmio.accent,
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              if (index < values.length - 1)
+                                Divider(
+                                  height: 0.5,
+                                  thickness: 0.5,
+                                  indent: 20,
+                                  color: glasmio.separator.withValues(
+                                    alpha: 0.35,
+                                  ),
+                                ),
+                            ],
+                          );
+                        }),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

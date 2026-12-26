@@ -1,4 +1,5 @@
 import 'package:PiliPlus/common/widgets/flutter/list_tile.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:material_ui/material_ui.dart' hide ListTile;
 
 class NormalItem extends StatefulWidget {
@@ -33,15 +34,25 @@ class _NormalItemState extends State<NormalItem> {
   @override
   Widget build(BuildContext context) {
     late final theme = Theme.of(context);
+    final glasmio = GlasmioColors.of(context);
     Widget? subtitle;
     if ((widget.subtitle ?? widget.getSubtitle?.call()) case final text?) {
       subtitle = Text(
         text,
         style: theme.textTheme.labelMedium!.copyWith(
-          color: theme.colorScheme.outline,
+          color: glasmio.secondaryContent,
         ),
       );
     }
+    final Widget? trailing =
+        widget.getTrailing?.call(theme) ??
+        (widget.onTap != null
+            ? Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: glasmio.tertiaryContent,
+              )
+            : null);
     return ListTile(
       contentPadding: widget.contentPadding,
       onTap: widget.onTap == null
@@ -49,11 +60,13 @@ class _NormalItemState extends State<NormalItem> {
           : () => widget.onTap!(context, refresh),
       title: Text(
         widget.title ?? widget.getTitle!(),
-        style: widget.titleStyle ?? theme.textTheme.titleMedium!,
+        style:
+            widget.titleStyle ??
+            theme.textTheme.titleMedium!.copyWith(color: glasmio.content),
       ),
       subtitle: subtitle,
       leading: widget.leading,
-      trailing: widget.getTrailing?.call(theme),
+      trailing: trailing,
     );
   }
 

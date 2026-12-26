@@ -81,15 +81,16 @@ class _SetSwitchItemState extends State<SetSwitchItem> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final glasmio = GlasmioColors.of(context);
     final titleStyle =
         widget.titleStyle ??
         theme.textTheme.titleMedium!.copyWith(
           color: widget.onTap != null && !val
-              ? theme.colorScheme.outline
-              : null,
+              ? glasmio.tertiaryContent
+              : glasmio.content,
         );
     final subTitleStyle = theme.textTheme.labelMedium!.copyWith(
-      color: theme.colorScheme.outline,
+      color: glasmio.secondaryContent,
     );
 
     final switchBtn = GlasmioSwitch(
@@ -117,11 +118,11 @@ class _SetSwitchItemState extends State<SetSwitchItem> {
             height: 25,
             child: VerticalDivider(
               width: 1,
-              color: theme.colorScheme.outline.withValues(alpha: .3),
+              color: glasmio.separator.withValues(alpha: 0.6),
             ),
           ),
           Padding(
-            padding: const .only(left: 4, right: 24),
+            padding: const .only(left: 10, right: 16),
             child: switchBtn,
           ),
         ],

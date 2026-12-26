@@ -21,6 +21,7 @@ class CommonSetting extends StatefulWidget {
 
 class _CommonSettingState extends State<CommonSetting> {
   late List<SettingsModel> settings;
+  final ValueNotifier<double> _compactProgress = ValueNotifier<double>(0.0);
 
   void _initSettings() {
     settings = widget.settingType.settings;
@@ -37,23 +38,51 @@ class _CommonSettingState extends State<CommonSetting> {
     super.didUpdateWidget(oldWidget);
     if (widget.settingType != oldWidget.settingType) {
       _initSettings();
+      _compactProgress.value = 0.0;
     }
   }
 
   @override
+  void dispose() {
+    _compactProgress.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final glasmio = GlasmioColors.of(context);
     final showAppBar = widget.showAppBar;
-    return SimpleScaffold(
-      appBar: showAppBar ? AppBar(title: Text(widget.settingType.title)) : null,
-      body: CustomScrollView(
+    final double topInset = MediaQuery.paddingOf(context).top;
+    const double headerHeight = 56.0;
+    final double totalHeaderHeight = topInset + headerHeight;
+
+    final Widget scrollContent = NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (showAppBar &&
+            notification.depth == 0 &&
+            notification.metrics.axis == Axis.vertical) {
+          final double next = (notification.metrics.pixels / 36.0).clamp(
+            0.0,
+            1.0,
+          );
+          if ((next - _compactProgress.value).abs() > 0.01) {
+            _compactProgress.value = next;
+          }
+        }
+        return false;
+      },
+      child: CustomScrollView(
         key: ValueKey(widget.settingType),
         slivers: [
+          SliverToBoxAdapter(
+            child: SizedBox(height: totalHeaderHeight + 8.0),
+          ),
           ViewSliverSafeArea.bottom(
             left: showAppBar,
             right: showAppBar,
             sliver: SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.only(top: 8, bottom: 24),
+                padding: const EdgeInsets.only(bottom: 24),
                 child: GlasmioGroupedCard(
                   children: [
                     for (final item in settings) item.widget,
@@ -63,6 +92,55 @@ class _CommonSettingState extends State<CommonSetting> {
             ),
           ),
         ],
+      ),
+    );
+
+    if (!showAppBar) {
+      return ColoredBox(
+        color: glasmio.groupedBackground,
+        child: scrollContent,
+      );
+    }
+
+    return SimpleScaffold(
+      backgroundColor: glasmio.groupedBackground,
+      body: GlasmioBackdropHost(
+        sampledContent: GlasmioProgressiveTopBlur(
+          blurHeight: totalHeaderHeight + 28.0,
+          child: scrollContent,
+        ),
+        overlayContent: Positioned(
+          top: topInset + 6.0,
+          left: 16.0,
+          right: 16.0,
+          child: SizedBox(
+            height: GlasmioSpacing.headerButtonSize,
+            child: Row(
+              spacing: 10.0,
+              children: [
+                GlasmioGlassButton.icon(
+                  size: GlasmioSpacing.headerButtonSize,
+                  semanticLabel: '返回',
+                  onTap: () => Navigator.of(context).maybePop(),
+                  child: Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    size: 18,
+                    color: glasmio.content,
+                  ),
+                ),
+                Expanded(
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: _compactProgress,
+                    builder: (context, progress, _) => GlasmioLargeTitleHeader(
+                      title: widget.settingType.title,
+                      compactProgress: progress,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

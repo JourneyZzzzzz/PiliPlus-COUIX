@@ -1,3 +1,4 @@
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
 import 'package:PiliPlus/pages/dynamics_repost/view.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
@@ -15,19 +16,37 @@ class ActionPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final primary = theme.colorScheme.primary;
-    final outline = theme.colorScheme.outline;
+    final glasmio = GlasmioColors.of(context);
+    final primary = glasmio.accent;
+    final outline = glasmio.secondaryContent;
     final moduleStat = item.modules.moduleStat!;
     final forward = moduleStat.forward!;
     final comment = moduleStat.comment!;
     final like = moduleStat.like!;
     final btnStyle = TextButton.styleFrom(
-      tapTargetSize: .padded,
-      padding: const EdgeInsets.symmetric(horizontal: 15),
+      tapTargetSize: .shrinkWrap,
+      minimumSize: const Size(0, 38),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
       foregroundColor: outline,
+      shape: const StadiumBorder(),
+      textStyle: const TextStyle(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w500,
+        fontFeatures: [FontFeature.tabularFigures()],
+      ),
     );
-    return Row(
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(
+            color: glasmio.separator.withValues(alpha: 0.32),
+            width: 0.5,
+          ),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        child: Row(
       mainAxisAlignment: MainAxisAlignment.spaceAround,
       children: [
         Expanded(
@@ -134,6 +153,8 @@ class ActionPanel extends StatelessWidget {
           ),
         ),
       ],
+        ),
+      ),
     );
   }
 }

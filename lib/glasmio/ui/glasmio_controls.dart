@@ -416,12 +416,58 @@ class GlasmioGroupedCard extends StatelessWidget {
       padding: margin,
       child: Material(
         color: glasmio.elevatedBackground,
-        shape: GlasmioShapes.medium,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: const BorderRadius.all(
+            Radius.circular(GlasmioShapes.mediumRadius),
+          ),
+          side: BorderSide(
+            color: glasmio.separator.withValues(
+              alpha: glasmio.isDark ? 0.50 : 0.30,
+            ),
+            width: 0.5,
+          ),
+        ),
         clipBehavior: Clip.antiAlias,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: list,
+        ),
+      ),
+    );
+  }
+}
+
+/// iOS 27 Settings-style continuous squircle icon badge (`30x30`, radius 8dp).
+class GlasmioIconBadge extends StatelessWidget {
+  const GlasmioIconBadge({
+    super.key,
+    required this.icon,
+    required this.color,
+    this.size = 30.0,
+    this.iconSize = 18.0,
+    this.iconColor = Colors.white,
+    this.cornerRadius = 8.0,
+  });
+
+  final IconData icon;
+  final Color color;
+  final double size;
+  final double iconSize;
+  final Color iconColor;
+  final double cornerRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox.square(
+      dimension: size,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: color,
+          shape: GlasmioShapes.continuous(cornerRadius),
+        ),
+        child: Center(
+          child: Icon(icon, size: iconSize, color: iconColor),
         ),
       ),
     );
