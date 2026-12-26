@@ -2,12 +2,8 @@
 #include <flutter/runtime_effect.glsl>
 
 // Glasmio iOS 27 TabBarIndicator Active Magnifying Lens shader ported to Flutter GLSL.
-// Sources in NEORUAA/Glasmio:
-// - GlassSdf.kt (uniform capsule supercircle_sdf)
-// - NavigationIndicatorGeometry.kt (RefractionHeight=10dp, RefractionAmount=14dp)
-// - NativeGlassRefraction.kt (7-band spectral chromatic aberration)
-// - NavigationMaterialRenderer.kt (Clear glass recipe: sat=1.06, black=0.125, white=1.08)
-// - NativeGlassEdges.kt (Clear specular rim angle cos(1.309) + soft lifted drop shadow)
+// Renders a crystal-clear curved water-droplet magnifying lens over the tab bar
+// during press, tap-pulse, and drag gestures with 7-band chromatic aberration.
 
 // Slot 0, 1: bar content snapshot origin offset inside lens canvas (logical px).
 uniform vec2 uSnapshotOrigin;
@@ -23,7 +19,7 @@ uniform float uLift;
 uniform float uDark;
 // Slot 10: device pixel ratio for crisp SDF anti-aliasing.
 uniform float uDpr;
-// Slot 11: normalized horizontal drag velocity (-1..1) for subtle optical shear.
+// Slot 11: normalized horizontal drag velocity (-1..1) for directional dispersion.
 uniform float uVelocity;
 
 // Sampler 0: crisp snapshot of the rendered navigation bar (glass bar + icons + labels).
@@ -138,7 +134,6 @@ void main() {
     float sd = field.x;
     vec2 n = field.yz;
 
-    // Early out outside shadow halo.
     if (sd > 14.0) {
         fragColor = vec4(0.0);
         return;
@@ -146,16 +141,16 @@ void main() {
 
     float dark = clamp(uDark, 0.0, 1.0);
     float dpr = max(uDpr, 1.0);
-    float aa = max((abs(n.x) + abs(n.y)) / dpr, 0.4);
+    float aa = max((abs(n.x) + abs(n.y)) / dpr, 0.38);
     float coverage = clamp(0.5 - sd / aa, 0.0, 1.0);
 
-    // Soft lifted drop shadow under the glass droplet.
-    vec2 shadowPos = p - vec2(0.0, 2.5 * lift);
+    // Crisp lifted drop shadow under the crystal droplet.
+    vec2 shadowPos = p - vec2(0.0, 2.2 * lift);
     float shadowSd = nativeGlassCapsuleField(shadowPos, uLensCenter, uLensSize).x;
-    float shadowSigma = 7.5;
+    float shadowSigma = 6.5;
     float shadowAlpha = exp(-max(shadowSd, 0.0) * max(shadowSd, 0.0) / (2.0 * shadowSigma * shadowSigma))
         * (1.0 - coverage)
-        * mix(0.14, 0.34, dark)
+        * mix(0.11, 0.30, dark)
         * lift;
     vec4 outPremul = vec4(0.0, 0.0, 0.0, shadowAlpha);
 
@@ -164,49 +159,47 @@ void main() {
         return;
     }
 
-    // 1. Center dome optical magnification (subtle 10% zoom under the glass lens).
-    float magnify = 1.0 + 0.10 * lift;
+    // 1. Center dome optical magnification (14% zoom under the lifted glass lens).
+    float magnify = 1.0 + 0.14 * lift;
     vec2 magnifiedPos = uLensCenter + (p - uLensCenter) / magnify;
 
-    // 2. Glasmio TabBarIndicator refraction (Height = 10dp, Amount = 14dp).
-    float refractDisp = nativeGlassDisplacement(sd, 1.0 / 10.0, -14.0 * lift);
+    // 2. Strong curved-rim water-droplet refraction (Height = 12dp, Amount = 18dp).
+    float refractDisp = nativeGlassDisplacement(sd, 1.0 / 12.0, -18.0 * lift);
     vec2 refractedPos = magnifiedPos + n * refractDisp;
 
-    // 3. 7-band spectral chromatic aberration concentrated along the curved glass rim.
-    float aberMag = nativeGlassDisplacement(sd, 1.0 / 9.5, (2.6 + abs(uVelocity) * 1.1) * lift);
+    // 3. Vivid 7-band spectral chromatic aberration along the curved glass rim.
+    float aberMag = nativeGlassDisplacement(sd, 1.0 / 10.5, (3.4 + abs(uVelocity) * 1.4) * lift);
     vec2 aberDelta = n * aberMag;
     vec4 sampled = sampleSpectral(refractedPos, aberDelta);
     vec3 color = sampled.rgb;
 
-    // 4. Glasmio Clear Glass material response (sat=1.06, black=0.125, white=1.08),
-    // blended gently so icons/labels remain crystal-sharp with clear optical depth.
+    // 4. Crystal Clear Glass luminance clarity boost (Glasmio Clear recipe).
     float lum = dot(color, vec3(0.2126, 0.7152, 0.0722));
-    vec3 clearFace = (lum * (1.08 - 0.125) + 0.125) + (color - lum) * 1.06;
-    color = mix(color, clearFace, mix(0.24, 0.32, dark) * lift);
+    vec3 clearFace = (lum * (1.08 - 0.08) + 0.08) + (color - lum) * 1.12;
+    color = mix(color, clearFace, mix(0.22, 0.32, dark) * lift);
 
-    // Subtle glass dome fresnel sheen near rim + slight top caustic brighten.
-    float rimDepth = clamp(-sd / 8.0, 0.0, 1.0);
+    // Glass dome fresnel caustic near curved rim.
+    float rimDepth = clamp(-sd / 9.5, 0.0, 1.0);
     float fresnel = (1.0 - rimDepth) * (1.0 - rimDepth);
-    vec2 topLight = normalize(vec2(-0.45, -0.89));
-    float domeSheen = fresnel * mix(0.18, 0.14, dark) * (0.65 + 0.35 * max(dot(n, topLight), 0.0));
+    vec2 topLight = normalize(vec2(-0.48, -0.88));
+    float domeSheen = fresnel * mix(0.24, 0.18, dark) * (0.55 + 0.45 * max(dot(n, topLight), 0.0));
     color = mix(color, vec3(1.0), domeSheen * lift);
 
-    // 5. Crisp Clear specular rim highlight (Glasmio Clear angle cos(1.308997)).
-    float rimStrip = nativeHighlightStrip(-sd, 1.45, 0.65, aa);
+    // 5. Sharp Clear specular catchlight rim (Glasmio Clear threshold cos(1.309)).
+    float rimStrip = nativeHighlightStrip(-sd, 1.6, 0.62, aa);
     float clearThreshold = cos(1.308997);
     float keyHi = rimStrip * nativeHighlightAngular(dot(n, topLight), clearThreshold);
     float fillHi = rimStrip * nativeHighlightAngular(dot(n, -topLight), clearThreshold);
-    float specMask = nativeHighlightBias(keyHi, 0.5) + nativeHighlightBias(fillHi, 0.5) * 0.75;
-    color = mix(color, vec3(1.0), clamp(specMask * mix(0.92, 0.78, dark) * lift, 0.0, 0.96));
+    float specMask = nativeHighlightBias(keyHi, 0.5) + nativeHighlightBias(fillHi, 0.5) * 0.8;
+    color = mix(color, vec3(1.0), clamp(specMask * mix(0.96, 0.85, dark) * lift, 0.0, 0.98));
 
-    // Subtle crisp border to separate the crystal lens from light surfaces.
-    float edgeStroke = nativeHighlightStrip(-sd, 0.75, 0.5, aa);
-    color = mix(color, mix(vec3(0.0), vec3(1.0), dark), edgeStroke * mix(0.08, 0.18, dark) * lift);
+    // Crisp outer rim definition so the droplet pops on both light and dark surfaces.
+    float edgeStroke = nativeHighlightStrip(-sd, 0.8, 0.45, aa);
+    color = mix(color, mix(vec3(0.0), vec3(1.0), dark), edgeStroke * mix(0.10, 0.22, dark) * lift);
 
     color = clamp(color, 0.0, 1.0);
     float lensAlpha = coverage * lift;
     vec4 lensPremul = vec4(color * lensAlpha, lensAlpha);
 
-    // Source-over composite lens on top of its own lifted drop shadow.
     fragColor = lensPremul + outPremul * (1.0 - lensPremul.a);
 }

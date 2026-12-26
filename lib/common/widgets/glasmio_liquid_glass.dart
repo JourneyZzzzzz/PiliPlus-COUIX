@@ -101,9 +101,10 @@ class GlassBackdropController {
 
   Size get backdropSize => _sourceRenderObject?.size ?? Size.zero;
 
-  /// Captures [logicalRect] from the backdrop subtree at [sampleScale] and
-  /// pre-blurs it on GPU with [blurSigmaLogical] over opaque [surfaceColor].
-  ui.Image? captureBlurredRegion({
+  /// Captures [logicalRect] from the backdrop subtree at [sampleScale] ONCE and
+  /// produces both a crisp sharp image (for curved-rim refraction) and a
+  /// lightly frosted image (for glass interior clarity) over opaque [surfaceColor].
+  DualBackdropImages? captureDualBackdrop({
     required Rect logicalRect,
     required double sampleScale,
     required double blurSigmaLogical,
@@ -111,7 +112,7 @@ class GlassBackdropController {
   }) {
     final layer = _sourceLayer;
     if (layer == null || !layer.attached || !layer.hasContent) return null;
-    return layer.captureBlurredRegion(
+    return layer.captureDualBackdrop(
       logicalRect: logicalRect,
       sampleScale: sampleScale,
       blurSigmaLogical: blurSigmaLogical,
@@ -203,6 +204,20 @@ class _RenderGlassBackdropSource extends RenderProxyBox {
   }
 }
 
+/// Paired crisp + lightly frosted backdrop textures captured from a single
+/// scene snapshot for Glasmio's variable-clarity refraction shader.
+class DualBackdropImages {
+  const DualBackdropImages({required this.sharp, required this.blurred});
+
+  final ui.Image sharp;
+  final ui.Image blurred;
+
+  void dispose() {
+    sharp.dispose();
+    blurred.dispose();
+  }
+}
+
 class _GlassBackdropSourceLayer extends OffsetLayer {
   int _contentRevision = 0;
   int get contentRevision => _contentRevision;
@@ -221,7 +236,7 @@ class _GlassBackdropSourceLayer extends OffsetLayer {
     _contentRevision++;
   }
 
-  ui.Image? captureBlurredRegion({
+  DualBackdropImages? captureDualBackdrop({
     required Rect logicalRect,
     required double sampleScale,
     required double blurSigmaLogical,
@@ -259,12 +274,27 @@ class _GlassBackdropSourceLayer extends OffsetLayer {
       scene.dispose();
     }
 
-    final double sigma = (blurSigmaLogical * sampleScale).clamp(0.5, 48.0);
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
     final bounds = Rect.fromLTWH(0, 0, imgW.toDouble(), imgH.toDouble());
+    final double sigma = (blurSigmaLogical * sampleScale).clamp(0.5, 24.0);
+
+    ui.Image? sharpImage;
+    ui.Image? blurredImage;
     try {
-      canvas
+      // Pass 1: crisp opaque backdrop for razor-sharp rim refraction & prism dispersion.
+      final sharpRec = ui.PictureRecorder();
+      Canvas(sharpRec)
+        ..drawRect(bounds, Paint()..color = surfaceColor)
+        ..drawImage(rawImage, Offset.zero, Paint());
+      final ui.Picture sharpPic = sharpRec.endRecording();
+      try {
+        sharpImage = sharpPic.toImageSync(imgW, imgH);
+      } finally {
+        sharpPic.dispose();
+      }
+
+      // Pass 2: gentle 2.2dp frosted backdrop for legible glass interior.
+      final blurRec = ui.PictureRecorder();
+      Canvas(blurRec)
         ..drawRect(bounds, Paint()..color = surfaceColor)
         ..drawImage(
           rawImage,
@@ -277,17 +307,20 @@ class _GlassBackdropSourceLayer extends OffsetLayer {
               tileMode: ui.TileMode.clamp,
             ),
         );
-    } finally {
-      rawImage.dispose();
-    }
+      final ui.Picture blurPic = blurRec.endRecording();
+      try {
+        blurredImage = blurPic.toImageSync(imgW, imgH);
+      } finally {
+        blurPic.dispose();
+      }
 
-    final ui.Picture picture = recorder.endRecording();
-    try {
-      return picture.toImageSync(imgW, imgH);
+      return DualBackdropImages(sharp: sharpImage, blurred: blurredImage);
     } catch (_) {
+      sharpImage?.dispose();
+      blurredImage?.dispose();
       return null;
     } finally {
-      picture.dispose();
+      rawImage.dispose();
     }
   }
 }
@@ -574,21 +607,21 @@ class _RenderGlasmioGlassBar extends RenderProxyBox {
 
 class _BackdropCaptureResult {
   const _BackdropCaptureResult({
-    required this.image,
+    required this.images,
     required this.captureOrigin,
     required this.captureSize,
   });
 
-  final ui.Image image;
+  final DualBackdropImages images;
   final Offset captureOrigin;
   final Size captureSize;
 }
 
 class _GlasmioGlassBarLayer extends OffsetLayer {
-  // Padding around the bar for outer refraction rays (16dp) + 5dp blur support.
-  static const double _kBackdropPadding = 24.0;
-  // Glasmio RegularSmall native frost radius (5.0 pt).
-  static const double _kRegularBlurSigma = 5.0;
+  // Padding around the bar for curved-rim refraction rays (28dp) + blur support.
+  static const double _kBackdropPadding = 28.0;
+  // Light interior frost sigma (2.2dp ≈ iOS 5pt blur diameter, not heavy soup).
+  static const double _kRegularBlurSigma = 2.2;
   // Overflow margin around the bar so the lifted lens droplet never clips.
   static const double _kLensSnapshotPadding = 12.0;
 
@@ -673,9 +706,9 @@ class _GlasmioGlassBarLayer extends OffsetLayer {
     markNeedsAddToScene();
   }
 
-  // Cached backdrop snapshot; reused across frames when body hasn't scrolled
+  // Cached dual backdrop snapshots; reused when body hasn't scrolled
   // (e.g. while dragging the magnifying lens over a stationary feed).
-  ui.Image? _cachedBackdropImage;
+  DualBackdropImages? _cachedBackdropImages;
   int _cachedRevision = -1;
   Rect? _cachedCaptureRect;
   Offset _cachedCaptureOrigin = Offset.zero;
@@ -689,8 +722,8 @@ class _GlasmioGlassBarLayer extends OffsetLayer {
   bool get alwaysNeedsAddToScene => !_disableGlass;
 
   void _invalidateBackdropCache() {
-    _cachedBackdropImage?.dispose();
-    _cachedBackdropImage = null;
+    _cachedBackdropImages?.dispose();
+    _cachedBackdropImages = null;
     _cachedRevision = -1;
     _cachedCaptureRect = null;
   }
@@ -796,7 +829,7 @@ class _GlasmioGlassBarLayer extends OffsetLayer {
     final Offset captureOrigin = barRect.topLeft - captureRect.topLeft;
 
     final bool cacheHit =
-        _cachedBackdropImage != null &&
+        _cachedBackdropImages != null &&
         _cachedRevision == revision &&
         _cachedCaptureRect != null &&
         (_cachedCaptureRect!.left - captureRect.left).abs() < 0.25 &&
@@ -806,15 +839,16 @@ class _GlasmioGlassBarLayer extends OffsetLayer {
 
     if (cacheHit) {
       return _BackdropCaptureResult(
-        image: _cachedBackdropImage!,
+        images: _cachedBackdropImages!,
         captureOrigin: _cachedCaptureOrigin,
         captureSize: _cachedCaptureRect!.size,
       );
     }
 
-    // Glasmio capture scale for ~60dp control: 0.5x logical DPR, bounded for 120Hz.
-    final double sampleScale = (_devicePixelRatio * 0.5).clamp(0.75, 1.5);
-    final ui.Image? captured = controller.captureBlurredRegion(
+    // Crisp capture scale (0.65x DPR, bounded 1.0..1.75) so curved-rim refraction
+    // bends thumbnail edges sharply while staying tiny (~240x80 px) for 120Hz.
+    final double sampleScale = (_devicePixelRatio * 0.65).clamp(1.0, 1.75);
+    final DualBackdropImages? captured = controller.captureDualBackdrop(
       logicalRect: captureRect,
       sampleScale: sampleScale,
       blurSigmaLogical: _kRegularBlurSigma,
@@ -822,14 +856,14 @@ class _GlasmioGlassBarLayer extends OffsetLayer {
     );
     if (captured == null) return null;
 
-    _cachedBackdropImage?.dispose();
-    _cachedBackdropImage = captured;
+    _cachedBackdropImages?.dispose();
+    _cachedBackdropImages = captured;
     _cachedRevision = revision;
     _cachedCaptureRect = captureRect;
     _cachedCaptureOrigin = captureOrigin;
 
     return _BackdropCaptureResult(
-      image: captured,
+      images: captured,
       captureOrigin: captureOrigin,
       captureSize: captureRect.size,
     );
@@ -857,8 +891,9 @@ class _GlasmioGlassBarLayer extends OffsetLayer {
       ..setFloat(8, _pressProgress.clamp(0.0, 1.0))
       // Slot 9: uDpr
       ..setFloat(9, _devicePixelRatio)
-      // Sampler 0: uBackdrop
-      ..setImageSampler(0, capture.image);
+      // Sampler 0: uBackdropSharp, Sampler 1: uBackdropBlur
+      ..setImageSampler(0, capture.images.sharp)
+      ..setImageSampler(1, capture.images.blurred);
 
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
@@ -901,7 +936,7 @@ class _GlasmioGlassBarLayer extends OffsetLayer {
     // lifted droplet bulges past the bar's rounded edge, refracted rays sample
     // the real feed instead of transparent black.
     ui.Picture? backdropFillPicture;
-    final cachedBg = _cachedBackdropImage;
+    final cachedBg = _cachedBackdropImages?.sharp;
     final cachedRect = _cachedCaptureRect;
     if (cachedBg != null && cachedRect != null) {
       final bgRecorder = ui.PictureRecorder();
