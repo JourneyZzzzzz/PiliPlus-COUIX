@@ -30,6 +30,8 @@ class SearchPage extends StatefulWidget {
 class _SearchPageState extends State<SearchPage> {
   final _tag = Utils.generateRandomString(6);
   late final SSearchController _searchController;
+  final ScrollController _scrollController = ScrollController();
+  final ValueNotifier<double> _compactProgress = ValueNotifier<double>(0.0);
   late ThemeData theme;
   late bool isPortrait;
 
@@ -37,6 +39,34 @@ class _SearchPageState extends State<SearchPage> {
   void initState() {
     super.initState();
     _searchController = Get.put(SSearchController(_tag), tag: _tag);
+    _scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scrollController
+      ..removeListener(_onScroll)
+      ..dispose();
+    _compactProgress.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final double next = (_scrollController.offset / 32.0).clamp(0.0, 1.0);
+    if ((next - _compactProgress.value).abs() > 0.005) {
+      _compactProgress.value = next;
+    }
+  }
+
+  void _scrollToTop() {
+    if (_scrollController.hasClients && _scrollController.offset > 0.0) {
+      _scrollController.animateTo(
+        0.0,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    }
   }
 
   @override
@@ -64,6 +94,7 @@ class _SearchPageState extends State<SearchPage> {
 
     final Widget scrollBody = ViewSafeArea.horizontal(
       child: CustomScrollView(
+        controller: _scrollController,
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         slivers: [
           SliverToBoxAdapter(
@@ -108,26 +139,20 @@ class _SearchPageState extends State<SearchPage> {
           overlayContent: Stack(
             fit: StackFit.expand,
             children: [
-              // Top iOS 26/27 Large Title header ("搜索" + trending/action orb).
+              // Top iOS 26/27 morphing Large Title header ("搜索" -> compact glass pill on scroll).
               Positioned(
-                top: topInset + 8.0,
-                left: 20.0,
+                top: topInset + 6.0,
+                left: 16.0,
                 right: 16.0,
                 height: 44.0,
-                child: Row(
-                  children: [
-                    Text(
-                      '搜索',
-                      style: TextStyle(
-                        fontSize: 28.0,
-                        height: 1.08,
-                        letterSpacing: -0.4,
-                        fontWeight: FontWeight.w700,
-                        color: glasmio.content,
-                      ),
-                    ),
-                    const Spacer(),
-                    GlasmioGlassButton.icon(
+                child: ValueListenableBuilder<double>(
+                  valueListenable: _compactProgress,
+                  builder: (_, compactT, _) => GlasmioLargeTitleHeader(
+                    title: '搜索',
+                    compactProgress: compactT,
+                    onTitleTap: _scrollToTop,
+                    hideTrailingWhenCompact: false,
+                    trailing: GlasmioGlassButton.icon(
                       size: 40.0,
                       semanticLabel: '完整热搜榜',
                       onTap: () => Get.toNamed('/searchTrending'),
@@ -137,7 +162,7 @@ class _SearchPageState extends State<SearchPage> {
                         color: glasmio.content,
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
               // Bottom-anchored floating Liquid Glass search dock:
@@ -188,7 +213,7 @@ class _SearchPageState extends State<SearchPage> {
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(
-                    alpha: glasmio.isDark ? 0.32 : 0.08,
+                    alpha: glasmio.isDark ? 0.30 : 0.06,
                   ),
                   blurRadius: 16.0,
                   spreadRadius: -2.0,

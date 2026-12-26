@@ -209,7 +209,7 @@ class _GlasmioModalBackdropFallback extends StatelessWidget {
       );
     }
 
-    final double sigma = (recipe.blurSigma * 2.2).clamp(6.0, 22.0);
+    final double sigma = (recipe.blurSigma * 1.4).clamp(10.0, 26.0);
     return ClipPath(
       clipper: ShapeBorderClipper(shape: shape),
       child: BackdropFilter(
@@ -489,7 +489,7 @@ class _BackdropCaptureResult {
 }
 
 class _GlasmioSurfaceLayer extends OffsetLayer {
-  static const double _kBackdropPadding = 32.0;
+  static const double _kBackdropPadding = 44.0;
   static const double _kLensSnapshotPadding = 26.0;
 
   RenderBox? _ownerRenderBox;
@@ -847,10 +847,10 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
       ..color = Colors.white.withValues(alpha: _dark ? 0.20 : 0.88);
     final outerEdgePaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.75
+      ..strokeWidth = 0.65
       ..color = _dark
           ? Colors.white.withValues(alpha: 0.14)
-          : Colors.black.withValues(alpha: 0.08);
+          : Colors.black.withValues(alpha: 0.04);
 
     void drawCapsule(Rect rect) {
       final double r = _cornerRadius.clamp(

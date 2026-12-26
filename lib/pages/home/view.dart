@@ -182,153 +182,52 @@ class _HomePageState extends CommonPageState<HomePage>
     final bool showRightControls = !_mainController.useSideBar;
 
     Widget buildHeaderRow(double compactT) {
-      final double expandedOpacity = (1.0 - compactT * 1.9).clamp(0.0, 1.0);
-      final double compactOpacity = ((compactT - 0.22) * 1.65).clamp(0.0, 1.0);
-
-      final Widget largeTitleTrigger = GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _toggleMenu,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 2.0),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                currentTab.label,
-                style: TextStyle(
-                  fontSize: 28.0,
-                  height: 1.08,
-                  letterSpacing: -0.4,
-                  fontWeight: FontWeight.w700,
-                  color: glasmio.content,
+      return GlasmioLargeTitleHeader(
+        title: currentTab.label,
+        compactProgress: compactT,
+        onTitleTap: _toggleMenu,
+        pressHighlight: _menuOpen,
+        expandedTitleTrailing: hasMultipleTabs
+            ? AnimatedBuilder(
+                animation: _menuController,
+                builder: (_, child) => Transform.rotate(
+                  angle: _menuController.value * math.pi,
+                  child: child,
                 ),
-              ),
-              if (hasMultipleTabs) ...[
-                const SizedBox(width: 4.0),
-                AnimatedBuilder(
-                  animation: _menuController,
-                  builder: (_, child) => Transform.rotate(
-                    angle: _menuController.value * math.pi,
-                    child: child,
+                child: Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 22.0,
+                  color: glasmio.secondaryContent,
+                ),
+              )
+            : null,
+        compactTitleTrailing: hasMultipleTabs
+            ? AnimatedBuilder(
+                animation: _menuController,
+                builder: (_, child) => Transform.rotate(
+                  angle: _menuController.value * math.pi,
+                  child: child,
+                ),
+                child: Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 18.0,
+                  color: glasmio.secondaryContent,
+                ),
+              )
+            : null,
+        trailing: showRightControls
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  msgBadge(_mainController),
+                  const SizedBox(width: 8.0),
+                  userAvatar(
+                    colorScheme: _colorScheme,
+                    mainController: _mainController,
                   ),
-                  child: Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    size: 22.0,
-                    color: glasmio.secondaryContent,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      );
-
-      final Widget compactGlassPill = DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: const BorderRadius.all(Radius.circular(20.0)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(
-                alpha: glasmio.isDark ? 0.28 : 0.06,
-              ),
-              blurRadius: 12.0,
-              spreadRadius: -2.0,
-              offset: const Offset(0.0, 3.0),
-            ),
-          ],
-        ),
-        child: SizedBox(
-          height: 40.0,
-          child: GlasmioSurface(
-            cornerRadius: 20.0,
-            material: GlasmioMaterialPreset.regularSmall,
-            pressProgress: _menuOpen ? 0.7 : 0.0,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _toggleMenu,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14.0),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      currentTab.label,
-                      style: TextStyle(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w600,
-                        color: glasmio.content,
-                      ),
-                    ),
-                    if (hasMultipleTabs) ...[
-                      const SizedBox(width: 2.0),
-                      AnimatedBuilder(
-                        animation: _menuController,
-                        builder: (_, child) => Transform.rotate(
-                          angle: _menuController.value * math.pi,
-                          child: child,
-                        ),
-                        child: Icon(
-                          Icons.keyboard_arrow_down_rounded,
-                          size: 18.0,
-                          color: glasmio.secondaryContent,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Stack(
-            alignment: Alignment.centerLeft,
-            children: [
-              if (expandedOpacity > 0.01)
-                IgnorePointer(
-                  ignoring: expandedOpacity < 0.35,
-                  child: Opacity(
-                    opacity: expandedOpacity,
-                    child: largeTitleTrigger,
-                  ),
-                ),
-              if (compactOpacity > 0.01)
-                IgnorePointer(
-                  ignoring: compactOpacity < 0.35,
-                  child: Opacity(
-                    opacity: compactOpacity,
-                    child: compactGlassPill,
-                  ),
-                ),
-            ],
-          ),
-          const Spacer(),
-          if (showRightControls && expandedOpacity > 0.01)
-            IgnorePointer(
-              ignoring: expandedOpacity < 0.4,
-              child: Opacity(
-                opacity: expandedOpacity,
-                child: Transform.scale(
-                  scale: 0.88 + 0.12 * expandedOpacity,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      msgBadge(_mainController),
-                      const SizedBox(width: 8.0),
-                      userAvatar(
-                        colorScheme: _colorScheme,
-                        mainController: _mainController,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-        ],
+                ],
+              )
+            : null,
       );
     }
 
@@ -388,11 +287,11 @@ class _HomePageState extends CommonPageState<HomePage>
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black.withValues(
-                            alpha: glasmio.isDark ? 0.42 : 0.12,
+                            alpha: glasmio.isDark ? 0.36 : 0.07,
                           ),
-                          blurRadius: 28.0,
+                          blurRadius: 24.0,
                           spreadRadius: -4.0,
-                          offset: const Offset(0.0, 12.0),
+                          offset: const Offset(0.0, 10.0),
                         ),
                       ],
                     ),
@@ -468,14 +367,14 @@ class _HomePageState extends CommonPageState<HomePage>
                     ? Icon(
                         Icons.check_rounded,
                         size: 18.0,
-                        color: glasmio.content,
+                        color: glasmio.accent,
                       )
                     : null,
               ),
               Icon(
                 _tabIcon(tab),
                 size: 19.0,
-                color: selected ? glasmio.content : glasmio.secondaryContent,
+                color: selected ? glasmio.accent : glasmio.secondaryContent,
               ),
               const SizedBox(width: 10.0),
               Expanded(

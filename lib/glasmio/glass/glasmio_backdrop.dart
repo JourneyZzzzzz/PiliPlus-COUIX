@@ -308,7 +308,7 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
     }
 
     final bounds = Rect.fromLTWH(0, 0, imgW.toDouble(), imgH.toDouble());
-    final double sigma = (blurSigmaLogical * sampleScale).clamp(0.5, 32.0);
+    final double sigma = (blurSigmaLogical * sampleScale).clamp(0.5, 56.0);
 
     ui.Image? sharpImage;
     ui.Image? blurredImage;
@@ -331,7 +331,7 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
           rawImage,
           Offset.zero,
           Paint()
-            ..filterQuality = FilterQuality.low
+            ..filterQuality = FilterQuality.medium
             ..imageFilter = ui.ImageFilter.blur(
               sigmaX: sigma,
               sigmaY: sigma,

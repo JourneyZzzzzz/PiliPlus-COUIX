@@ -4,11 +4,16 @@ import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/font_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoThemeData;
+import 'package:flex_seed_scheme/flex_seed_scheme.dart' show FlexSchemeVariant;
 import 'package:flutter/foundation.dart' show PlatformDispatcher;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
 abstract final class ThemeUtils {
+  /// Locked Bilibili Pink brand accent (light / dark legible pair).
+  static const Color brandPink = Color(0xFFFB7299);
+  static const Color brandPinkDark = Color(0xFFFF7AA2);
+
   static late ThemeData lightTheme;
 
   static late ThemeData darkTheme;
@@ -29,20 +34,39 @@ abstract final class ThemeUtils {
   static String themeUrl(bool isDark) =>
       'native.theme=${isDark ? 2 : 1}&night=${isDark ? 1 : 0}';
 
+  static (ThemeData, ThemeData) buildBrandThemes() {
+    final lightScheme = brandPink.asColorSchemeSeed(
+      FlexSchemeVariant.vivid,
+      Brightness.light,
+    );
+    final darkScheme = brandPink.asColorSchemeSeed(
+      FlexSchemeVariant.vivid,
+      Brightness.dark,
+    );
+    return (
+      lightTheme = getThemeData(colorScheme: lightScheme),
+      darkTheme = getThemeData(colorScheme: darkScheme, isDark: true),
+    );
+  }
+
   static ThemeData getThemeData({
     required ColorScheme colorScheme,
-    required bool isDynamic,
     bool isDark = false,
   }) {
     final fontWeight = Pref.appFontWeight;
     final fontFamily = FontUtils.fontFamily;
+    final Color accentPink = isDark ? brandPinkDark : brandPink;
     final glasmio = GlasmioColors.fromBrightness(
       isDark: isDark,
-      accent: colorScheme.primary,
+      accent: accentPink,
     );
 
-    // Align Material surfaces with Glasmio iOS 27 grouped/elevated hierarchy.
+    // Align Material surfaces with Glasmio iOS 27 grouped/elevated hierarchy
+    // and lock primary accent to authentic Bilibili Pink (#FB7299).
     final resolvedScheme = colorScheme.copyWith(
+      primary: accentPink,
+      onPrimary: Colors.white,
+      surfaceTint: Colors.transparent,
       surface: glasmio.groupedBackground,
       surfaceContainerLowest: glasmio.elevatedBackground,
       surfaceContainerLow: glasmio.elevatedBackground,
