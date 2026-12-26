@@ -145,20 +145,20 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
   static const _nearMaskColors = <Color>[
     Color(0xFFFFFFFF),
     Color(0xFFFFFFFF),
-    Color(0xCCFFFFFF),
-    Color(0x4DFFFFFF),
+    Color(0xF0FFFFFF),
+    Color(0x7AFFFFFF),
     Color(0x00FFFFFF),
   ];
-  static const _nearMaskStops = <double>[0.0, 0.48, 0.72, 0.88, 1.0];
+  static const _nearMaskStops = <double>[0.0, 0.66, 0.80, 0.91, 1.0];
 
   static const _farMaskColors = <Color>[
     Color(0xFFFFFFFF),
     Color(0xFFFFFFFF),
-    Color(0x99FFFFFF),
-    Color(0x24FFFFFF),
+    Color(0xD8FFFFFF),
+    Color(0x40FFFFFF),
     Color(0x00FFFFFF),
   ];
-  static const _farMaskStops = <double>[0.0, 0.34, 0.58, 0.78, 0.94];
+  static const _farMaskStops = <double>[0.0, 0.56, 0.74, 0.88, 0.98];
 
   ui.Picture? _lastPicture;
 
@@ -210,6 +210,9 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
     _isTablet = value;
     markNeedsAddToScene();
   }
+
+  @override
+  bool get alwaysNeedsAddToScene => !_disableBlur;
 
   @override
   void dispose() {
@@ -337,13 +340,13 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
           Offset.zero,
           Offset(0, height),
           [
-            _veilColor.withValues(alpha: _disableBlur ? 0.98 : (_dark ? 0.72 : 0.72)),
-            _veilColor.withValues(alpha: _disableBlur ? 0.90 : (_dark ? 0.48 : 0.46)),
-            _veilColor.withValues(alpha: _disableBlur ? 0.50 : (_dark ? 0.20 : 0.18)),
-            _veilColor.withValues(alpha: _disableBlur ? 0.14 : 0.04),
+            _veilColor.withValues(alpha: _disableBlur ? 0.98 : (_dark ? 0.84 : 0.84)),
+            _veilColor.withValues(alpha: _disableBlur ? 0.94 : (_dark ? 0.72 : 0.70)),
+            _veilColor.withValues(alpha: _disableBlur ? 0.68 : (_dark ? 0.42 : 0.38)),
+            _veilColor.withValues(alpha: _disableBlur ? 0.22 : 0.10),
             _veilColor.withValues(alpha: 0.0),
           ],
-          const [0.0, 0.38, 0.68, 0.88, 1.0],
+          const [0.0, 0.56, 0.76, 0.90, 1.0],
         ),
     );
   }

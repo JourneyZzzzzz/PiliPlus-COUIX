@@ -66,10 +66,12 @@ class GlasmioParallaxPageTransitionsBuilder extends PageTransitionsBuilder {
           );
         }
 
-        // Foreground leading-edge shadow while entering/exiting.
+        // Foreground leading-edge rounded card + shadow while entering/exiting
+        // (docs/ios-navigation-motion.md + Glasmio header-transition.gif).
         if (p > 0.001 && p < 0.999) {
           page = DecoratedBox(
             decoration: BoxDecoration(
+              borderRadius: const BorderRadius.all(Radius.circular(38.0)),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(
@@ -80,7 +82,10 @@ class GlasmioParallaxPageTransitionsBuilder extends PageTransitionsBuilder {
                 ),
               ],
             ),
-            child: page,
+            child: ClipRRect(
+              borderRadius: const BorderRadius.all(Radius.circular(38.0)),
+              child: page,
+            ),
           );
         }
 

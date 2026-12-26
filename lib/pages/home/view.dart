@@ -50,52 +50,71 @@ class _HomePageState extends CommonPageState<HomePage>
       return const SizedBox(height: 6);
     }
     return Padding(
-      padding: const EdgeInsets.only(top: 6, bottom: 4),
-      child: SizedBox(
-        height: 38,
-        width: double.infinity,
-        child: TabBar(
-          controller: _homeController.tabController,
-          tabs: _homeController.tabs
-              .map(
-                (e) => Tab(
-                  height: 34,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: Text(e.label),
-                  ),
-                ),
-              )
-              .toList(),
-          isScrollable: true,
-          dividerColor: Colors.transparent,
-          dividerHeight: 0,
-          labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-          indicatorPadding: const EdgeInsets.symmetric(vertical: 2),
-          indicator: BoxDecoration(
-            color: glasmio.isDark
-                ? Colors.white.withValues(alpha: 0.16)
-                : Colors.black.withValues(alpha: 0.08),
-            borderRadius: const BorderRadius.all(Radius.circular(18)),
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: const BorderRadius.all(Radius.circular(20)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(
+                alpha: glasmio.isDark ? 0.28 : 0.05,
+              ),
+              blurRadius: 12,
+              spreadRadius: -2,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: SizedBox(
+          height: 40,
+          width: double.infinity,
+          child: GlasmioSurface(
+            cornerRadius: 20,
+            material: GlasmioMaterialPreset.regularSmall,
+            child: TabBar(
+              controller: _homeController.tabController,
+              tabs: _homeController.tabs
+                  .map(
+                    (e) => Tab(
+                      height: 32,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Text(e.label),
+                      ),
+                    ),
+                  )
+                  .toList(),
+              isScrollable: true,
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              dividerColor: Colors.transparent,
+              dividerHeight: 0,
+              labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+              indicator: BoxDecoration(
+                color: glasmio.isDark
+                    ? Colors.white.withValues(alpha: 0.16)
+                    : Colors.black.withValues(alpha: 0.065),
+                borderRadius: const BorderRadius.all(Radius.circular(16)),
+              ),
+              labelColor: glasmio.content,
+              unselectedLabelColor: glasmio.secondaryContent,
+              labelStyle: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+              unselectedLabelStyle: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+              ),
+              splashBorderRadius: const BorderRadius.all(Radius.circular(16)),
+              tabAlignment: TabAlignment.center,
+              onTap: (_) {
+                feedBack();
+                if (!_homeController.tabController.indexIsChanging) {
+                  _homeController.animateToTop();
+                }
+              },
+            ),
           ),
-          labelColor: glasmio.content,
-          unselectedLabelColor: glasmio.secondaryContent,
-          labelStyle: const TextStyle(
-            fontSize: 14.5,
-            fontWeight: FontWeight.w600,
-          ),
-          unselectedLabelStyle: const TextStyle(
-            fontSize: 14.5,
-            fontWeight: FontWeight.w500,
-          ),
-          splashBorderRadius: const BorderRadius.all(Radius.circular(18)),
-          tabAlignment: TabAlignment.center,
-          onTap: (_) {
-            feedBack();
-            if (!_homeController.tabController.indexIsChanging) {
-              _homeController.animateToTop();
-            }
-          },
         ),
       ),
     );
@@ -117,10 +136,13 @@ class _HomePageState extends CommonPageState<HomePage>
     final hasToolbar =
         !_mainController.useSideBar && MediaQuery.isPortraitOf(context);
     final toolbar = hasToolbar ? customAppBar() : null;
-    final tabBarHeight = _homeController.tabs.length > 1 ? 48.0 : 6.0;
+    final tabBarHeight = _homeController.tabs.length > 1 ? 50.0 : 6.0;
     final baseHeaderHeight = topInset + tabBarHeight;
     final staticHeaderHeight =
         baseHeaderHeight + (hasToolbar ? Style.topBarHeight : 0.0);
+    // Extend progressive defocus 34dp below the header so blur holds 100% behind
+    // the floating controls and fades smoothly into the feed underneath.
+    const double blurTail = 34.0;
 
     final insetBody = GlasmioHeaderInset(
       height: staticHeaderHeight,
@@ -134,6 +156,7 @@ class _HomePageState extends CommonPageState<HomePage>
           () => GlasmioProgressiveTopBlur(
             blurHeight:
                 baseHeaderHeight +
+                blurTail +
                 (Style.topBarHeight - offset.value).clamp(
                   0.0,
                   Style.topBarHeight,
@@ -145,9 +168,11 @@ class _HomePageState extends CommonPageState<HomePage>
         sampledFeed = Obx(
           () => TweenAnimationBuilder<double>(
             tween: Tween<double>(
-              end: visible.value
-                  ? baseHeaderHeight + Style.topBarHeight
-                  : baseHeaderHeight,
+              end:
+                  (visible.value
+                      ? baseHeaderHeight + Style.topBarHeight
+                      : baseHeaderHeight) +
+                  blurTail,
             ),
             duration: const Duration(milliseconds: 300),
             curve: Curves.easeOutCubic,
@@ -160,13 +185,13 @@ class _HomePageState extends CommonPageState<HomePage>
         );
       } else {
         sampledFeed = GlasmioProgressiveTopBlur(
-          blurHeight: staticHeaderHeight,
+          blurHeight: staticHeaderHeight + blurTail,
           child: insetBody,
         );
       }
     } else {
       sampledFeed = GlasmioProgressiveTopBlur(
-        blurHeight: staticHeaderHeight,
+        blurHeight: staticHeaderHeight + blurTail,
         child: insetBody,
       );
     }
@@ -207,13 +232,19 @@ class _HomePageState extends CommonPageState<HomePage>
       if (_mainController.barOffset case final barOffset?) {
         return Obx(
           () {
-            final offset = barOffset.value;
-            return CustomHeightWidget(
-              offset: Offset(0, -offset),
-              height: Style.topBarHeight - offset,
-              child: Padding(
-                padding: padding,
-                child: child,
+            final offset = barOffset.value.clamp(0.0, Style.topBarHeight);
+            final remaining = (Style.topBarHeight - offset).clamp(
+              0.0,
+              Style.topBarHeight,
+            );
+            return ClipRect(
+              child: CustomHeightWidget(
+                offset: Offset(0, -offset),
+                height: remaining,
+                child: Padding(
+                  padding: padding,
+                  child: child,
+                ),
               ),
             );
           },
@@ -222,15 +253,17 @@ class _HomePageState extends CommonPageState<HomePage>
       if (_homeController.showTopBar case final showTopBar?) {
         return Obx(() {
           final showSearchBar = showTopBar.value;
-          return AnimatedOpacity(
-            opacity: showSearchBar ? 1 : 0,
-            duration: const Duration(milliseconds: 280),
-            child: AnimatedContainer(
-              curve: Curves.easeInOutCubicEmphasized,
-              duration: const Duration(milliseconds: 420),
-              height: showSearchBar ? Style.topBarHeight : 0,
-              padding: padding,
-              child: child,
+          return ClipRect(
+            child: AnimatedOpacity(
+              opacity: showSearchBar ? 1 : 0,
+              duration: const Duration(milliseconds: 240),
+              child: AnimatedContainer(
+                curve: Curves.easeInOutCubicEmphasized,
+                duration: const Duration(milliseconds: 380),
+                height: showSearchBar ? Style.topBarHeight : 0,
+                padding: padding,
+                child: child,
+              ),
             ),
           );
         });

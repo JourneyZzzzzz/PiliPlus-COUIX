@@ -106,6 +106,16 @@ abstract final class ThemeUtils {
           color: glasmio.content,
         ),
       ),
+      actionIconTheme: ActionIconThemeData(
+        backButtonIconBuilder: (_) => const GlasmioNavOrbIcon(
+          icon: Icons.arrow_back_ios_new_rounded,
+          size: 17.0,
+        ),
+        closeButtonIconBuilder: (_) => const GlasmioNavOrbIcon(
+          icon: Icons.close_rounded,
+          size: 19.0,
+        ),
+      ),
       tabBarTheme: TabBarThemeData(
         dividerColor: Colors.transparent,
         dividerHeight: 0,

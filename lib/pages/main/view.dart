@@ -154,10 +154,21 @@ class _MainAppState extends PopScopeState<MainApp>
     Widget? bottomNav;
     if (_mainController.navigationBars.length > 1) {
       if (_mainController.floatingNavBar) {
-        bottomNav = Obx(
-          () => FloatingNavigationBar(
+        // Glasmio navigation-scroll.gif: instead of sliding the bar off-screen
+        // when hideBottomBar triggers, smoothly collapse into dual glass orbs.
+        return Obx(() {
+          final bool collapsed = _mainController.hideBottomBar &&
+              ((_mainController.barOffset?.value ?? 0.0) > 18.0 ||
+                  (_mainController.showBottomBar?.value == false));
+          return FloatingNavigationBar(
             onDestinationSelected: _mainController.setIndex,
             onSearchTap: () => Get.toNamed('/search'),
+            collapsed: collapsed,
+            onExpandTap: () {
+              _mainController
+                ..barOffset?.value = 0.0
+                ..showBottomBar?.value = true;
+            },
             selectedIndex: _mainController.selectedIndex.value,
             destinations: _mainController.navigationBars
                 .map(
@@ -168,8 +179,8 @@ class _MainAppState extends PopScopeState<MainApp>
                   ),
                 )
                 .toList(),
-          ),
-        );
+          );
+        });
       } else if (_mainController.enableMYBar) {
         bottomNav = Obx(
           () => NavigationBar(

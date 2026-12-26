@@ -51,28 +51,28 @@ class GlasmioMaterialRecipe {
     return switch (preset) {
       GlasmioMaterialPreset.regularSmall => dark
           ? const GlasmioMaterialRecipe(
-              blurSigma: 3.6,
+              blurSigma: 3.2,
               saturation: 1.32,
               blackPoint: 0.11,
               whitePoint: 1.12,
               faceFillAlpha: 0.0,
               luminanceRollOff: 0.40,
-              rimFrostMin: 0.28,
-              interiorFrostMax: 0.88,
+              rimFrostMin: 0.22,
+              interiorFrostMax: 0.86,
               refractionScale: 1.0,
               fallbackSurfaceAlpha: 0.72,
             )
           : const GlasmioMaterialRecipe(
-              blurSigma: 3.6,
-              saturation: 1.22,
-              blackPoint: 0.24,
-              whitePoint: 1.03,
-              faceFillAlpha: 0.16,
+              blurSigma: 3.0,
+              saturation: 1.24,
+              blackPoint: 0.28,
+              whitePoint: 1.05,
+              faceFillAlpha: 0.22,
               luminanceRollOff: 0.0,
-              rimFrostMin: 0.30,
-              interiorFrostMax: 0.88,
+              rimFrostMin: 0.18,
+              interiorFrostMax: 0.84,
               refractionScale: 1.0,
-              fallbackSurfaceAlpha: 0.78,
+              fallbackSurfaceAlpha: 0.80,
             ),
       GlasmioMaterialPreset.regularMedium => dark
           ? const GlasmioMaterialRecipe(

@@ -44,6 +44,8 @@ class FloatingNavigationBar extends StatefulWidget {
     this.labelPadding,
     this.bottomPadding = 8.0,
     this.onSearchTap,
+    this.collapsed = false,
+    this.onExpandTap,
   }) : assert(destinations.length >= 2),
        assert(0 <= selectedIndex && selectedIndex < destinations.length);
 
@@ -63,6 +65,8 @@ class FloatingNavigationBar extends StatefulWidget {
   final EdgeInsetsGeometry? labelPadding;
   final double bottomPadding;
   final VoidCallback? onSearchTap;
+  final bool collapsed;
+  final VoidCallback? onExpandTap;
 
   @override
   State<FloatingNavigationBar> createState() => _FloatingNavigationBarState();
@@ -98,6 +102,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     damping: 28.0,
     tolerance: 0.0005,
   );
+  late final GlasmioSpring1D _collapseSpring;
 
   bool _isPointerDown = false;
   bool _isDragging = false;
@@ -116,6 +121,12 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
       damping: 28.0,
       tolerance: 0.0008,
     );
+    _collapseSpring = GlasmioSpring1D.fromResponse(
+      value: widget.collapsed ? 1.0 : 0.0,
+      dampingRatio: 0.86,
+      response: 0.34,
+      tolerance: 0.001,
+    );
     _ticker = createTicker(_onTick);
   }
 
@@ -123,6 +134,10 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
   void didUpdateWidget(covariant FloatingNavigationBar oldWidget) {
     super.didUpdateWidget(oldWidget);
     final maxIdx = (widget.destinations.length - 1).toDouble();
+    if (widget.collapsed != oldWidget.collapsed) {
+      _collapseSpring.target = widget.collapsed ? 1.0 : 0.0;
+      _ensureTicking();
+    }
     if (widget.destinations.length != oldWidget.destinations.length) {
       _posSpring.snap(widget.selectedIndex.toDouble().clamp(0.0, maxIdx));
     } else if (widget.selectedIndex != oldWidget.selectedIndex &&
@@ -178,6 +193,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     final bool settledLift = _liftSpring.step(dt);
     final bool settledVel = _velSpring.step(dt);
     final bool settledBar = _barScaleSpring.step(dt);
+    final bool settledCollapse = _collapseSpring.step(dt);
 
     if (mounted) setState(() {});
 
@@ -185,6 +201,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
         settledLift &&
         settledVel &&
         settledBar &&
+        settledCollapse &&
         _tapPulseRemaining <= 0.0 &&
         !_isPointerDown &&
         !_isDragging) {
@@ -437,10 +454,20 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     final double restingW = cellWidth - 2.0;
     final double restingH = _kBarHeight - _kRestingLensVPad * 2;
     final double velStretchX = 1.0 + vel.abs() * 0.16;
-    final double velSquashY = 1.0 - vel.abs() * 0.11;
-    final double lensW =
-        (restingW + 10.0 * lift) * (1.0 + 0.05 * lift) * velStretchX;
-    final double lensH = (restingH + 10.0 * lift) * velSquashY;
+    final double velSquashY = 1.0 - vel.abs() * 0.10;
+    // Glasmio navigation-drag.gif: lifted droplet visibly overhangs above & below
+    // the 60dp bar (~70dp tall) like a 3D crystal water bubble.
+    final double lensW = (restingW + 16.0 * lift) * velStretchX;
+    final double lensH = (restingH + 18.0 * lift) * velSquashY;
+
+    final double collapseT = reduced
+        ? (widget.collapsed ? 1.0 : 0.0)
+        : _collapseSpring.value.clamp(0.0, 1.0);
+    final bool isCompact = collapseT > 0.55;
+    final double currentBarW =
+        barWidth + (_kBarHeight - barWidth) * collapseT;
+    final double expandedOpacity = (1.0 - collapseT * 2.2).clamp(0.0, 1.0);
+    final double compactOpacity = ((collapseT - 0.35) * 1.8).clamp(0.0, 1.0);
 
     final double visualPos = rtl ? (count - 1.0 - pos) : pos;
     final double lensCenterX = _kInnerHPad + (visualPos + 0.5) * cellWidth;
@@ -451,11 +478,14 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
       centerY: lensCenterY,
       width: lensW,
       height: lensH,
-      lift: lift,
+      lift: isCompact ? 0.0 : lift,
       velocity: vel,
     );
 
-    final double restingPillOpacity = (1.0 - lift * 1.6).clamp(0.0, 1.0);
+    final double restingPillOpacity =
+        ((1.0 - lift * 1.6) * expandedOpacity).clamp(0.0, 1.0);
+    final FloatingNavigationDestination currentDest =
+        widget.destinations[widget.selectedIndex];
 
     final Widget tabPill = Transform.scale(
       scale: barScale,
@@ -474,7 +504,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
           ],
         ),
         child: SizedBox(
-          width: barWidth,
+          width: currentBarW,
           height: _kBarHeight,
           child: GlasmioSurface(
             cornerRadius: _kBarHeight * 0.5,
@@ -484,100 +514,137 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
             lens: lensState,
             child: Material(
               type: MaterialType.transparency,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTapDown: (d) => _handlePointerDown(
-                  d.localPosition.dx,
-                  contentWidth,
-                  count,
-                  rtl,
-                  reduced,
-                ),
-                onTapUp: (d) {
-                  final idx = _localXToIndex(
-                    d.localPosition.dx,
-                    contentWidth,
-                    count,
-                    rtl,
-                  ).round().clamp(0, count - 1);
-                  _handleTapCommit(idx, reduced);
-                },
-                onTapCancel: () {
-                  if (!_isDragging) {
-                    _handleTouchCancel(reduced);
-                  }
-                },
-                onHorizontalDragStart: (d) => _handleDragStart(
-                  d.localPosition.dx,
-                  contentWidth,
-                  count,
-                  rtl,
-                  reduced,
-                ),
-                onHorizontalDragUpdate: (d) => _handleDragUpdate(
-                  d.localPosition.dx,
-                  contentWidth,
-                  count,
-                  rtl,
-                  reduced,
-                ),
-                onHorizontalDragEnd: (_) => _handleDragEnd(count, reduced),
-                onHorizontalDragCancel: () => _handleTouchCancel(reduced),
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    if (restingPillOpacity > 0.01)
-                      Positioned(
-                        left: lensCenterX - restingW * 0.5,
-                        top: _kRestingLensVPad,
-                        width: restingW,
-                        height: restingH,
-                        child: IgnorePointer(
-                          child: Opacity(
-                            opacity: restingPillOpacity,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.all(
-                                  Radius.circular(restingH * 0.5),
-                                ),
-                                color: dark
-                                    ? Colors.white.withValues(alpha: 0.14)
-                                    : Colors.black.withValues(alpha: 0.055),
-                              ),
+              child: isCompact
+                  ? GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        _triggerSelectionHaptic();
+                        widget.onExpandTap?.call();
+                      },
+                      child: Center(
+                        child: Opacity(
+                          opacity: compactOpacity,
+                          child: IconTheme(
+                            data: IconThemeData(
+                              size: 24.0,
+                              color: glasmio.content,
                             ),
+                            child: currentDest.selectedIcon ?? currentDest.icon,
                           ),
                         ),
                       ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: _kInnerHPad,
-                        vertical: _kInnerVPad,
+                    )
+                  : GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: (d) => _handlePointerDown(
+                        d.localPosition.dx,
+                        contentWidth,
+                        count,
+                        rtl,
+                        reduced,
                       ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (int i = 0; i < count; i++)
-                            Expanded(
-                              child: _buildDestination(
-                                context,
-                                widget.destinations[i],
-                                active: i == visualActive,
-                                selected: i == widget.selectedIndex,
-                                glasmio: glasmio,
-                                reduced: reduced,
+                      onTapUp: (d) {
+                        final idx = _localXToIndex(
+                          d.localPosition.dx,
+                          contentWidth,
+                          count,
+                          rtl,
+                        ).round().clamp(0, count - 1);
+                        _handleTapCommit(idx, reduced);
+                      },
+                      onTapCancel: () {
+                        if (!_isDragging) {
+                          _handleTouchCancel(reduced);
+                        }
+                      },
+                      onHorizontalDragStart: (d) => _handleDragStart(
+                        d.localPosition.dx,
+                        contentWidth,
+                        count,
+                        rtl,
+                        reduced,
+                      ),
+                      onHorizontalDragUpdate: (d) => _handleDragUpdate(
+                        d.localPosition.dx,
+                        contentWidth,
+                        count,
+                        rtl,
+                        reduced,
+                      ),
+                      onHorizontalDragEnd: (_) => _handleDragEnd(count, reduced),
+                      onHorizontalDragCancel: () => _handleTouchCancel(reduced),
+                      child: ClipRect(
+                        child: Opacity(
+                          opacity: expandedOpacity,
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              if (restingPillOpacity > 0.01)
+                                Positioned(
+                                  left: lensCenterX - restingW * 0.5,
+                                  top: _kRestingLensVPad,
+                                  width: restingW,
+                                  height: restingH,
+                                  child: IgnorePointer(
+                                    child: Opacity(
+                                      opacity: restingPillOpacity,
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.all(
+                                            Radius.circular(restingH * 0.5),
+                                          ),
+                                          color: dark
+                                              ? Colors.white.withValues(alpha: 0.14)
+                                              : Colors.black.withValues(alpha: 0.055),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: _kInnerHPad,
+                                  vertical: _kInnerVPad,
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    for (int i = 0; i < count; i++)
+                                      Expanded(
+                                        child: _buildDestination(
+                                          context,
+                                          widget.destinations[i],
+                                          active: i == visualActive,
+                                          selected: i == widget.selectedIndex,
+                                          glasmio: glasmio,
+                                          reduced: reduced,
+                                        ),
+                                      ),
+                                  ],
+                                ),
                               ),
-                            ),
-                        ],
+                            ],
+                          ),
+                        ),
                       ),
                     ),
-                  ],
-                ),
-              ),
             ),
           ),
         ),
       ),
     );
+
+    final double availableRowW = math.max(
+      currentBarW + orbReserve,
+      screenWidth - safe.left - safe.right - 32.0,
+    );
+    final double expandedGap = _kSearchGap;
+    final double compactGap = math.max(
+      _kSearchGap,
+      availableRowW - _kBarHeight * 2.0,
+    );
+    final double currentGap =
+        expandedGap + (compactGap - expandedGap) * collapseT;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -595,7 +662,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
           children: [
             tabPill,
             if (showSearchOrb) ...[
-              const SizedBox(width: _kSearchGap),
+              SizedBox(width: currentGap),
               GlasmioGlassButton.icon(
                 size: _kBarHeight,
                 semanticLabel: '搜索',
