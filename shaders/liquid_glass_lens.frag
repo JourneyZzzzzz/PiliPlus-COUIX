@@ -181,27 +181,28 @@ void main() {
     float dIn = 7.8 * bevel * lift;
     vec2 refractedPos = magnifiedPos - n * dIn;
 
-    // 3. Vivid 7-band chromatic rainbow shimmer strictly along the curved bubble lip.
-    vec2 aberDelta = n * ((3.8 + abs(uVelocity) * 2.2) * bevel * bevel * lift);
+    // 3. Delicate 7-band chromatic rainbow shimmer strictly along the curved bubble lip.
+    vec2 aberDelta = n * ((2.6 + abs(uVelocity) * 1.6) * bevel * bevel * lift);
     vec4 sampled = sampleSpectral(refractedPos, aberDelta);
     vec3 color = sampled.rgb;
 
-    // Crisp vibrant colors inside the clear droplet (no dark muddy tint!).
+    // Clean luminous crystal clarity inside the droplet (no double-saturated mud!).
     float lum = dot(color, vec3(0.2126, 0.7152, 0.0722));
-    color = lum + (color - lum) * (1.0 + 0.22 * lift);
+    color = clamp(vec3(lum) + (color - vec3(lum)) * (1.0 + 0.06 * lift), 0.0, 1.0);
+    color = mix(color, vec3(1.0), mix(0.06, 0.02, dark) * lift);
 
     // 4. Clean luminous crystal caustic on upper-left bevel + subtle airy depth on lower-right.
     float innerRingBand = smoothstep(0.6, 2.2, depth) * (1.0 - smoothstep(2.6, 6.2, depth));
     vec2 topLight = normalize(vec2(-0.42, -0.91));
     float align = dot(n, topLight);
     float shadowSide = clamp(-align, 0.0, 1.0);
-    color *= 1.0 - innerRingBand * mix(0.08, 0.12, dark) * shadowSide * lift;
-    color = mix(color, vec3(1.0), innerRingBand * max(align, 0.0) * mix(0.30, 0.24, dark) * lift);
+    color *= 1.0 - innerRingBand * mix(0.05, 0.10, dark) * shadowSide * lift;
+    color = mix(color, vec3(1.0), innerRingBand * max(align, 0.0) * mix(0.32, 0.24, dark) * lift);
 
-    // Whisper-thin exterior glass edge (zero thick grey outline!).
-    float outerEdge = nativeHighlightStrip(depth, 0.70, 0.45, aa);
-    vec3 edgeColor = mix(vec3(0.0), vec3(1.0), dark);
-    color = mix(color, edgeColor, outerEdge * mix(0.11, 0.24, dark) * lift);
+    // Crisp hairline exterior glass edge (visible on light & dark backgrounds).
+    float outerEdge = nativeHighlightStrip(depth, 0.80, 0.45, aa);
+    vec3 edgeColor = mix(vec3(0.52, 0.54, 0.60), vec3(1.0), dark);
+    color = mix(color, edgeColor, outerEdge * mix(0.24, 0.26, dark) * lift);
 
     // 5. Blazing Glasmio ClearHighlight double specular arc (top-left + bottom-right).
     float specDepth = max(depth - 0.40, 0.0);

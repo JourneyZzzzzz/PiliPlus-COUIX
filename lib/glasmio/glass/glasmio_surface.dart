@@ -193,9 +193,9 @@ class _GlasmioModalBackdropFallback extends StatelessWidget {
           borderRadius: BorderRadius.all(Radius.circular(cornerRadius)),
           side: BorderSide(
             color: dark
-                ? Colors.white.withValues(alpha: 0.16)
-                : Colors.white.withValues(alpha: 0.78),
-            width: 0.9,
+                ? Colors.white.withValues(alpha: 0.18)
+                : Colors.black.withValues(alpha: 0.08),
+            width: 0.85,
           ),
         ),
       ),
@@ -481,11 +481,13 @@ class _BackdropCaptureResult {
     required this.images,
     required this.captureOrigin,
     required this.captureSize,
+    required this.surfaceScale,
   });
 
   final GlasmioDualBackdropImages images;
   final Offset captureOrigin;
   final Size captureSize;
+  final Offset surfaceScale;
 }
 
 class _GlasmioSurfaceLayer extends OffsetLayer {
@@ -623,6 +625,7 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
   int _cachedRevision = -1;
   Rect? _cachedCaptureRect;
   Offset _cachedCaptureOrigin = Offset.zero;
+  Offset _cachedSurfaceScale = const Offset(1.0, 1.0);
 
   ui.Picture? _lastBarPicture;
   ui.Picture? _lastLensPicture;
@@ -732,6 +735,16 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
 
     final int revision = controller.contentRevision;
     final Offset captureOrigin = surfaceRect.topLeft - captureRect.topLeft;
+    final Offset surfaceScale = Offset(
+      (_size.width > 0.001 ? surfaceRect.width / _size.width : 1.0).clamp(
+        0.05,
+        8.0,
+      ),
+      (_size.height > 0.001 ? surfaceRect.height / _size.height : 1.0).clamp(
+        0.05,
+        8.0,
+      ),
+    );
 
     final bool cacheHit =
         _cachedBackdropImages != null &&
@@ -740,13 +753,16 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
         (_cachedCaptureRect!.left - captureRect.left).abs() < 0.25 &&
         (_cachedCaptureRect!.top - captureRect.top).abs() < 0.25 &&
         (_cachedCaptureRect!.width - captureRect.width).abs() < 0.25 &&
-        (_cachedCaptureRect!.height - captureRect.height).abs() < 0.25;
+        (_cachedCaptureRect!.height - captureRect.height).abs() < 0.25 &&
+        (_cachedSurfaceScale.dx - surfaceScale.dx).abs() < 0.002 &&
+        (_cachedSurfaceScale.dy - surfaceScale.dy).abs() < 0.002;
 
     if (cacheHit) {
       return _BackdropCaptureResult(
         images: _cachedBackdropImages!,
         captureOrigin: _cachedCaptureOrigin,
         captureSize: _cachedCaptureRect!.size,
+        surfaceScale: _cachedSurfaceScale,
       );
     }
 
@@ -764,11 +780,13 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
     _cachedRevision = revision;
     _cachedCaptureRect = captureRect;
     _cachedCaptureOrigin = captureOrigin;
+    _cachedSurfaceScale = surfaceScale;
 
     return _BackdropCaptureResult(
       images: captured,
       captureOrigin: captureOrigin,
       captureSize: captureRect.size,
+      surfaceScale: surfaceScale,
     );
   }
 
@@ -822,6 +840,9 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
       ..setFloat(29, _secondaryCapsule?.height ?? 0.0)
       // Slot 30: uUnionSmoothness
       ..setFloat(30, _unionSmoothness.clamp(0.0, 64.0))
+      // Slot 31, 32: uSurfaceScale
+      ..setFloat(31, capture.surfaceScale.dx)
+      ..setFloat(32, capture.surfaceScale.dy)
       // Samplers
       ..setImageSampler(0, capture.images.sharp)
       ..setImageSampler(1, capture.images.blurred);
