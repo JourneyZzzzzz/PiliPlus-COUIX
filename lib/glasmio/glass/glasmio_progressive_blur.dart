@@ -341,6 +341,8 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
         ..restore();
     }
 
+    // Subtle legibility veil (docs/components.md: progressive blur preserves
+    // sampled colors so floating header glass orbs retain live color & optics).
     canvas.drawRect(
       rect,
       Paint()
@@ -348,14 +350,13 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
           Offset.zero,
           Offset(0, height),
           [
-            _veilColor.withValues(alpha: _disableBlur ? 0.98 : (_dark ? 0.80 : 0.80)),
-            _veilColor.withValues(alpha: _disableBlur ? 0.92 : (_dark ? 0.64 : 0.62)),
-            _veilColor.withValues(alpha: _disableBlur ? 0.68 : (_dark ? 0.36 : 0.34)),
-            _veilColor.withValues(alpha: _disableBlur ? 0.32 : (_dark ? 0.14 : 0.12)),
-            _veilColor.withValues(alpha: _disableBlur ? 0.10 : 0.03),
+            _veilColor.withValues(alpha: _disableBlur ? 0.96 : (_dark ? 0.42 : 0.36)),
+            _veilColor.withValues(alpha: _disableBlur ? 0.88 : (_dark ? 0.28 : 0.24)),
+            _veilColor.withValues(alpha: _disableBlur ? 0.62 : (_dark ? 0.14 : 0.12)),
+            _veilColor.withValues(alpha: _disableBlur ? 0.28 : 0.04),
             _veilColor.withValues(alpha: 0.0),
           ],
-          const [0.0, 0.42, 0.62, 0.78, 0.90, 1.0],
+          const [0.0, 0.38, 0.64, 0.84, 1.0],
         ),
     );
   }

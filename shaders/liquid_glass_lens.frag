@@ -204,15 +204,15 @@ void main() {
     vec3 edgeColor = mix(vec3(0.52, 0.54, 0.60), vec3(1.0), dark);
     color = mix(color, edgeColor, outerEdge * mix(0.24, 0.26, dark) * lift);
 
-    // 5. Blazing Glasmio ClearHighlight double specular arc (top-left + bottom-right).
-    float specDepth = max(depth - 0.40, 0.0);
-    float specStrip = nativeHighlightStrip(specDepth, 1.9, 0.60, aa);
+    // 5. Authentic Glasmio ClearHighlight vibrant double specular arc (top-left + bottom-right).
+    float specDepth = max(depth - 0.30, 0.0);
+    float specStrip = nativeHighlightStrip(specDepth, 1.55, 0.65, aa);
     float clearThreshold = cos(1.308997);
     float keyHi = specStrip * nativeHighlightAngular(align, clearThreshold);
     float fillHi = specStrip * nativeHighlightAngular(-align, clearThreshold);
-    float specMask = nativeHighlightBias(keyHi, 0.5) + nativeHighlightBias(fillHi, 0.5) * 0.80;
-    vec3 clearSpec = mix(applyClearHighlight(color), vec3(1.0), mix(0.86, 0.68, dark));
-    color = mix(color, clearSpec, clamp(specMask * mix(0.97, 0.90, dark) * lift, 0.0, 0.99));
+    float specMask = nativeHighlightBias(keyHi, 0.5) + nativeHighlightBias(fillHi, 0.5) * 0.76;
+    vec3 clearSpec = applyClearHighlight(color);
+    color = mix(color, clearSpec, clamp(specMask * 0.94 * lift, 0.0, 1.0));
 
     color = clamp(color, 0.0, 1.0);
     float lensAlpha = coverage * lift;

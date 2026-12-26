@@ -18,29 +18,42 @@ enum GlasmioMaterialPreset {
 }
 
 /// GPU uniform parameters resolved from [GlasmioMaterialPreset] and brightness.
+///
+/// Calibrated directly from NEORUAA/Glasmio recovered iOS 27 QuartzCore AIR:
+/// - `docs/native-materials.md` (Regular light/dark/clear table + blur-fill)
+/// - `NavigationMaterialRenderer.kt` (`maxLuma`, `faceMatrix`, `faceFill`)
+/// - `NavigationGlassFilter.kt` (`D*min(C,F) + L*max(C,F)` + outer-ray gate)
 @immutable
 class GlasmioMaterialRecipe {
   const GlasmioMaterialRecipe({
-    required this.blurSigma,
+    required this.mainBlurSigma,
+    required this.fillBlurSigma,
     required this.saturation,
     required this.blackPoint,
     required this.whitePoint,
     required this.faceFillAlpha,
     required this.luminanceRollOff,
-    required this.rimFrostMin,
-    required this.interiorFrostMax,
+    required this.fillDarken,
+    required this.fillLighten,
+    required this.fillNormal,
+    required this.outerOpacity,
+    required this.clearFraction,
     required this.refractionScale,
     required this.fallbackSurfaceAlpha,
   });
 
-  final double blurSigma;
+  final double mainBlurSigma;
+  final double fillBlurSigma;
   final double saturation;
   final double blackPoint;
   final double whitePoint;
   final double faceFillAlpha;
   final double luminanceRollOff;
-  final double rimFrostMin;
-  final double interiorFrostMax;
+  final double fillDarken;
+  final double fillLighten;
+  final double fillNormal;
+  final double outerOpacity;
+  final double clearFraction;
   final double refractionScale;
   final double fallbackSurfaceAlpha;
 
@@ -51,104 +64,119 @@ class GlasmioMaterialRecipe {
     return switch (preset) {
       GlasmioMaterialPreset.regularSmall => dark
           ? const GlasmioMaterialRecipe(
-              blurSigma: 6.5,
-              saturation: 1.28,
-              blackPoint: 0.10,
-              whitePoint: 1.08,
-              faceFillAlpha: 0.24,
-              luminanceRollOff: 0.56,
-              rimFrostMin: 0.28,
-              interiorFrostMax: 0.88,
+              mainBlurSigma: 3.8,
+              fillBlurSigma: 7.2,
+              saturation: 1.30,
+              blackPoint: 0.125,
+              whitePoint: 1.125,
+              faceFillAlpha: 0.0,
+              luminanceRollOff: 0.40,
+              fillDarken: 0.34,
+              fillLighten: 0.0,
+              fillNormal: 0.16,
+              outerOpacity: 0.55,
+              clearFraction: 0.0,
               refractionScale: 1.0,
-              fallbackSurfaceAlpha: 0.74,
+              fallbackSurfaceAlpha: 0.72,
             )
           : const GlasmioMaterialRecipe(
-              blurSigma: 6.2,
-              saturation: 1.18,
-              blackPoint: 0.42,
-              whitePoint: 1.02,
-              faceFillAlpha: 0.44,
+              mainBlurSigma: 3.8,
+              fillBlurSigma: 7.2,
+              saturation: 1.20,
+              blackPoint: 0.40,
+              whitePoint: 1.03,
+              faceFillAlpha: 0.20,
               luminanceRollOff: 0.0,
-              rimFrostMin: 0.25,
-              interiorFrostMax: 0.88,
+              fillDarken: 0.0,
+              fillLighten: 0.26,
+              fillNormal: 0.14,
+              outerOpacity: 0.55,
+              clearFraction: 0.0,
               refractionScale: 1.0,
-              fallbackSurfaceAlpha: 0.82,
+              fallbackSurfaceAlpha: 0.78,
             ),
       GlasmioMaterialPreset.regularMedium => dark
           ? const GlasmioMaterialRecipe(
-              blurSigma: 9.5,
-              saturation: 1.24,
-              blackPoint: 0.10,
-              whitePoint: 1.06,
-              faceFillAlpha: 0.30,
-              luminanceRollOff: 0.64,
-              rimFrostMin: 0.38,
-              interiorFrostMax: 0.94,
-              refractionScale: 0.90,
-              fallbackSurfaceAlpha: 0.80,
+              mainBlurSigma: 4.8,
+              fillBlurSigma: 9.0,
+              saturation: 1.30,
+              blackPoint: 0.125,
+              whitePoint: 1.125,
+              faceFillAlpha: 0.0,
+              luminanceRollOff: 0.65,
+              fillDarken: 0.46,
+              fillLighten: 0.0,
+              fillNormal: 0.24,
+              outerOpacity: 0.50,
+              clearFraction: 0.0,
+              refractionScale: 0.92,
+              fallbackSurfaceAlpha: 0.78,
             )
           : const GlasmioMaterialRecipe(
-              blurSigma: 9.0,
-              saturation: 1.15,
-              blackPoint: 0.46,
-              whitePoint: 1.02,
-              faceFillAlpha: 0.48,
+              mainBlurSigma: 4.8,
+              fillBlurSigma: 9.0,
+              saturation: 1.20,
+              blackPoint: 0.40,
+              whitePoint: 1.03,
+              faceFillAlpha: 0.22,
               luminanceRollOff: 0.0,
-              rimFrostMin: 0.35,
-              interiorFrostMax: 0.94,
-              refractionScale: 0.90,
-              fallbackSurfaceAlpha: 0.85,
+              fillDarken: 0.0,
+              fillLighten: 0.34,
+              fillNormal: 0.22,
+              outerOpacity: 0.50,
+              clearFraction: 0.0,
+              refractionScale: 0.92,
+              fallbackSurfaceAlpha: 0.82,
             ),
       GlasmioMaterialPreset.regularLarge => dark
           ? const GlasmioMaterialRecipe(
-              blurSigma: 12.5,
+              mainBlurSigma: 5.8,
+              fillBlurSigma: 10.8,
+              saturation: 1.30,
+              blackPoint: 0.125,
+              whitePoint: 1.125,
+              faceFillAlpha: 0.0,
+              luminanceRollOff: 0.65,
+              fillDarken: 0.52,
+              fillLighten: 0.0,
+              fillNormal: 0.28,
+              outerOpacity: 0.45,
+              clearFraction: 0.0,
+              refractionScale: 0.85,
+              fallbackSurfaceAlpha: 0.82,
+            )
+          : const GlasmioMaterialRecipe(
+              mainBlurSigma: 5.8,
+              fillBlurSigma: 10.8,
               saturation: 1.20,
-              blackPoint: 0.10,
-              whitePoint: 1.05,
-              faceFillAlpha: 0.36,
-              luminanceRollOff: 0.70,
-              rimFrostMin: 0.48,
-              interiorFrostMax: 0.98,
-              refractionScale: 0.82,
-              fallbackSurfaceAlpha: 0.84,
-            )
-          : const GlasmioMaterialRecipe(
-              blurSigma: 12.0,
-              saturation: 1.12,
-              blackPoint: 0.50,
-              whitePoint: 1.02,
-              faceFillAlpha: 0.52,
+              blackPoint: 0.40,
+              whitePoint: 1.03,
+              faceFillAlpha: 0.24,
               luminanceRollOff: 0.0,
-              rimFrostMin: 0.45,
-              interiorFrostMax: 0.98,
-              refractionScale: 0.82,
-              fallbackSurfaceAlpha: 0.88,
+              fillDarken: 0.0,
+              fillLighten: 0.38,
+              fillNormal: 0.26,
+              outerOpacity: 0.45,
+              clearFraction: 0.0,
+              refractionScale: 0.85,
+              fallbackSurfaceAlpha: 0.86,
             ),
-      GlasmioMaterialPreset.clear => dark
-          ? const GlasmioMaterialRecipe(
-              blurSigma: 2.0,
-              saturation: 1.16,
-              blackPoint: 0.08,
-              whitePoint: 1.06,
-              faceFillAlpha: 0.16,
-              luminanceRollOff: 0.46,
-              rimFrostMin: 0.18,
-              interiorFrostMax: 0.38,
-              refractionScale: 1.0,
-              fallbackSurfaceAlpha: 0.52,
-            )
-          : const GlasmioMaterialRecipe(
-              blurSigma: 2.0,
-              saturation: 1.12,
-              blackPoint: 0.14,
-              whitePoint: 1.02,
-              faceFillAlpha: 0.12,
-              luminanceRollOff: 0.0,
-              rimFrostMin: 0.16,
-              interiorFrostMax: 0.35,
-              refractionScale: 1.0,
-              fallbackSurfaceAlpha: 0.56,
-            ),
+      GlasmioMaterialPreset.clear => const GlasmioMaterialRecipe(
+          mainBlurSigma: 0.75,
+          fillBlurSigma: 0.0,
+          saturation: 1.06,
+          blackPoint: 0.125,
+          whitePoint: 1.08,
+          faceFillAlpha: 0.0,
+          luminanceRollOff: 0.0,
+          fillDarken: 0.0,
+          fillLighten: 0.0,
+          fillNormal: 0.0,
+          outerOpacity: 0.0,
+          clearFraction: 1.0,
+          refractionScale: 1.0,
+          fallbackSurfaceAlpha: 0.48,
+        ),
     };
   }
 }
@@ -193,7 +221,7 @@ abstract final class GlasmioSpacing {
   static const double section = 32.0;
 
   static const double headerButtonSize = 44.0;
-  static const double bottomBarHeight = 60.0;
+  static const double bottomBarHeight = 62.0;
   static const double listRowMinHeight = 52.0;
   static const double sectionTitleMinHeight = 39.0;
   static const double switchTrackWidth = 63.0;

@@ -591,10 +591,10 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
 
     final List<BoxShadow> primaryShadow = [
       BoxShadow(
-        color: Colors.black.withValues(alpha: dark ? 0.30 : 0.06),
-        blurRadius: 14.0 + 6.0 * lift,
+        color: Colors.black.withValues(alpha: dark ? 0.28 : 0.055),
+        blurRadius: 12.0 + 4.0 * lift,
         spreadRadius: -2.0,
-        offset: Offset(0.0, 4.0 + 2.0 * lift),
+        offset: Offset(0.0, 6.0 + 2.0 * lift),
       ),
     ];
 
@@ -678,8 +678,14 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
                                   Radius.circular(restingH * 0.5),
                                 ),
                                 color: dark
-                                    ? Colors.white.withValues(alpha: 0.14)
-                                    : Colors.black.withValues(alpha: 0.055),
+                                    ? Colors.white.withValues(alpha: 0.13)
+                                    : Colors.black.withValues(alpha: 0.065),
+                                border: Border.all(
+                                  color: dark
+                                      ? Colors.white.withValues(alpha: 0.08)
+                                      : Colors.white.withValues(alpha: 0.35),
+                                  width: 0.5,
+                                ),
                               ),
                             ),
                           ),
@@ -753,11 +759,11 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withValues(
-                              alpha: dark ? 0.28 : 0.06,
+                              alpha: dark ? 0.26 : 0.055,
                             ),
                             blurRadius: 12.0 + 4.0 * searchPress,
                             spreadRadius: -2.0,
-                            offset: const Offset(0.0, 3.0),
+                            offset: const Offset(0.0, 6.0),
                           ),
                         ],
                       ),

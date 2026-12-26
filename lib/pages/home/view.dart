@@ -23,17 +23,27 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends CommonPageState<HomePage>
-    with AutomaticKeepAliveClientMixin, SingleTickerProviderStateMixin {
+    with AutomaticKeepAliveClientMixin {
   static const double _kHeaderHeight = 56.0;
   static const double _kBlurTail = 32.0;
 
   late ColorScheme _colorScheme;
   final _homeController = Get.putOrFind(HomeController.new);
   final _mainController = Get.find<MainController>();
+  final GlobalKey<GlasmioPopUpMenuState> _menuKey =
+      GlobalKey<GlasmioPopUpMenuState>();
+  final ValueNotifier<double> _menuProgress = ValueNotifier<double>(0.0);
+
   late List<Widget> _tabPages;
-  late final AnimationController _menuController;
   bool _menuOpen = false;
   int _activeIndex = 0;
+
+  // Title drag state: supports both pull-down scrub into GlasmioPopUpMenu and
+  // quick horizontal swipe directly on the channel title/pill.
+  Offset? _titleDragStart;
+  Offset? _titleDragLast;
+  bool _titleDragOpenedMenu = false;
+  bool _titleDragSwipedHorizontal = false;
 
   // Header morphs in-place (Large Title -> compact floating glass capsule)
   // rather than shrinking viewport height, so do not adjust scroll position.
@@ -49,17 +59,14 @@ class _HomePageState extends CommonPageState<HomePage>
     _tabPages = _homeController.tabs.map((e) => e.page).toList();
     _activeIndex = _homeController.tabController.index;
     _homeController.tabController.addListener(_onTabChanged);
-    _menuController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 280),
-      reverseDuration: const Duration(milliseconds: 180),
-    );
+    _homeController.tabController.animation?.addListener(_onTabAnimation);
   }
 
   @override
   void dispose() {
+    _homeController.tabController.animation?.removeListener(_onTabAnimation);
     _homeController.tabController.removeListener(_onTabChanged);
-    _menuController.dispose();
+    _menuProgress.dispose();
     super.dispose();
   }
 
@@ -76,14 +83,23 @@ class _HomePageState extends CommonPageState<HomePage>
     }
   }
 
+  void _onTabAnimation() {
+    final anim = _homeController.tabController.animation;
+    if (anim == null || _homeController.tabs.isEmpty) return;
+    final int rounded = anim.value.round().clamp(
+      0,
+      _homeController.tabs.length - 1,
+    );
+    if (rounded != _activeIndex && mounted) {
+      setState(() => _activeIndex = rounded);
+    }
+  }
+
   void _setMenuOpen(bool open) {
     if (_menuOpen == open) return;
     _menuOpen = open;
-    if (open) {
-      if (enableFeedback) HapticFeedback.selectionClick();
-      _menuController.forward();
-    } else {
-      _menuController.reverse();
+    if (open && enableFeedback) {
+      HapticFeedback.selectionClick();
     }
     if (mounted) setState(() {});
   }
@@ -105,6 +121,76 @@ class _HomePageState extends CommonPageState<HomePage>
     } else {
       _homeController.tabController.animateTo(index);
     }
+  }
+
+  void _onTitlePanStart(DragStartDetails details) {
+    if (_homeController.tabs.length <= 1) return;
+    _titleDragStart = details.globalPosition;
+    _titleDragLast = details.globalPosition;
+    _titleDragOpenedMenu = _menuOpen;
+    _titleDragSwipedHorizontal = false;
+  }
+
+  void _onTitlePanUpdate(DragUpdateDetails details) {
+    final start = _titleDragStart;
+    if (start == null || _homeController.tabs.length <= 1) return;
+    _titleDragLast = details.globalPosition;
+    final Offset delta = details.globalPosition - start;
+
+    if (_titleDragOpenedMenu) {
+      _menuKey.currentState?.updateExternalPointer(details.globalPosition);
+      return;
+    }
+
+    // Pulling downward on the channel title opens GlasmioPopUpMenu immediately
+    // and enters live finger-scrub selection in one continuous gesture.
+    if (delta.dy > 8.0 && delta.dy >= delta.dx.abs() * 0.75) {
+      _titleDragOpenedMenu = true;
+      _setMenuOpen(true);
+      _menuKey.currentState?.updateExternalPointer(details.globalPosition);
+      return;
+    }
+
+    // Swiping horizontally on the channel title steps directly to prev/next tab.
+    if (!_titleDragSwipedHorizontal &&
+        delta.dx.abs() > 28.0 &&
+        delta.dx.abs() > delta.dy.abs() * 1.4) {
+      _titleDragSwipedHorizontal = true;
+      final int step = delta.dx < 0 ? 1 : -1;
+      final int next = (_homeController.tabController.index + step).clamp(
+        0,
+        _homeController.tabs.length - 1,
+      );
+      if (next != _homeController.tabController.index) {
+        if (enableFeedback) HapticFeedback.selectionClick();
+        _homeController.tabController.animateTo(next);
+      }
+    }
+  }
+
+  void _onTitlePanEnd(DragEndDetails details) {
+    if (_titleDragOpenedMenu) {
+      final Offset releasePos = _titleDragLast ?? _titleDragStart ?? Offset.zero;
+      final bool selected =
+          _menuKey.currentState?.commitExternalPointer(releasePos) ?? false;
+      if (!selected && _menuOpen) {
+        _setMenuOpen(false);
+      }
+    }
+    _titleDragStart = null;
+    _titleDragLast = null;
+    _titleDragOpenedMenu = false;
+    _titleDragSwipedHorizontal = false;
+  }
+
+  void _onTitlePanCancel() {
+    if (_titleDragOpenedMenu) {
+      _menuKey.currentState?.cancelExternalPointer();
+    }
+    _titleDragStart = null;
+    _titleDragLast = null;
+    _titleDragOpenedMenu = false;
+    _titleDragSwipedHorizontal = false;
   }
 
   static IconData _tabIcon(HomeTabType tab) => switch (tab) {
@@ -166,7 +252,25 @@ class _HomePageState extends CommonPageState<HomePage>
             height: 44.0,
             child: _buildMorphingHeader(glasmio),
           ),
-          _buildChannelDropdownOverlay(glasmio, topInset),
+          GlasmioPopUpMenu(
+            key: _menuKey,
+            visible: _menuOpen,
+            anchorTop: topInset + 54.0,
+            anchorLeft: 16.0,
+            width: 204.0,
+            itemHeight: 44.0,
+            onProgressChanged: (v) => _menuProgress.value = v,
+            items: [
+              for (int i = 0; i < _homeController.tabs.length; i++)
+                GlasmioPopUpMenuItem(
+                  label: _homeController.tabs[i].label,
+                  icon: _tabIcon(_homeController.tabs[i]),
+                  selected: i == _activeIndex,
+                ),
+            ],
+            onSelected: _selectChannel,
+            onDismiss: () => _setMenuOpen(false),
+          ),
         ],
       ),
     );
@@ -186,12 +290,16 @@ class _HomePageState extends CommonPageState<HomePage>
         title: currentTab.label,
         compactProgress: compactT,
         onTitleTap: _toggleMenu,
+        onTitlePanStart: hasMultipleTabs ? _onTitlePanStart : null,
+        onTitlePanUpdate: hasMultipleTabs ? _onTitlePanUpdate : null,
+        onTitlePanEnd: hasMultipleTabs ? _onTitlePanEnd : null,
+        onTitlePanCancel: hasMultipleTabs ? _onTitlePanCancel : null,
         pressHighlight: _menuOpen,
         expandedTitleTrailing: hasMultipleTabs
-            ? AnimatedBuilder(
-                animation: _menuController,
-                builder: (_, child) => Transform.rotate(
-                  angle: _menuController.value * math.pi,
+            ? ValueListenableBuilder<double>(
+                valueListenable: _menuProgress,
+                builder: (_, v, child) => Transform.rotate(
+                  angle: v * math.pi,
                   child: child,
                 ),
                 child: Icon(
@@ -202,10 +310,10 @@ class _HomePageState extends CommonPageState<HomePage>
               )
             : null,
         compactTitleTrailing: hasMultipleTabs
-            ? AnimatedBuilder(
-                animation: _menuController,
-                builder: (_, child) => Transform.rotate(
-                  angle: _menuController.value * math.pi,
+            ? ValueListenableBuilder<double>(
+                valueListenable: _menuProgress,
+                builder: (_, v, child) => Transform.rotate(
+                  angle: v * math.pi,
                   child: child,
                 ),
                 child: Icon(
@@ -249,151 +357,6 @@ class _HomePageState extends CommonPageState<HomePage>
       }
     }
     return buildHeaderRow(0.0);
-  }
-
-  Widget _buildChannelDropdownOverlay(GlasmioColors glasmio, double topInset) {
-    return AnimatedBuilder(
-      animation: _menuController,
-      builder: (context, _) {
-        final double v = _menuController.value;
-        if (v <= 0.001) {
-          return const SizedBox.shrink();
-        }
-        final double scaleT = Curves.easeOutBack.transform(v).clamp(0.0, 1.04);
-        final double opacityT = Curves.easeOut.transform((v * 1.4).clamp(0.0, 1.0));
-        final double scale = 0.72 + 0.28 * scaleT;
-
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onTap: () => _setMenuOpen(false),
-              child: const SizedBox.expand(),
-            ),
-            Positioned(
-              top: topInset + 54.0,
-              left: 16.0,
-              child: Opacity(
-                opacity: opacityT,
-                child: Transform.scale(
-                  alignment: Alignment.topLeft,
-                  scale: scale,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: const BorderRadius.all(
-                        Radius.circular(28.0),
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(
-                            alpha: glasmio.isDark ? 0.36 : 0.07,
-                          ),
-                          blurRadius: 24.0,
-                          spreadRadius: -4.0,
-                          offset: const Offset(0.0, 10.0),
-                        ),
-                      ],
-                    ),
-                    child: SizedBox(
-                      width: 196.0,
-                      child: GlasmioSurface(
-                        cornerRadius: 28.0,
-                        material: GlasmioMaterialPreset.regularMedium,
-                        child: Material(
-                          type: MaterialType.transparency,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8.0),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                for (
-                                  int i = 0;
-                                  i < _homeController.tabs.length;
-                                  i++
-                                ) ...[
-                                  _buildChannelMenuItem(
-                                    tab: _homeController.tabs[i],
-                                    selected: i == _activeIndex,
-                                    glasmio: glasmio,
-                                    onTap: () => _selectChannel(i),
-                                  ),
-                                  if (i < _homeController.tabs.length - 1)
-                                    Divider(
-                                      height: 0.5,
-                                      thickness: 0.5,
-                                      indent: 44.0,
-                                      endIndent: 16.0,
-                                      color: glasmio.separator.withValues(
-                                        alpha: 0.55,
-                                      ),
-                                    ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildChannelMenuItem({
-    required HomeTabType tab,
-    required bool selected,
-    required GlasmioColors glasmio,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: const BorderRadius.all(Radius.circular(18.0)),
-      child: SizedBox(
-        height: 46.0,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 22.0,
-                child: selected
-                    ? Icon(
-                        Icons.check_rounded,
-                        size: 18.0,
-                        color: glasmio.accent,
-                      )
-                    : null,
-              ),
-              Icon(
-                _tabIcon(tab),
-                size: 19.0,
-                color: selected ? glasmio.accent : glasmio.secondaryContent,
-              ),
-              const SizedBox(width: 10.0),
-              Expanded(
-                child: Text(
-                  tab.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 16.0,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                    color: glasmio.content,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 }
 

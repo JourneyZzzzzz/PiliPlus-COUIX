@@ -209,7 +209,7 @@ class _GlasmioModalBackdropFallback extends StatelessWidget {
       );
     }
 
-    final double sigma = (recipe.blurSigma * 1.4).clamp(10.0, 26.0);
+    final double sigma = (recipe.mainBlurSigma * 2.2).clamp(8.0, 20.0);
     return ClipPath(
       clipper: ShapeBorderClipper(shape: shape),
       child: BackdropFilter(
@@ -565,7 +565,8 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
   );
   set recipe(GlasmioMaterialRecipe value) {
     if (identical(_recipe, value)) return;
-    if (_recipe.blurSigma != value.blurSigma) {
+    if (_recipe.mainBlurSigma != value.mainBlurSigma ||
+        _recipe.fillBlurSigma != value.fillBlurSigma) {
       _invalidateBackdropCache();
     }
     _recipe = value;
@@ -761,16 +762,19 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
       return _BackdropCaptureResult(
         images: _cachedBackdropImages!,
         captureOrigin: _cachedCaptureOrigin,
-        captureSize: _cachedCaptureRect!.size,
+        captureSize: _cachedBackdropImages!.capturedLogicalSize,
         surfaceScale: _cachedSurfaceScale,
       );
     }
 
-    final double sampleScale = (_devicePixelRatio * 0.65).clamp(1.0, 1.75);
+    // Native Glasmio capture scale (docs/native-materials.md): 0.5x on small
+    // controls, clamped to keep mip-equivalent blur crisp & lightweight.
+    final double sampleScale = (_devicePixelRatio * 0.5).clamp(1.0, 1.5);
     final GlasmioDualBackdropImages? captured = controller.captureDualBackdrop(
       logicalRect: captureRect,
       sampleScale: sampleScale,
-      blurSigmaLogical: _recipe.blurSigma,
+      mainBlurSigmaLogical: _recipe.mainBlurSigma,
+      fillBlurSigmaLogical: _recipe.fillBlurSigma,
       surfaceColor: _surfaceColor,
     );
     if (captured == null) return null;
@@ -785,7 +789,7 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
     return _BackdropCaptureResult(
       images: captured,
       captureOrigin: captureOrigin,
-      captureSize: captureRect.size,
+      captureSize: captured.capturedLogicalSize,
       surfaceScale: surfaceScale,
     );
   }
@@ -802,7 +806,7 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
       // Slot 2, 3: uCaptureOrigin
       ..setFloat(2, capture.captureOrigin.dx)
       ..setFloat(3, capture.captureOrigin.dy)
-      // Slot 4, 5: uCaptureSize
+      // Slot 4, 5: uCaptureSize (exact pixel-backed logical extent)
       ..setFloat(4, capture.captureSize.width)
       ..setFloat(5, capture.captureSize.height)
       // Slot 6: uCornerRadius
@@ -818,34 +822,39 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
       ..setFloat(11, _recipe.blackPoint)
       ..setFloat(12, _recipe.whitePoint)
       ..setFloat(13, _recipe.faceFillAlpha)
-      // Slot 14..17: uOpticalParams (lumRollOff, rimFrostMin, intFrostMax, refractScale)
+      // Slot 14..17: uOpticalParams (lumRollOff, outerOpacity, clearFraction, refractScale)
       ..setFloat(14, _recipe.luminanceRollOff)
-      ..setFloat(15, _recipe.rimFrostMin)
-      ..setFloat(16, _recipe.interiorFrostMax)
+      ..setFloat(15, _recipe.outerOpacity)
+      ..setFloat(16, _recipe.clearFraction)
       ..setFloat(17, _recipe.refractionScale)
-      // Slot 18..21: uTintColor (r, g, b, opacity)
-      ..setFloat(18, tint != null ? tint.r : 0.0)
-      ..setFloat(19, tint != null ? tint.g : 0.0)
-      ..setFloat(20, tint != null ? tint.b : 0.0)
-      ..setFloat(21, tint != null ? _prominentOpacity.clamp(0.0, 1.0) : 0.0)
-      // Slot 22..25: uPrimaryCapsule (cx, cy, w, h)
-      ..setFloat(22, _primaryCapsule?.center.dx ?? 0.0)
-      ..setFloat(23, _primaryCapsule?.center.dy ?? 0.0)
-      ..setFloat(24, _primaryCapsule?.width ?? 0.0)
-      ..setFloat(25, _primaryCapsule?.height ?? 0.0)
-      // Slot 26..29: uSecondaryCapsule (cx, cy, w, h)
-      ..setFloat(26, _secondaryCapsule?.center.dx ?? 0.0)
-      ..setFloat(27, _secondaryCapsule?.center.dy ?? 0.0)
-      ..setFloat(28, _secondaryCapsule?.width ?? 0.0)
-      ..setFloat(29, _secondaryCapsule?.height ?? 0.0)
-      // Slot 30: uUnionSmoothness
-      ..setFloat(30, _unionSmoothness.clamp(0.0, 64.0))
-      // Slot 31, 32: uSurfaceScale
-      ..setFloat(31, capture.surfaceScale.dx)
-      ..setFloat(32, capture.surfaceScale.dy)
-      // Samplers
-      ..setImageSampler(0, capture.images.sharp)
-      ..setImageSampler(1, capture.images.blurred);
+      // Slot 18..21: uFillWeights (fillDarken, fillLighten, fillNormal, reserved)
+      ..setFloat(18, _recipe.fillDarken)
+      ..setFloat(19, _recipe.fillLighten)
+      ..setFloat(20, _recipe.fillNormal)
+      ..setFloat(21, 0.0)
+      // Slot 22..25: uTintColor (r, g, b, opacity)
+      ..setFloat(22, tint != null ? tint.r : 0.0)
+      ..setFloat(23, tint != null ? tint.g : 0.0)
+      ..setFloat(24, tint != null ? tint.b : 0.0)
+      ..setFloat(25, tint != null ? _prominentOpacity.clamp(0.0, 1.0) : 0.0)
+      // Slot 26..29: uPrimaryCapsule (cx, cy, w, h)
+      ..setFloat(26, _primaryCapsule?.center.dx ?? 0.0)
+      ..setFloat(27, _primaryCapsule?.center.dy ?? 0.0)
+      ..setFloat(28, _primaryCapsule?.width ?? 0.0)
+      ..setFloat(29, _primaryCapsule?.height ?? 0.0)
+      // Slot 30..33: uSecondaryCapsule (cx, cy, w, h)
+      ..setFloat(30, _secondaryCapsule?.center.dx ?? 0.0)
+      ..setFloat(31, _secondaryCapsule?.center.dy ?? 0.0)
+      ..setFloat(32, _secondaryCapsule?.width ?? 0.0)
+      ..setFloat(33, _secondaryCapsule?.height ?? 0.0)
+      // Slot 34: uUnionSmoothness
+      ..setFloat(34, _unionSmoothness.clamp(0.0, 64.0))
+      // Slot 35, 36: uSurfaceScale
+      ..setFloat(35, capture.surfaceScale.dx)
+      ..setFloat(36, capture.surfaceScale.dy)
+      // Samplers: 0 = main optical blur, 1 = wider 8pt blur-fill buffer
+      ..setImageSampler(0, capture.images.mainBlur)
+      ..setImageSampler(1, capture.images.fillBlur);
 
     final recorder = ui.PictureRecorder();
     Canvas(recorder).drawRect(
@@ -902,23 +911,34 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
     final int imgH = (snapH * scale).ceil().clamp(1, 2048);
 
     ui.Picture? backdropFillPicture;
-    final cachedBg = _cachedBackdropImages?.sharp;
+    ui.Image? rawOverhangBg;
     final cachedRect = _cachedCaptureRect;
-    if (cachedBg != null && cachedRect != null) {
+    final controller = _controller;
+    if (cachedRect != null && controller != null && controller.isAvailable) {
+      rawOverhangBg = controller.captureRawBackdrop(
+        logicalRect: cachedRect,
+        sampleScale: (_devicePixelRatio * 0.5).clamp(1.0, 1.5),
+        surfaceColor: _surfaceColor,
+      );
+    }
+    final ui.Image? bgImage = rawOverhangBg ?? _cachedBackdropImages?.mainBlur;
+    if (bgImage != null && cachedRect != null) {
+      final Size bgLogical = _cachedBackdropImages?.capturedLogicalSize ??
+          cachedRect.size;
       final bgRecorder = ui.PictureRecorder();
       Canvas(bgRecorder).drawImageRect(
-        cachedBg,
+        bgImage,
         Rect.fromLTWH(
           0,
           0,
-          cachedBg.width.toDouble(),
-          cachedBg.height.toDouble(),
+          bgImage.width.toDouble(),
+          bgImage.height.toDouble(),
         ),
         Rect.fromLTWH(
           -_cachedCaptureOrigin.dx,
           -_cachedCaptureOrigin.dy,
-          cachedRect.width,
-          cachedRect.height,
+          bgLogical.width,
+          bgLogical.height,
         ),
         Paint()..filterQuality = FilterQuality.low,
       );
@@ -952,6 +972,7 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
     } finally {
       scene.dispose();
       backdropFillPicture?.dispose();
+      rawOverhangBg?.dispose();
     }
   }
 

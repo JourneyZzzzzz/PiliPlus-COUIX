@@ -46,16 +46,26 @@ class GlasmioShaderRegistry {
   }
 }
 
-/// Paired crisp + frosted backdrop textures captured from one scene snapshot.
+/// Paired main-optical + blur-fill backdrop textures captured from one scene
+/// snapshot, plus the exact logical extent covered by their integer pixel size.
 class GlasmioDualBackdropImages {
-  const GlasmioDualBackdropImages({required this.sharp, required this.blurred});
+  const GlasmioDualBackdropImages({
+    required this.mainBlur,
+    required this.fillBlur,
+    required this.capturedLogicalSize,
+    required this.sharedFillImage,
+  });
 
-  final ui.Image sharp;
-  final ui.Image blurred;
+  final ui.Image mainBlur;
+  final ui.Image fillBlur;
+  final Size capturedLogicalSize;
+  final bool sharedFillImage;
 
   void dispose() {
-    sharp.dispose();
-    blurred.dispose();
+    mainBlur.dispose();
+    if (!sharedFillImage) {
+      fillBlur.dispose();
+    }
   }
 }
 
@@ -115,7 +125,8 @@ class GlasmioBackdropController {
   GlasmioDualBackdropImages? captureDualBackdrop({
     required Rect logicalRect,
     required double sampleScale,
-    required double blurSigmaLogical,
+    required double mainBlurSigmaLogical,
+    required double fillBlurSigmaLogical,
     required Color surfaceColor,
   }) {
     final layer = _sourceLayer;
@@ -123,7 +134,22 @@ class GlasmioBackdropController {
     return layer.captureDualBackdrop(
       logicalRect: logicalRect,
       sampleScale: sampleScale,
-      blurSigmaLogical: blurSigmaLogical,
+      mainBlurSigmaLogical: mainBlurSigmaLogical,
+      fillBlurSigmaLogical: fillBlurSigmaLogical,
+      surfaceColor: surfaceColor,
+    );
+  }
+
+  ui.Image? captureRawBackdrop({
+    required Rect logicalRect,
+    required double sampleScale,
+    required Color surfaceColor,
+  }) {
+    final layer = _sourceLayer;
+    if (layer == null || !layer.attached || !layer.hasContent) return null;
+    return layer.captureRawBackdrop(
+      logicalRect: logicalRect,
+      sampleScale: sampleScale,
       surfaceColor: surfaceColor,
     );
   }
@@ -272,7 +298,126 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
   GlasmioDualBackdropImages? captureDualBackdrop({
     required Rect logicalRect,
     required double sampleScale,
-    required double blurSigmaLogical,
+    required double mainBlurSigmaLogical,
+    required double fillBlurSigmaLogical,
+    required Color surfaceColor,
+  }) {
+    if (firstChild == null ||
+        logicalRect.width <= 1.0 ||
+        logicalRect.height <= 1.0) {
+      return null;
+    }
+
+    final int imgW = (logicalRect.width * sampleScale).ceil().clamp(1, 2048);
+    final int imgH = (logicalRect.height * sampleScale).ceil().clamp(1, 2048);
+    final Size capturedLogicalSize = Size(
+      imgW / sampleScale,
+      imgH / sampleScale,
+    );
+
+    final snapBuilder = ui.SceneBuilder();
+    final transform = Float64List(16)
+      ..[0] = sampleScale
+      ..[5] = sampleScale
+      ..[10] = 1.0
+      ..[12] = -logicalRect.left * sampleScale
+      ..[13] = -logicalRect.top * sampleScale
+      ..[15] = 1.0;
+
+    snapBuilder.pushTransform(transform);
+    addChildrenToScene(snapBuilder);
+    snapBuilder.pop();
+
+    final ui.Scene scene = snapBuilder.build();
+    ui.Image? rawImage;
+    try {
+      rawImage = scene.toImageSync(imgW, imgH);
+    } catch (_) {
+      return null;
+    } finally {
+      scene.dispose();
+    }
+
+    final bounds = Rect.fromLTWH(0, 0, imgW.toDouble(), imgH.toDouble());
+    final double mainSigma = (mainBlurSigmaLogical * sampleScale).clamp(
+      0.0,
+      40.0,
+    );
+    final double fillSigma = (fillBlurSigmaLogical * sampleScale).clamp(
+      0.0,
+      56.0,
+    );
+
+    ui.Image? mainImage;
+    ui.Image? fillImage;
+    try {
+      final mainRec = ui.PictureRecorder();
+      final mainPaint = Paint()..filterQuality = FilterQuality.medium;
+      if (mainSigma >= 0.35) {
+        mainPaint.imageFilter = ui.ImageFilter.blur(
+          sigmaX: mainSigma,
+          sigmaY: mainSigma,
+          tileMode: ui.TileMode.clamp,
+        );
+      }
+      Canvas(mainRec)
+        ..drawRect(bounds, Paint()..color = surfaceColor)
+        ..drawImage(rawImage, Offset.zero, mainPaint);
+      final ui.Picture mainPic = mainRec.endRecording();
+      try {
+        mainImage = mainPic.toImageSync(imgW, imgH);
+      } finally {
+        mainPic.dispose();
+      }
+
+      if (fillSigma < 0.35) {
+        return GlasmioDualBackdropImages(
+          mainBlur: mainImage,
+          fillBlur: mainImage,
+          capturedLogicalSize: capturedLogicalSize,
+          sharedFillImage: true,
+        );
+      }
+
+      final fillRec = ui.PictureRecorder();
+      Canvas(fillRec)
+        ..drawRect(bounds, Paint()..color = surfaceColor)
+        ..drawImage(
+          rawImage,
+          Offset.zero,
+          Paint()
+            ..filterQuality = FilterQuality.medium
+            ..imageFilter = ui.ImageFilter.blur(
+              sigmaX: fillSigma,
+              sigmaY: fillSigma,
+              tileMode: ui.TileMode.clamp,
+            ),
+        );
+      final ui.Picture fillPic = fillRec.endRecording();
+      try {
+        fillImage = fillPic.toImageSync(imgW, imgH);
+      } finally {
+        fillPic.dispose();
+      }
+
+      return GlasmioDualBackdropImages(
+        mainBlur: mainImage,
+        fillBlur: fillImage,
+        capturedLogicalSize: capturedLogicalSize,
+        sharedFillImage: false,
+      );
+    } catch (_) {
+      mainImage?.dispose();
+      fillImage?.dispose();
+      return null;
+    } finally {
+      rawImage.dispose();
+    }
+  }
+
+  ui.Image? captureRawBackdrop({
+    required Rect logicalRect,
+    required double sampleScale,
     required Color surfaceColor,
   }) {
     if (firstChild == null ||
@@ -308,50 +453,18 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
     }
 
     final bounds = Rect.fromLTWH(0, 0, imgW.toDouble(), imgH.toDouble());
-    final double sigma = (blurSigmaLogical * sampleScale).clamp(0.5, 56.0);
-
-    ui.Image? sharpImage;
-    ui.Image? blurredImage;
     try {
-      final sharpRec = ui.PictureRecorder();
-      Canvas(sharpRec)
+      final rec = ui.PictureRecorder();
+      Canvas(rec)
         ..drawRect(bounds, Paint()..color = surfaceColor)
         ..drawImage(rawImage, Offset.zero, Paint());
-      final ui.Picture sharpPic = sharpRec.endRecording();
+      final ui.Picture pic = rec.endRecording();
       try {
-        sharpImage = sharpPic.toImageSync(imgW, imgH);
+        return pic.toImageSync(imgW, imgH);
       } finally {
-        sharpPic.dispose();
+        pic.dispose();
       }
-
-      final blurRec = ui.PictureRecorder();
-      Canvas(blurRec)
-        ..drawRect(bounds, Paint()..color = surfaceColor)
-        ..drawImage(
-          rawImage,
-          Offset.zero,
-          Paint()
-            ..filterQuality = FilterQuality.medium
-            ..imageFilter = ui.ImageFilter.blur(
-              sigmaX: sigma,
-              sigmaY: sigma,
-              tileMode: ui.TileMode.clamp,
-            ),
-        );
-      final ui.Picture blurPic = blurRec.endRecording();
-      try {
-        blurredImage = blurPic.toImageSync(imgW, imgH);
-      } finally {
-        blurPic.dispose();
-      }
-
-      return GlasmioDualBackdropImages(
-        sharp: sharpImage,
-        blurred: blurredImage,
-      );
     } catch (_) {
-      sharpImage?.dispose();
-      blurredImage?.dispose();
       return null;
     } finally {
       rawImage.dispose();

@@ -481,6 +481,10 @@ class GlasmioLargeTitleHeader extends StatelessWidget {
     required this.title,
     required this.compactProgress,
     this.onTitleTap,
+    this.onTitlePanStart,
+    this.onTitlePanUpdate,
+    this.onTitlePanEnd,
+    this.onTitlePanCancel,
     this.expandedTitleTrailing,
     this.compactTitleTrailing,
     this.pressHighlight = false,
@@ -491,6 +495,10 @@ class GlasmioLargeTitleHeader extends StatelessWidget {
   final String title;
   final double compactProgress;
   final VoidCallback? onTitleTap;
+  final GestureDragStartCallback? onTitlePanStart;
+  final GestureDragUpdateCallback? onTitlePanUpdate;
+  final GestureDragEndCallback? onTitlePanEnd;
+  final VoidCallback? onTitlePanCancel;
   final Widget? expandedTitleTrailing;
   final Widget? compactTitleTrailing;
   final bool pressHighlight;
@@ -507,6 +515,10 @@ class GlasmioLargeTitleHeader extends StatelessWidget {
     final Widget largeTitle = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTitleTap,
+      onPanStart: onTitlePanStart,
+      onPanUpdate: onTitlePanUpdate,
+      onPanEnd: onTitlePanEnd,
+      onPanCancel: onTitlePanCancel,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 2.0),
         child: Row(
@@ -537,11 +549,11 @@ class GlasmioLargeTitleHeader extends StatelessWidget {
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(
-              alpha: glasmio.isDark ? 0.28 : 0.05,
+              alpha: glasmio.isDark ? 0.26 : 0.045,
             ),
-            blurRadius: 14.0,
+            blurRadius: 12.0,
             spreadRadius: -2.0,
-            offset: const Offset(0.0, 3.0),
+            offset: const Offset(0.0, 4.0),
           ),
         ],
       ),
@@ -554,6 +566,10 @@ class GlasmioLargeTitleHeader extends StatelessWidget {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onTitleTap,
+            onPanStart: onTitlePanStart,
+            onPanUpdate: onTitlePanUpdate,
+            onPanEnd: onTitlePanEnd,
+            onPanCancel: onTitlePanCancel,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14.0),
               child: Row(
