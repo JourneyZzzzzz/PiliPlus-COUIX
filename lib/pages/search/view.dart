@@ -1,13 +1,11 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:PiliPlus/common/widgets/dialog/export_import.dart';
 import 'package:PiliPlus/common/widgets/disabled_icon.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
-import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/sliver_wrap.dart';
-import 'package:PiliPlus/common/widgets/view_insets_safe_area.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
-import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
 import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models_new/search/search_rcmd/data.dart';
@@ -18,6 +16,7 @@ import 'package:PiliPlus/utils/em.dart' show Em;
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/utils.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -49,6 +48,13 @@ class _SearchPageState extends State<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
+    final glasmio = GlasmioColors.of(context);
+    final EdgeInsets viewPadding = MediaQuery.viewPaddingOf(context);
+    final EdgeInsets viewInsets = MediaQuery.viewInsetsOf(context);
+    final double topInset = viewPadding.top;
+    final double bottomInset = math.max(viewInsets.bottom, viewPadding.bottom);
+    final bool keyboardVisible = viewInsets.bottom > 40.0;
+
     final trending = _searchController.enableTrending
         ? _buildHotSearch()
         : null;
@@ -56,32 +62,96 @@ class _SearchPageState extends State<SearchPage> {
         ? _buildHotSearch(isTrending: false)
         : null;
 
-    final double topInset = MediaQuery.viewPaddingOf(context).top;
-    return SimpleScaffold(
-      extendBodyBehindAppBar: true,
-      appBar: _buildAppBar(context),
-      body: ViewSafeArea.horizontal(
-        child: ViewInsetsSafeArea(
-          child: CustomScrollView(
-            slivers: [
-              SliverToBoxAdapter(
-                child: SizedBox(height: topInset + kToolbarHeight + 8),
-              ),
-              if (_searchController.searchSuggestion) _buildSearchSuggest(),
-              if (isPortrait) ...[
-                ?trending,
+    final Widget scrollBody = ViewSafeArea.horizontal(
+      child: CustomScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        slivers: [
+          SliverToBoxAdapter(
+            child: SizedBox(height: topInset + 64.0),
+          ),
+          if (_searchController.searchSuggestion) _buildSearchSuggest(),
+          if (isPortrait) ...[
+            ?trending,
+            _buildHistory,
+            ?rcmd,
+          ] else if (trending != null || rcmd != null)
+            SliverCrossAxisGroup(
+              slivers: [
+                SliverMainAxisGroup(slivers: [?trending, ?rcmd]),
                 _buildHistory,
-                ?rcmd,
-              ] else if (trending != null || rcmd != null)
-                SliverCrossAxisGroup(
-                  slivers: [
-                    SliverMainAxisGroup(slivers: [?trending, ?rcmd]),
-                    _buildHistory,
+              ],
+            )
+          else
+            _buildHistory,
+          SliverToBoxAdapter(
+            child: SizedBox(height: bottomInset + 92.0),
+          ),
+        ],
+      ),
+    );
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarBrightness: glasmio.isDark ? Brightness.dark : Brightness.light,
+        statusBarIconBrightness:
+            glasmio.isDark ? Brightness.light : Brightness.dark,
+        systemStatusBarContrastEnforced: false,
+      ),
+      child: Material(
+        color: glasmio.groupedBackground,
+        child: GlasmioBackdropHost(
+          sampledContent: GlasmioProgressiveTopBlur(
+            blurHeight: topInset + 84.0,
+            child: scrollBody,
+          ),
+          overlayContent: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Top iOS 26/27 Large Title header ("搜索" + trending/action orb).
+              Positioned(
+                top: topInset + 8.0,
+                left: 20.0,
+                right: 16.0,
+                height: 44.0,
+                child: Row(
+                  children: [
+                    Text(
+                      '搜索',
+                      style: TextStyle(
+                        fontSize: 28.0,
+                        height: 1.08,
+                        letterSpacing: -0.4,
+                        fontWeight: FontWeight.w700,
+                        color: glasmio.content,
+                      ),
+                    ),
+                    const Spacer(),
+                    GlasmioGlassButton.icon(
+                      size: 40.0,
+                      semanticLabel: '完整热搜榜',
+                      onTap: () => Get.toNamed('/searchTrending'),
+                      child: Icon(
+                        Icons.tune_rounded,
+                        size: 20.0,
+                        color: glasmio.content,
+                      ),
+                    ),
                   ],
-                )
-              else
-                _buildHistory,
-              const ViewSliverSafeArea.bottom(),
+                ),
+              ),
+              // Bottom-anchored floating Liquid Glass search dock:
+              // floats directly above keyboard when typing, docks cleanly at
+              // bottom safe area with Home/Back orb when keyboard hides.
+              Positioned(
+                left: 16.0 + viewPadding.left,
+                right: 16.0 + viewPadding.right,
+                bottom: bottomInset + 10.0,
+                child: _buildBottomSearchBar(
+                  glasmio: glasmio,
+                  keyboardVisible: keyboardVisible,
+                ),
+              ),
             ],
           ),
         ),
@@ -89,157 +159,200 @@ class _SearchPageState extends State<SearchPage> {
     );
   }
 
-  PreferredSizeWidget _buildAppBar(BuildContext context) {
-    final glasmio = GlasmioColors.of(context);
-    return AppBar(
-      backgroundColor: Colors.transparent,
-      titleSpacing: 6,
-      title: Padding(
-        padding: const EdgeInsets.only(right: 12),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: const BorderRadius.all(
-              Radius.circular(GlasmioSpacing.headerButtonSize * 0.5),
+  Widget _buildBottomSearchBar({
+    required GlasmioColors glasmio,
+    required bool keyboardVisible,
+  }) {
+    const double barHeight = 48.0;
+    return Row(
+      spacing: 10.0,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        if (!keyboardVisible)
+          GlasmioGlassButton.icon(
+            size: barHeight,
+            semanticLabel: '返回首页',
+            onTap: Get.back,
+            child: Icon(
+              Icons.home_rounded,
+              size: 22.0,
+              color: glasmio.content,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(
-                  alpha: glasmio.isDark ? 0.28 : 0.06,
-                ),
-                blurRadius: 12,
-                spreadRadius: -2,
-                offset: const Offset(0, 3),
-              ),
-            ],
           ),
-          child: SizedBox(
-            height: 42,
-            child: GlasmioSurface(
-              cornerRadius: 21,
-              material: GlasmioMaterialPreset.regularSmall,
-              child: Row(
-                children: [
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: TextField(
-                      autofocus: true,
-                      focusNode: _searchController.searchFocusNode,
-                      controller: _searchController.controller,
-                      textInputAction: TextInputAction.search,
-                      onChanged: _searchController.onChange,
-                      decoration: InputDecoration(
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                        hintText: _searchController.hintText ?? '搜索',
-                        border: InputBorder.none,
+        Expanded(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: const BorderRadius.all(
+                Radius.circular(barHeight * 0.5),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(
+                    alpha: glasmio.isDark ? 0.32 : 0.08,
+                  ),
+                  blurRadius: 16.0,
+                  spreadRadius: -2.0,
+                  offset: const Offset(0.0, 4.0),
+                ),
+              ],
+            ),
+            child: SizedBox(
+              height: barHeight,
+              child: GlasmioSurface(
+                cornerRadius: barHeight * 0.5,
+                material: GlasmioMaterialPreset.regularSmall,
+                child: Row(
+                  children: [
+                    const SizedBox(width: 14.0),
+                    Icon(
+                      Icons.search_rounded,
+                      size: 20.0,
+                      color: glasmio.secondaryContent,
+                    ),
+                    const SizedBox(width: 8.0),
+                    Expanded(
+                      child: TextField(
+                        autofocus: true,
+                        focusNode: _searchController.searchFocusNode,
+                        controller: _searchController.controller,
+                        textInputAction: TextInputAction.search,
+                        onChanged: _searchController.onChange,
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          color: glasmio.content,
+                        ),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 10.0,
+                          ),
+                          hintText: _searchController.hintText ?? '搜索视频',
+                          hintStyle: TextStyle(
+                            fontSize: 15.5,
+                            color: glasmio.secondaryContent,
+                          ),
+                          border: InputBorder.none,
+                        ),
+                        onSubmitted: (value) => _searchController.submit(),
                       ),
-                      onSubmitted: (value) => _searchController.submit(),
                     ),
-                  ),
-                  Obx(
-                    () => _searchController.showUidBtn.value
-                        ? IconButton(
-                            tooltip: 'UID搜索用户',
-                            iconSize: 20,
-                            padding: const EdgeInsets.all(6),
-                            constraints: const BoxConstraints(
-                              minWidth: 34,
-                              minHeight: 34,
-                            ),
-                            icon: const Icon(Icons.person_outline),
-                            onPressed: () => Get.toNamed(
-                              '/member?mid=${_searchController.controller.text}',
-                            ),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                  IconButton(
-                    tooltip: '清空',
-                    iconSize: 19,
-                    padding: const EdgeInsets.all(6),
-                    constraints: const BoxConstraints(
-                      minWidth: 34,
-                      minHeight: 34,
+                    Obx(
+                      () => _searchController.showUidBtn.value
+                          ? IconButton(
+                              tooltip: 'UID搜索用户',
+                              iconSize: 20.0,
+                              padding: const EdgeInsets.all(6.0),
+                              constraints: const BoxConstraints(
+                                minWidth: 34.0,
+                                minHeight: 34.0,
+                              ),
+                              icon: Icon(
+                                Icons.person_outline_rounded,
+                                color: glasmio.content,
+                              ),
+                              onPressed: () => Get.toNamed(
+                                '/member?mid=${_searchController.controller.text}',
+                              ),
+                            )
+                          : const SizedBox.shrink(),
                     ),
-                    icon: const Icon(Icons.clear_rounded),
-                    onPressed: _searchController.onClear,
-                  ),
-                  IconButton(
-                    tooltip: '搜索',
-                    iconSize: 20,
-                    padding: const EdgeInsets.all(6),
-                    constraints: const BoxConstraints(
-                      minWidth: 36,
-                      minHeight: 36,
-                    ),
-                    onPressed: _searchController.submit,
-                    icon: const Icon(Icons.search_rounded),
-                  ),
-                  const SizedBox(width: 4),
-                ],
+                    const SizedBox(width: 8.0),
+                  ],
+                ),
               ),
             ),
           ),
         ),
-      ),
+        GlasmioGlassButton.icon(
+          size: barHeight,
+          semanticLabel: '清空或关闭',
+          onTap: _searchController.onClear,
+          child: Icon(
+            Icons.close_rounded,
+            size: 21.0,
+            color: glasmio.content,
+          ),
+        ),
+      ],
     );
   }
 
   Widget _buildSearchSuggest() {
     return Obx(() {
       final list = _searchController.searchSuggestList;
-      return list.isNotEmpty &&
-              list.first.term != null &&
-              _searchController.controller.text != ''
-          ? SliverList.list(
-              children: list
-                  .map(
-                    (item) => InkWell(
-                      borderRadius: const .all(.circular(4)),
-                      onTap: () => _searchController.onClickKeyword(
-                        item.term!,
-                        clearSuggest: false,
-                      ),
-                      child: Padding(
-                        padding: const .only(left: 20, top: 9, bottom: 9),
-                        child: Text.rich(
-                          TextSpan(
-                            children: Em.regTitle(item.textRich)
-                                .map(
-                                  (e) => TextSpan(
-                                    text: e.text,
-                                    style: e.isEm
-                                        ? TextStyle(
-                                            fontWeight: .bold,
-                                            color: theme.colorScheme.primary,
-                                          )
-                                        : null,
-                                  ),
-                                )
-                                .toList(),
-                          ),
-                        ),
+      if (list.isEmpty ||
+          list.first.term == null ||
+          _searchController.controller.text == '') {
+        return const SliverToBoxAdapter();
+      }
+      return SliverToBoxAdapter(
+        child: GlasmioGroupedCard(
+          margin: const EdgeInsets.fromLTRB(16.0, 0.0, 16.0, 12.0),
+          children: list
+              .map(
+                (item) => InkWell(
+                  onTap: () => _searchController.onClickKeyword(
+                    item.term!,
+                    clearSuggest: false,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16.0,
+                      vertical: 12.0,
+                    ),
+                    child: Text.rich(
+                      TextSpan(
+                        children: Em.regTitle(item.textRich)
+                            .map(
+                              (e) => TextSpan(
+                                text: e.text,
+                                style: e.isEm
+                                    ? TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        color: theme.colorScheme.primary,
+                                      )
+                                    : null,
+                              ),
+                            )
+                            .toList(),
                       ),
                     ),
-                  )
-                  .toList(),
-            )
-          : const SliverToBoxAdapter();
+                  ),
+                ),
+              )
+              .toList(),
+        ),
+      );
     });
   }
 
   Widget _buildHotSearch({
     bool isTrending = true,
   }) {
-    final text = Text(
-      isTrending ? '大家都在搜' : '搜索发现',
-      strutStyle: const StrutStyle(leading: 0, height: 1),
-      style: theme.textTheme.titleMedium!.copyWith(
-        height: 1,
-        fontWeight: .bold,
-      ),
+    final glasmio = GlasmioColors.of(context);
+    final text = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (isTrending) ...[
+          Icon(
+            Icons.local_fire_department_rounded,
+            size: 18.0,
+            color: glasmio.content,
+          ),
+          const SizedBox(width: 4.0),
+        ],
+        Text(
+          isTrending ? '大家都在搜' : '搜索发现',
+          strutStyle: const StrutStyle(leading: 0, height: 1),
+          style: theme.textTheme.titleMedium!.copyWith(
+            height: 1,
+            fontWeight: FontWeight.w700,
+            color: glasmio.content,
+          ),
+        ),
+      ],
     );
-    final outline = theme.colorScheme.outline;
+    final outline = glasmio.secondaryContent;
     final secondary = theme.colorScheme.secondary;
     final style = TextStyle(
       height: 1,
@@ -247,34 +360,34 @@ class _SearchPageState extends State<SearchPage> {
       color: outline,
     );
     return SliverPadding(
-      padding: .fromLTRB(
-        10,
+      padding: EdgeInsets.fromLTRB(
+        16,
         !isTrending && (isPortrait || _searchController.enableTrending)
-            ? 4
-            : 25,
-        4,
-        25,
+            ? 8
+            : 4,
+        16,
+        18,
       ),
       sliver: SliverMainAxisGroup(
         slivers: [
           SliverPadding(
-            padding: const .fromLTRB(6, 0, 6, 6),
+            padding: const EdgeInsets.only(bottom: 10),
             sliver: SliverToBoxAdapter(
               child: Row(
-                mainAxisAlignment: .spaceBetween,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   isTrending
                       ? Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             text,
-                            const SizedBox(width: 14),
+                            const SizedBox(width: 10),
                             TextButton(
                               style: const ButtonStyle(
                                 visualDensity: .compact,
                                 tapTargetSize: .shrinkWrap,
                                 padding: WidgetStatePropertyAll(
-                                  .symmetric(horizontal: 10),
+                                  .symmetric(horizontal: 8),
                                 ),
                               ),
                               onPressed: () => Get.toNamed('/searchTrending'),
@@ -289,7 +402,7 @@ class _SearchPageState extends State<SearchPage> {
                                     style: style,
                                   ),
                                   Icon(
-                                    size: 18,
+                                    size: 17,
                                     Icons.keyboard_arrow_right,
                                     color: outline,
                                   ),
@@ -304,15 +417,15 @@ class _SearchPageState extends State<SearchPage> {
                       visualDensity: .compact,
                       tapTargetSize: .shrinkWrap,
                       padding: WidgetStatePropertyAll(
-                        .symmetric(horizontal: 10),
+                        .symmetric(horizontal: 8),
                       ),
                     ),
                     onPressed: isTrending
                         ? _searchController.queryTrendingList
                         : _searchController.queryRecommendList,
                     icon: Icon(
-                      Icons.refresh_outlined,
-                      size: 18,
+                      Icons.refresh_rounded,
+                      size: 17,
                       color: secondary,
                     ),
                     label: Text(
@@ -348,20 +461,20 @@ class _SearchPageState extends State<SearchPage> {
         }
         final secondary = theme.colorScheme.secondary;
         return SliverPadding(
-          padding: .fromLTRB(
-            10,
+          padding: EdgeInsets.fromLTRB(
+            16,
             !isPortrait
-                ? 25
+                ? 4
                 : _searchController.enableTrending
                 ? 0
                 : 6,
-            6,
-            25,
+            16,
+            18,
           ),
           sliver: SliverMainAxisGroup(
             slivers: [
               SliverPadding(
-                padding: const .fromLTRB(6, 0, 6, 6),
+                padding: const EdgeInsets.only(bottom: 8),
                 sliver: SliverToBoxAdapter(
                   child: Row(
                     children: [
@@ -370,10 +483,10 @@ class _SearchPageState extends State<SearchPage> {
                         strutStyle: const StrutStyle(leading: 0, height: 1),
                         style: theme.textTheme.titleMedium!.copyWith(
                           height: 1,
-                          fontWeight: .bold,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 10),
                       _recordBtn,
                       _exportBtn,
                       const Spacer(),
@@ -382,13 +495,13 @@ class _SearchPageState extends State<SearchPage> {
                           visualDensity: .compact,
                           tapTargetSize: .shrinkWrap,
                           padding: WidgetStatePropertyAll(
-                            .symmetric(horizontal: 10),
+                            .symmetric(horizontal: 8),
                           ),
                         ),
                         onPressed: _searchController.onClearHistory,
                         icon: Icon(
-                          Icons.clear_all_outlined,
-                          size: 18,
+                          Icons.clear_all_rounded,
+                          size: 17,
                           color: secondary,
                         ),
                         label: Text(
@@ -416,7 +529,7 @@ class _SearchPageState extends State<SearchPage> {
                     maxLines: 1,
                     fontSize: 14,
                     overflow: .ellipsis,
-                    padding: const .fromLTRB(11, 8, 11, 0),
+                    padding: const .fromLTRB(12, 8, 12, 0),
                   ),
                 ),
               ),
@@ -431,12 +544,12 @@ class _SearchPageState extends State<SearchPage> {
     () {
       bool enable = _searchController.recordSearchHistory.value;
       return IconButton(
-        iconSize: 22,
+        iconSize: 20,
         tooltip: enable ? '记录搜索' : '无痕搜索',
         icon: DisabledIcon(
           disable: !enable,
           child: Icon(
-            Icons.history,
+            Icons.history_rounded,
             color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
           ),
         ),
@@ -458,10 +571,10 @@ class _SearchPageState extends State<SearchPage> {
   );
 
   Widget get _exportBtn => IconButton(
-    iconSize: 22,
+    iconSize: 20,
     tooltip: '导入/导出历史记录',
     icon: Icon(
-      Icons.import_export_outlined,
+      Icons.import_export_rounded,
       color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
     ),
     style: const ButtonStyle(
@@ -491,6 +604,7 @@ class _SearchPageState extends State<SearchPage> {
         SliverHotKeyword(
           hotSearchList: response.list!,
           onClick: _searchController.onClickKeyword,
+          showRank: isTrending,
         ),
       Error(:final errMsg) => HttpError(
         safeArea: false,

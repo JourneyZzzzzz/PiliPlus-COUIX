@@ -1,4 +1,5 @@
 import 'package:PiliPlus/common/assets.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/models_new/search/search_trending/list.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
@@ -15,77 +16,109 @@ import 'package:piliplus_share/resize_image/image.dart';
 class SliverHotKeyword extends StatelessWidget {
   final List<SearchTrendingItemModel> hotSearchList;
   final Function? onClick;
+  final bool showRank;
   const SliverHotKeyword({
     super.key,
     required this.hotSearchList,
     this.onClick,
+    this.showRank = true,
   });
 
   @override
   Widget build(BuildContext context) {
+    final glasmio = GlasmioColors.of(context);
     late final style = TextStyle(
-      fontSize: 14,
-      color: ColorScheme.of(context).outline,
+      fontSize: 12,
+      color: glasmio.secondaryContent,
     );
 
     return SliverToBoxAdapter(
       child: _HotKeywordGrid(
-        mainAxisSpacing: 5,
-        crossAxisSpacing: 0.4,
+        mainAxisSpacing: 8,
+        crossAxisSpacing: 8,
         crossAxisCount: 2,
-        children: hotSearchList
-            .map(
-              (i) => Material(
-                type: .transparency,
-                borderRadius: const .all(.circular(3)),
-                child: InkWell(
-                  borderRadius: const .all(.circular(3)),
-                  onTap: () => onClick?.call(i.keyword),
-                  child: Padding(
-                    padding: const .only(left: 2, right: 10),
-                    child: Tooltip(
-                      message: i.showName,
-                      child: Row(
-                        children: [
-                          Flexible(
-                            child: Padding(
-                              padding: const .fromLTRB(6, 5, 0, 5),
+        children: [
+          for (int idx = 0; idx < hotSearchList.length; idx++)
+            Builder(
+              builder: (_) {
+                final i = hotSearchList[idx];
+                final Color rankColor = idx < 3
+                    ? glasmio.destructive
+                    : glasmio.secondaryContent;
+                return Material(
+                  color: glasmio.elevatedBackground,
+                  shape: GlasmioShapes.continuous(14),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => onClick?.call(i.keyword),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 10,
+                      ),
+                      child: Tooltip(
+                        message: i.showName,
+                        child: Row(
+                          children: [
+                            if (showRank) ...[
+                              SizedBox(
+                                width: 18,
+                                child: Text(
+                                  '${idx + 1}',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: rankColor,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                            ],
+                            Expanded(
                               child: Text(
                                 i.showName,
                                 overflow: TextOverflow.ellipsis,
                                 maxLines: 1,
-                                style: const TextStyle(fontSize: 14),
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: glasmio.content,
+                                ),
                               ),
                             ),
-                          ),
-                          if (!i.icon.isNullOrEmpty)
-                            Padding(
-                              padding: const .only(left: 4),
-                              child: CachedNetworkImage(
-                                height: 15,
-                                isCacheWidth: false,
-                                imageUrl: ImageUtils.thumbnailUrl(i.icon!),
+                            if (!i.icon.isNullOrEmpty)
+                              Padding(
+                                padding: const .only(left: 4),
+                                child: CachedNetworkImage(
+                                  height: 14,
+                                  isCacheWidth: false,
+                                  imageUrl: ImageUtils.thumbnailUrl(i.icon!),
+                                ),
+                              )
+                            else if (i.showLiveIcon == true)
+                              Padding(
+                                padding: const .only(left: 4),
+                                child: ResizedImage.asset(
+                                  Assets.livingRect,
+                                  width: 42,
+                                  height: 14,
+                                ),
+                              )
+                            else if (i.recommendReason?.isNotEmpty == true)
+                              Padding(
+                                padding: const .only(left: 4),
+                                child: Text(i.recommendReason!, style: style),
                               ),
-                            )
-                          else if (i.showLiveIcon == true)
-                            Padding(
-                              padding: const .only(left: 4),
-                              child: ResizedImage.asset(
-                                Assets.livingRect,
-                                width: 48,
-                                height: 15,
-                              ),
-                            )
-                          else if (i.recommendReason?.isNotEmpty == true)
-                            Text(i.recommendReason!, style: style),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ),
-            )
-            .toList(),
+                );
+              },
+            ),
+        ],
       ),
     );
   }

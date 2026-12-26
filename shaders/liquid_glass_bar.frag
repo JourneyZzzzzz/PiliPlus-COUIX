@@ -217,39 +217,37 @@ void main() {
     float extent = max(min(uSize.x, uSize.y), 24.0);
     float refractScale = clamp(uOpticalParams.w, 0.0, 1.0) * saddle;
 
-    // 1. Glasmio dual-ray circular lens refraction:
-    //    - Inner ray bends interior scene strongly inward around the curved rim.
-    //    - Outer edge-wrap ray pulls surrounding exterior color onto the outermost lip.
-    float innerH = min(extent * 0.26, 16.0);
-    float innerA = min(extent * 0.44, 25.0) * refractScale;
+    // 1. Refined iOS 26/27 dual-ray circular lens refraction:
+    //    Crisp, understated crystal bending without excessive carnival distortion.
+    float innerH = min(extent * 0.24, 15.0);
+    float innerA = min(extent * 0.36, 20.0) * refractScale;
     float dIn = nativeGlassDisplacement(sd, 1.0 / innerH, innerA);
     vec2 innerPos = p - n * dIn;
 
-    vec2 prismDelta = n * (dIn * 0.16);
+    vec2 prismDelta = n * (dIn * 0.10);
     vec3 innerBlur = sampleSpectralBlur(innerPos, prismDelta);
     vec3 innerSharp = sampleSharp(innerPos);
 
     float rimMask = 1.0 - smoothstep(0.0, innerH * 0.85, depth);
-    float frostMix = mix(uOpticalParams.z, max(uOpticalParams.y, 0.65), rimMask);
+    float frostMix = mix(uOpticalParams.z, max(uOpticalParams.y, 0.72), rimMask);
     vec3 color = mix(innerSharp, innerBlur, frostMix);
 
-    float outerH = max(14.0, extent * 0.22);
-    float outerA = max(12.0, extent * 0.22) * refractScale;
+    float outerH = max(12.0, extent * 0.18);
+    float outerA = min(extent * 0.20, 12.0) * refractScale;
     float dOut = nativeGlassDisplacement(sd, 1.0 / outerH, outerA);
-    if (dOut > 0.05 && depth < 5.5) {
+    if (dOut > 0.05 && depth < 5.0) {
         vec3 outerSample = sampleBlur(p + n * dOut);
-        float outerWeight = (1.0 - smoothstep(0.0, 4.4, depth)) * 0.50 * refractScale;
+        float outerWeight = (1.0 - smoothstep(0.0, 4.0, depth)) * 0.44 * refractScale;
         color = mix(color, outerSample, outerWeight);
     }
 
-    // 2. Spatially separated Apple AIR luminance/contrast response:
-    //    - Interior applies full blackPoint & faceFill so dark video covers lift
-    //      cleanly to >=0.52 lightness (black text/icons stay crisp & legible!).
-    //    - Curved outer bevel (rimMask) keeps blackPoint & faceFill lighter (38%)
-    //      so refracted colors stay vivid, juicy, and crystal-like along the rim!
+    // 2. Ultra-clear iOS 26/27 translucent luminance response:
+    //    Keeps midtones & bright scenes crystal-translucent (very low milky white veil),
+    //    while applying a smooth nonlinear shadow-only lift on pitch-black covers
+    //    inside the center so dark text/icons remain crisp and legible.
     float sat = uMaterialParams.x;
-    float interiorMask = smoothstep(2.0, 12.0, depth);
-    float rimScale = mix(0.38, 1.0, interiorMask);
+    float interiorMask = smoothstep(2.0, 11.0, depth);
+    float rimScale = mix(0.42, 1.0, interiorMask);
     float blackPt = mix(uMaterialParams.y * rimScale, uMaterialParams.y, dark);
     float whitePt = uMaterialParams.z;
     float faceFillAlpha = mix(uMaterialParams.w * rimScale, uMaterialParams.w, dark);
@@ -262,6 +260,12 @@ void main() {
         lum = dot(color, vec3(0.2126, 0.7152, 0.0722));
     }
     color = (lum * (whitePt - blackPt) + blackPt) + (color - lum) * sat;
+    // Light-mode nonlinear shadow-only knee: gently lifts pitch-black interior areas
+    // without washing out bright or midtone translucency.
+    if (dark < 0.5) {
+        float shadowKnee = pow(clamp(1.0 - lum, 0.0, 1.0), 2.2) * 0.14 * interiorMask;
+        color += vec3(shadowKnee);
+    }
     color = mix(color, vec3(1.0), faceFillAlpha);
 
     // Optional prominent semantic tint (Glasmio GlassEmphasis.Prominent).

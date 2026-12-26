@@ -1,14 +1,16 @@
-import 'package:PiliPlus/common/style.dart';
-import 'package:PiliPlus/common/widgets/custom_height_widget.dart';
+import 'dart:math' as math;
+
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart' show tabBarView;
 import 'package:PiliPlus/glasmio/glasmio.dart';
+import 'package:PiliPlus/models/common/home_tab_type.dart';
 import 'package:PiliPlus/pages/common/common_page.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/pages/mine/controller.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:get/get.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,14 +23,22 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends CommonPageState<HomePage>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, SingleTickerProviderStateMixin {
+  static const double _kHeaderHeight = 56.0;
+  static const double _kBlurTail = 32.0;
+
   late ColorScheme _colorScheme;
   final _homeController = Get.putOrFind(HomeController.new);
   final _mainController = Get.find<MainController>();
   late List<Widget> _tabPages;
+  late final AnimationController _menuController;
+  bool _menuOpen = false;
+  int _activeIndex = 0;
 
+  // Header morphs in-place (Large Title -> compact floating glass capsule)
+  // rather than shrinking viewport height, so do not adjust scroll position.
   @override
-  bool get needsCorrection => _homeController.hideTopBar;
+  bool get needsCorrection => false;
 
   @override
   bool get wantKeepAlive => true;
@@ -37,6 +47,20 @@ class _HomePageState extends CommonPageState<HomePage>
   void initState() {
     super.initState();
     _tabPages = _homeController.tabs.map((e) => e.page).toList();
+    _activeIndex = _homeController.tabController.index;
+    _homeController.tabController.addListener(_onTabChanged);
+    _menuController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 280),
+      reverseDuration: const Duration(milliseconds: 180),
+    );
+  }
+
+  @override
+  void dispose() {
+    _homeController.tabController.removeListener(_onTabChanged);
+    _menuController.dispose();
+    super.dispose();
   }
 
   @override
@@ -45,87 +69,76 @@ class _HomePageState extends CommonPageState<HomePage>
     _colorScheme = ColorScheme.of(context);
   }
 
-  Widget _buildTabBar(GlasmioColors glasmio) {
-    if (_homeController.tabs.length <= 1) {
-      return const SizedBox(height: 6);
+  void _onTabChanged() {
+    final next = _homeController.tabController.index;
+    if (next != _activeIndex && mounted) {
+      setState(() => _activeIndex = next);
     }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: const BorderRadius.all(Radius.circular(20)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(
-                alpha: glasmio.isDark ? 0.28 : 0.05,
-              ),
-              blurRadius: 12,
-              spreadRadius: -2,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: SizedBox(
-          height: 40,
-          width: double.infinity,
-          child: GlasmioSurface(
-            cornerRadius: 20,
-            material: GlasmioMaterialPreset.regularSmall,
-            child: TabBar(
-              controller: _homeController.tabController,
-              tabs: _homeController.tabs
-                  .map(
-                    (e) => Tab(
-                      height: 32,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: Text(e.label),
-                      ),
-                    ),
-                  )
-                  .toList(),
-              isScrollable: true,
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-              dividerColor: Colors.transparent,
-              dividerHeight: 0,
-              labelPadding: const EdgeInsets.symmetric(horizontal: 2),
-              indicator: BoxDecoration(
-                color: glasmio.isDark
-                    ? Colors.white.withValues(alpha: 0.16)
-                    : Colors.black.withValues(alpha: 0.065),
-                borderRadius: const BorderRadius.all(Radius.circular(16)),
-              ),
-              labelColor: glasmio.content,
-              unselectedLabelColor: glasmio.secondaryContent,
-              labelStyle: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
-              unselectedLabelStyle: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-              ),
-              splashBorderRadius: const BorderRadius.all(Radius.circular(16)),
-              tabAlignment: TabAlignment.center,
-              onTap: (_) {
-                feedBack();
-                if (!_homeController.tabController.indexIsChanging) {
-                  _homeController.animateToTop();
-                }
-              },
-            ),
-          ),
-        ),
-      ),
-    );
+  }
+
+  void _setMenuOpen(bool open) {
+    if (_menuOpen == open) return;
+    _menuOpen = open;
+    if (open) {
+      if (enableFeedback) HapticFeedback.selectionClick();
+      _menuController.forward();
+    } else {
+      _menuController.reverse();
+    }
+    if (mounted) setState(() {});
+  }
+
+  void _toggleMenu() {
+    if (_homeController.tabs.length <= 1) {
+      feedBack();
+      _homeController.animateToTop();
+      return;
+    }
+    _setMenuOpen(!_menuOpen);
+  }
+
+  void _selectChannel(int index) {
+    feedBack();
+    _setMenuOpen(false);
+    if (index == _homeController.tabController.index) {
+      _homeController.animateToTop();
+    } else {
+      _homeController.tabController.animateTo(index);
+    }
+  }
+
+  static IconData _tabIcon(HomeTabType tab) => switch (tab) {
+    HomeTabType.rcmd => Icons.auto_awesome_rounded,
+    HomeTabType.hot => Icons.local_fire_department_rounded,
+    HomeTabType.live => Icons.sensors_rounded,
+    HomeTabType.rank => Icons.grid_view_rounded,
+    HomeTabType.bangumi => Icons.live_tv_rounded,
+    HomeTabType.cinema => Icons.movie_outlined,
+  };
+
+  @override
+  bool onNotificationType1(UserScrollNotification notification) {
+    if (_menuOpen) _setMenuOpen(false);
+    return super.onNotificationType1(notification);
+  }
+
+  @override
+  bool onNotificationType2(ScrollNotification notification) {
+    if (_menuOpen && notification is ScrollUpdateNotification) {
+      if ((notification.scrollDelta ?? 0.0).abs() > 2.0) {
+        _setMenuOpen(false);
+      }
+    }
+    return super.onNotificationType2(notification);
   }
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
     final glasmio = GlasmioColors.of(context);
-    final topInset = MediaQuery.viewPaddingOf(context).top;
-    final tabBar = _buildTabBar(glasmio);
+    final double topInset = MediaQuery.viewPaddingOf(context).top;
+    final double staticHeaderHeight = topInset + _kHeaderHeight;
+
     final body = onBuild(
       tabBarView(
         controller: _homeController.tabController,
@@ -133,185 +146,352 @@ class _HomePageState extends CommonPageState<HomePage>
       ),
     );
 
-    final hasToolbar =
-        !_mainController.useSideBar && MediaQuery.isPortraitOf(context);
-    final toolbar = hasToolbar ? customAppBar() : null;
-    final tabBarHeight = _homeController.tabs.length > 1 ? 50.0 : 6.0;
-    final baseHeaderHeight = topInset + tabBarHeight;
-    final staticHeaderHeight =
-        baseHeaderHeight + (hasToolbar ? Style.topBarHeight : 0.0);
-    // Extend progressive defocus 34dp below the header so blur holds 100% behind
-    // the floating controls and fades smoothly into the feed underneath.
-    const double blurTail = 34.0;
-
-    final insetBody = GlasmioHeaderInset(
-      height: staticHeaderHeight,
-      child: body,
+    final Widget sampledFeed = GlasmioProgressiveTopBlur(
+      blurHeight: staticHeaderHeight + _kBlurTail,
+      child: GlasmioHeaderInset(
+        height: staticHeaderHeight,
+        child: body,
+      ),
     );
 
-    final Widget sampledFeed;
-    if (hasToolbar && _homeController.hideTopBar) {
-      if (_mainController.barOffset case final offset?) {
-        sampledFeed = Obx(
-          () => GlasmioProgressiveTopBlur(
-            blurHeight:
-                baseHeaderHeight +
-                blurTail +
-                (Style.topBarHeight - offset.value).clamp(
-                  0.0,
-                  Style.topBarHeight,
-                ),
-            child: insetBody,
-          ),
-        );
-      } else if (_homeController.showTopBar case final visible?) {
-        sampledFeed = Obx(
-          () => TweenAnimationBuilder<double>(
-            tween: Tween<double>(
-              end:
-                  (visible.value
-                      ? baseHeaderHeight + Style.topBarHeight
-                      : baseHeaderHeight) +
-                  blurTail,
-            ),
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeOutCubic,
-            child: insetBody,
-            builder: (context, h, child) => GlasmioProgressiveTopBlur(
-              blurHeight: h,
-              child: child!,
-            ),
-          ),
-        );
-      } else {
-        sampledFeed = GlasmioProgressiveTopBlur(
-          blurHeight: staticHeaderHeight + blurTail,
-          child: insetBody,
-        );
-      }
-    } else {
-      sampledFeed = GlasmioProgressiveTopBlur(
-        blurHeight: staticHeaderHeight + blurTail,
-        child: insetBody,
-      );
-    }
-
-    // Two-slot GlasmioBackdropHost (docs/backdrop.md):
-    // sampledContent = live scrolling feed + progressive top blur;
-    // overlayContent = floating Liquid Glass search pill, 44x44 orbs & tabs.
     return GlasmioBackdropHost(
       sampledContent: sampledFeed,
-      overlayContent: Align(
-        alignment: Alignment.topCenter,
-        child: Padding(
-          padding: EdgeInsets.only(top: topInset),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ?toolbar,
-              tabBar,
-            ],
+      overlayContent: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned(
+            top: topInset + 6.0,
+            left: 16.0,
+            right: 16.0,
+            height: 44.0,
+            child: _buildMorphingHeader(glasmio),
           ),
-        ),
+          _buildChannelDropdownOverlay(glasmio, topInset),
+        ],
       ),
     );
   }
 
-  Widget customAppBar() {
-    const padding = EdgeInsets.fromLTRB(16, 6, 16, 0);
-    final child = Row(
-      children: [
-        searchBar(),
-        const SizedBox(width: 8),
-        msgBadge(_mainController),
-        const SizedBox(width: 8),
-        userAvatar(colorScheme: _colorScheme, mainController: _mainController),
-      ],
-    );
+  Widget _buildMorphingHeader(GlasmioColors glasmio) {
+    final HomeTabType currentTab =
+        _homeController.tabs[_activeIndex.clamp(
+          0,
+          _homeController.tabs.length - 1,
+        )];
+    final bool hasMultipleTabs = _homeController.tabs.length > 1;
+    final bool showRightControls = !_mainController.useSideBar;
+
+    Widget buildHeaderRow(double compactT) {
+      final double expandedOpacity = (1.0 - compactT * 1.9).clamp(0.0, 1.0);
+      final double compactOpacity = ((compactT - 0.22) * 1.65).clamp(0.0, 1.0);
+
+      final Widget largeTitleTrigger = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _toggleMenu,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 2.0),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                currentTab.label,
+                style: TextStyle(
+                  fontSize: 28.0,
+                  height: 1.08,
+                  letterSpacing: -0.4,
+                  fontWeight: FontWeight.w700,
+                  color: glasmio.content,
+                ),
+              ),
+              if (hasMultipleTabs) ...[
+                const SizedBox(width: 4.0),
+                AnimatedBuilder(
+                  animation: _menuController,
+                  builder: (_, child) => Transform.rotate(
+                    angle: _menuController.value * math.pi,
+                    child: child,
+                  ),
+                  child: Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 22.0,
+                    color: glasmio.secondaryContent,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+
+      final Widget compactGlassPill = DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: const BorderRadius.all(Radius.circular(20.0)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(
+                alpha: glasmio.isDark ? 0.28 : 0.06,
+              ),
+              blurRadius: 12.0,
+              spreadRadius: -2.0,
+              offset: const Offset(0.0, 3.0),
+            ),
+          ],
+        ),
+        child: SizedBox(
+          height: 40.0,
+          child: GlasmioSurface(
+            cornerRadius: 20.0,
+            material: GlasmioMaterialPreset.regularSmall,
+            pressProgress: _menuOpen ? 0.7 : 0.0,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _toggleMenu,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14.0),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      currentTab.label,
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w600,
+                        color: glasmio.content,
+                      ),
+                    ),
+                    if (hasMultipleTabs) ...[
+                      const SizedBox(width: 2.0),
+                      AnimatedBuilder(
+                        animation: _menuController,
+                        builder: (_, child) => Transform.rotate(
+                          angle: _menuController.value * math.pi,
+                          child: child,
+                        ),
+                        child: Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 18.0,
+                          color: glasmio.secondaryContent,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Stack(
+            alignment: Alignment.centerLeft,
+            children: [
+              if (expandedOpacity > 0.01)
+                IgnorePointer(
+                  ignoring: expandedOpacity < 0.35,
+                  child: Opacity(
+                    opacity: expandedOpacity,
+                    child: largeTitleTrigger,
+                  ),
+                ),
+              if (compactOpacity > 0.01)
+                IgnorePointer(
+                  ignoring: compactOpacity < 0.35,
+                  child: Opacity(
+                    opacity: compactOpacity,
+                    child: compactGlassPill,
+                  ),
+                ),
+            ],
+          ),
+          const Spacer(),
+          if (showRightControls && expandedOpacity > 0.01)
+            IgnorePointer(
+              ignoring: expandedOpacity < 0.4,
+              child: Opacity(
+                opacity: expandedOpacity,
+                child: Transform.scale(
+                  scale: 0.88 + 0.12 * expandedOpacity,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      msgBadge(_mainController),
+                      const SizedBox(width: 8.0),
+                      userAvatar(
+                        colorScheme: _colorScheme,
+                        mainController: _mainController,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    }
+
     if (_homeController.hideTopBar) {
       if (_mainController.barOffset case final barOffset?) {
         return Obx(
-          () {
-            final offset = barOffset.value.clamp(0.0, Style.topBarHeight);
-            final remaining = (Style.topBarHeight - offset).clamp(
-              0.0,
-              Style.topBarHeight,
-            );
-            return ClipRect(
-              child: CustomHeightWidget(
-                offset: Offset(0, -offset),
-                height: remaining,
-                child: Padding(
-                  padding: padding,
-                  child: child,
-                ),
-              ),
-            );
-          },
+          () => buildHeaderRow((barOffset.value / 28.0).clamp(0.0, 1.0)),
         );
       }
       if (_homeController.showTopBar case final showTopBar?) {
-        return Obx(() {
-          final showSearchBar = showTopBar.value;
-          return ClipRect(
-            child: AnimatedOpacity(
-              opacity: showSearchBar ? 1 : 0,
-              duration: const Duration(milliseconds: 240),
-              child: AnimatedContainer(
-                curve: Curves.easeInOutCubicEmphasized,
-                duration: const Duration(milliseconds: 380),
-                height: showSearchBar ? Style.topBarHeight : 0,
-                padding: padding,
-                child: child,
-              ),
-            ),
-          );
-        });
+        return Obx(
+          () => TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: showTopBar.value ? 0.0 : 1.0),
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+            builder: (_, t, _) => buildHeaderRow(t),
+          ),
+        );
       }
     }
-    return Container(
-      height: Style.topBarHeight,
-      padding: padding,
-      child: child,
-    );
+    return buildHeaderRow(0.0);
   }
 
-  Widget searchBar() {
-    final glasmio = GlasmioColors.of(context);
-    return Expanded(
-      child: GlasmioGlassButton(
-        height: GlasmioSpacing.headerButtonSize,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        semanticLabel: '搜索',
-        onTap: () => Get.toNamed(
-          '/search',
-          parameters: _homeController.enableSearchWord
-              ? {'hintText': _homeController.defaultSearch.value}
-              : null,
-        ),
-        child: Row(
+  Widget _buildChannelDropdownOverlay(GlasmioColors glasmio, double topInset) {
+    return AnimatedBuilder(
+      animation: _menuController,
+      builder: (context, _) {
+        final double v = _menuController.value;
+        if (v <= 0.001) {
+          return const SizedBox.shrink();
+        }
+        final double scaleT = Curves.easeOutBack.transform(v).clamp(0.0, 1.04);
+        final double opacityT = Curves.easeOut.transform((v * 1.4).clamp(0.0, 1.0));
+        final double scale = 0.72 + 0.28 * scaleT;
+
+        return Stack(
+          fit: StackFit.expand,
           children: [
-            Icon(
-              Icons.search_rounded,
-              size: 20,
-              color: glasmio.secondaryContent,
-              semanticLabel: '搜索',
+            GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: () => _setMenuOpen(false),
+              child: const SizedBox.expand(),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Obx(
-                () => Text(
-                  _homeController.defaultSearch.value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15,
-                    color: glasmio.secondaryContent,
+            Positioned(
+              top: topInset + 54.0,
+              left: 16.0,
+              child: Opacity(
+                opacity: opacityT,
+                child: Transform.scale(
+                  alignment: Alignment.topLeft,
+                  scale: scale,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: const BorderRadius.all(
+                        Radius.circular(28.0),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(
+                            alpha: glasmio.isDark ? 0.42 : 0.12,
+                          ),
+                          blurRadius: 28.0,
+                          spreadRadius: -4.0,
+                          offset: const Offset(0.0, 12.0),
+                        ),
+                      ],
+                    ),
+                    child: SizedBox(
+                      width: 196.0,
+                      child: GlasmioSurface(
+                        cornerRadius: 28.0,
+                        material: GlasmioMaterialPreset.regularMedium,
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8.0),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (
+                                  int i = 0;
+                                  i < _homeController.tabs.length;
+                                  i++
+                                ) ...[
+                                  _buildChannelMenuItem(
+                                    tab: _homeController.tabs[i],
+                                    selected: i == _activeIndex,
+                                    glasmio: glasmio,
+                                    onTap: () => _selectChannel(i),
+                                  ),
+                                  if (i < _homeController.tabs.length - 1)
+                                    Divider(
+                                      height: 0.5,
+                                      thickness: 0.5,
+                                      indent: 44.0,
+                                      endIndent: 16.0,
+                                      color: glasmio.separator.withValues(
+                                        alpha: 0.55,
+                                      ),
+                                    ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
           ],
+        );
+      },
+    );
+  }
+
+  Widget _buildChannelMenuItem({
+    required HomeTabType tab,
+    required bool selected,
+    required GlasmioColors glasmio,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: const BorderRadius.all(Radius.circular(18.0)),
+      child: SizedBox(
+        height: 46.0,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16.0),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 22.0,
+                child: selected
+                    ? Icon(
+                        Icons.check_rounded,
+                        size: 18.0,
+                        color: glasmio.content,
+                      )
+                    : null,
+              ),
+              Icon(
+                _tabIcon(tab),
+                size: 19.0,
+                color: selected ? glasmio.content : glasmio.secondaryContent,
+              ),
+              const SizedBox(width: 10.0),
+              Expanded(
+                child: Text(
+                  tab.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 16.0,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    color: glasmio.content,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -328,7 +508,7 @@ Widget userAvatar({
       () {
         if (mainController.accountService.isLogin.value) {
           return GlasmioGlassButton.icon(
-            size: GlasmioSpacing.headerButtonSize,
+            size: 40.0,
             semanticLabel: '我的',
             onTap: mainController.toMinePage,
             child: Stack(
@@ -337,8 +517,8 @@ Widget userAvatar({
               children: [
                 NetworkImgLayer(
                   type: .avatar,
-                  width: 34,
-                  height: 34,
+                  width: 32,
+                  height: 32,
                   src: mainController.accountService.face.value,
                 ),
                 Positioned(
@@ -368,12 +548,12 @@ Widget userAvatar({
           );
         }
         return GlasmioGlassButton.icon(
-          size: GlasmioSpacing.headerButtonSize,
+          size: 40.0,
           semanticLabel: '点击登录',
           onTap: mainController.toMinePage,
           child: Icon(
             Icons.person_rounded,
-            size: 22,
+            size: 20,
             color: colorScheme.primary,
           ),
         );
@@ -389,7 +569,7 @@ Widget msgBadge(MainController mainController) {
         final count = mainController.msgUnReadCount.value;
         final isNumBadge = mainController.msgBadgeMode == .number;
         return GlasmioGlassButton.icon(
-          size: GlasmioSpacing.headerButtonSize,
+          size: 40.0,
           semanticLabel: '消息',
           onTap: () {
             mainController
@@ -404,7 +584,7 @@ Widget msgBadge(MainController mainController) {
                 ? const Alignment(0.0, -0.85)
                 : const Alignment(1.0, -0.85),
             label: isNumBadge && count != null ? Text(count) : null,
-            child: const Icon(Icons.notifications_none_rounded, size: 22),
+            child: const Icon(Icons.notifications_none_rounded, size: 20),
           ),
         );
       }
