@@ -111,7 +111,11 @@ class _SettingPageState extends State<SettingPage> {
   @override
   Widget build(BuildContext context) {
     return SimpleScaffold(
-      appBar: AppBar(title: _isPortrait ? const Text('设置') : Text(_type.title)),
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        title: _isPortrait ? const Text('设置') : Text(_type.title),
+      ),
       body: ViewSafeArea.horizontal(
         child: SettingLayout(
           left: _buildList(),
@@ -180,11 +184,13 @@ class _SettingPageState extends State<SettingPage> {
       trailing: _isPortrait ? chevron : null,
     );
 
+    final double topInset = MediaQuery.viewPaddingOf(context).top;
     return CustomScrollView(
       slivers: [
         SliverList.list(
           children: [
-            _buildSearchItem(theme),
+            SizedBox(height: topInset + kToolbarHeight + 8),
+            _buildSearchItem(glasmio),
             GlasmioGroupedCard(
               dividerIndent: 54,
               children: _items.take(_items.length - 1).map(buildSettingTile).toList(),
@@ -308,20 +314,27 @@ class _SettingPageState extends State<SettingPage> {
     );
   }
 
-  Widget _buildSearchItem(ThemeData theme) => Padding(
+  Widget _buildSearchItem(GlasmioColors glasmio) => Padding(
     padding: const EdgeInsets.only(
       left: 16,
       right: 16,
-      bottom: 8,
+      bottom: 10,
     ),
     child: Material(
-      color: theme.colorScheme.onInverseSurface,
-      borderRadius: const BorderRadius.all(Radius.circular(50)),
+      color: glasmio.elevatedBackground,
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: glasmio.isDark
+              ? Colors.white.withValues(alpha: 0.10)
+              : Colors.black.withValues(alpha: 0.05),
+          width: 0.6,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => Get.toNamed('/settingsSearch'),
-        borderRadius: const BorderRadius.all(Radius.circular(50)),
-        child: const Padding(
-          padding: EdgeInsets.symmetric(vertical: 8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
           child: Center(
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -329,12 +342,18 @@ class _SettingPageState extends State<SettingPage> {
                 Icon(
                   size: 18,
                   applyTextScaling: true,
-                  Icons.search,
+                  Icons.search_rounded,
+                  color: glasmio.secondaryContent,
                 ),
+                const SizedBox(width: 4),
                 Text(
-                  ' 搜索',
-                  style: TextStyle(height: 1),
-                  strutStyle: StrutStyle(height: 1, leading: 0),
+                  '搜索设置',
+                  style: TextStyle(
+                    height: 1,
+                    fontSize: 14,
+                    color: glasmio.secondaryContent,
+                  ),
+                  strutStyle: const StrutStyle(height: 1, leading: 0),
                 ),
               ],
             ),

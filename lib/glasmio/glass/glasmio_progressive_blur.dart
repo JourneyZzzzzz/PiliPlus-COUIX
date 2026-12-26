@@ -145,20 +145,24 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
   static const _nearMaskColors = <Color>[
     Color(0xFFFFFFFF),
     Color(0xFFFFFFFF),
-    Color(0xF0FFFFFF),
-    Color(0x7AFFFFFF),
+    Color(0xE0FFFFFF),
+    Color(0xA6FFFFFF),
+    Color(0x58FFFFFF),
+    Color(0x1CFFFFFF),
     Color(0x00FFFFFF),
   ];
-  static const _nearMaskStops = <double>[0.0, 0.66, 0.80, 0.91, 1.0];
+  static const _nearMaskStops = <double>[0.0, 0.44, 0.58, 0.72, 0.84, 0.93, 1.0];
 
   static const _farMaskColors = <Color>[
     Color(0xFFFFFFFF),
     Color(0xFFFFFFFF),
-    Color(0xD8FFFFFF),
-    Color(0x40FFFFFF),
+    Color(0xCCFFFFFF),
+    Color(0x80FFFFFF),
+    Color(0x36FFFFFF),
+    Color(0x0EFFFFFF),
     Color(0x00FFFFFF),
   ];
-  static const _farMaskStops = <double>[0.0, 0.56, 0.74, 0.88, 0.98];
+  static const _farMaskStops = <double>[0.0, 0.36, 0.52, 0.67, 0.80, 0.91, 1.0];
 
   ui.Picture? _lastPicture;
 
@@ -232,11 +236,13 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
 
     final double h = _blurHeight.clamp(0.0, _size.height);
     if (h > 1.0 && _size.width > 1.0) {
+      // Sample 24dp below h so Gaussian kernels never clamp at the blur tail edge.
+      final double captureH = (h + 24.0).clamp(h, _size.height);
       ui.Image? stripImage;
       if (!_disableBlur && firstChild != null) {
         final double sampleRatio = (_devicePixelRatio * 0.5).clamp(0.75, 1.5);
         final int imgW = (_size.width * sampleRatio).ceil().clamp(1, 2048);
-        final int imgH = (h * sampleRatio).ceil().clamp(1, 2048);
+        final int imgH = (captureH * sampleRatio).ceil().clamp(1, 2048);
         final snapBuilder = ui.SceneBuilder();
         final scale = Float64List(16)
           ..[0] = sampleRatio
@@ -259,7 +265,7 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder);
       try {
-        _paintDefocusOverlay(canvas, stripImage, _size.width, h);
+        _paintDefocusOverlay(canvas, stripImage, _size.width, h, captureH);
       } finally {
         stripImage?.dispose();
       }
@@ -277,8 +283,10 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
     ui.Image? stripImage,
     double width,
     double height,
+    double captureHeight,
   ) {
     final rect = Rect.fromLTWH(0, 0, width, height);
+    final captureRect = Rect.fromLTWH(0, 0, width, captureHeight);
 
     if (stripImage != null) {
       final srcRect = Rect.fromLTWH(
@@ -293,7 +301,7 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
         ..drawImageRect(
           stripImage,
           srcRect,
-          rect,
+          captureRect,
           Paint()
             ..filterQuality = FilterQuality.low
             ..imageFilter = _nearBlur,
@@ -314,7 +322,7 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
         ..drawImageRect(
           stripImage,
           srcRect,
-          rect,
+          captureRect,
           Paint()
             ..filterQuality = FilterQuality.low
             ..imageFilter = _isTablet ? _farBlurTablet : _farBlurPhone,
@@ -340,13 +348,14 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
           Offset.zero,
           Offset(0, height),
           [
-            _veilColor.withValues(alpha: _disableBlur ? 0.98 : (_dark ? 0.84 : 0.84)),
-            _veilColor.withValues(alpha: _disableBlur ? 0.94 : (_dark ? 0.72 : 0.70)),
-            _veilColor.withValues(alpha: _disableBlur ? 0.68 : (_dark ? 0.42 : 0.38)),
-            _veilColor.withValues(alpha: _disableBlur ? 0.22 : 0.10),
+            _veilColor.withValues(alpha: _disableBlur ? 0.98 : (_dark ? 0.80 : 0.80)),
+            _veilColor.withValues(alpha: _disableBlur ? 0.92 : (_dark ? 0.64 : 0.62)),
+            _veilColor.withValues(alpha: _disableBlur ? 0.68 : (_dark ? 0.36 : 0.34)),
+            _veilColor.withValues(alpha: _disableBlur ? 0.32 : (_dark ? 0.14 : 0.12)),
+            _veilColor.withValues(alpha: _disableBlur ? 0.10 : 0.03),
             _veilColor.withValues(alpha: 0.0),
           ],
-          const [0.0, 0.56, 0.76, 0.90, 1.0],
+          const [0.0, 0.42, 0.62, 0.78, 0.90, 1.0],
         ),
     );
   }

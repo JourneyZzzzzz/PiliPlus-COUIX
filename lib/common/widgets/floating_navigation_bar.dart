@@ -212,10 +212,10 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
         _collapseSpring.value < 0.25 &&
         (_isDragging || _isPointerDown)) {
       final double edgeIdx = widget.destinations.length - 1.0;
-      final double proximity = ((_posSpring.value - (edgeIdx - 0.35)) / 0.55)
+      final double proximity = ((_posSpring.value - (edgeIdx - 0.60)) / 0.55)
           .clamp(0.0, 1.0);
       _contactSpring.target =
-          proximity * (_isDragging ? 1.0 : 0.45) * _liftSpring.value.clamp(0.0, 1.0);
+          proximity * (_isDragging ? 1.0 : 0.65) * _liftSpring.value.clamp(0.0, 1.0);
     } else {
       _contactSpring.target = 0.0;
     }

@@ -5,7 +5,6 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/flutter/list_tile.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
-import 'package:PiliPlus/common/widgets/player_bar.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/http/loading_state.dart';
@@ -171,13 +170,17 @@ class _MediaPageState extends CommonPageState<MinePage>
 
   Widget _buildHeaderActions(GlasmioColors glasmio) {
     const iconSize = 20.0;
-    const padding = EdgeInsets.all(8);
+    const padding = EdgeInsets.all(6);
+    const constraints = BoxConstraints(minWidth: 36, minHeight: 36);
     const style = ButtonStyle(tapTargetSize: .shrinkWrap);
-    return PlayerBar(
-      left: widget.showBackBtn
-          ? Padding(
-              padding: const EdgeInsets.only(left: 16),
-              child: GlasmioGlassButton.icon(
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: SizedBox(
+        height: GlasmioSpacing.headerButtonSize,
+        child: Row(
+          children: [
+            if (widget.showBackBtn)
+              GlasmioGlassButton.icon(
                 size: GlasmioSpacing.headerButtonSize,
                 semanticLabel: '返回',
                 onTap: () => Navigator.of(context).maybePop(),
@@ -186,135 +189,141 @@ class _MediaPageState extends CommonPageState<MinePage>
                   size: 18,
                   color: glasmio.content,
                 ),
-              ),
-            )
-          : Padding(
-              padding: const EdgeInsets.only(left: 20),
-              child: Text(
-                '我的',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  color: glasmio.content,
-                ),
-              ),
-            ),
-      right: Padding(
-        padding: const EdgeInsets.only(right: 16),
-        child: Row(
-          spacing: 8,
-          mainAxisSize: .min,
-          children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: const BorderRadius.all(
-                  Radius.circular(GlasmioSpacing.headerButtonSize * 0.5),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(
-                      alpha: glasmio.isDark ? 0.28 : 0.06,
-                    ),
-                    blurRadius: 12,
-                    spreadRadius: -2,
-                    offset: const Offset(0, 3),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child: Text(
+                  '我的',
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                    color: glasmio.content,
                   ),
-                ],
+                ),
               ),
-              child: SizedBox(
-                height: GlasmioSpacing.headerButtonSize,
-                child: GlasmioSurface(
-                  cornerRadius: GlasmioSpacing.headerButtonSize * 0.5,
-                  material: GlasmioMaterialPreset.regularSmall,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Row(
-                      mainAxisSize: .min,
-                      children: [
-                        if (!_mainController.hasHome) ...[
-                          IconButton(
-                            iconSize: iconSize,
-                            padding: padding,
-                            style: style,
-                            tooltip: '搜索',
-                            onPressed: () => Get.toNamed('/search'),
-                            icon: Icon(Icons.search, color: glasmio.content),
-                          ),
-                          msgBadge(_mainController),
-                        ],
-                        if (GStorage.reply != null)
-                          IconButton(
-                            iconSize: iconSize,
-                            padding: padding,
-                            style: style,
-                            tooltip: '评论记录',
-                            onPressed: () => Get.toNamed('/myReply'),
-                            icon: Icon(
-                              Icons.message_outlined,
-                              color: glasmio.content,
+            const Spacer(),
+            Row(
+              spacing: 8,
+              mainAxisSize: .min,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: const BorderRadius.all(
+                      Radius.circular(GlasmioSpacing.headerButtonSize * 0.5),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: glasmio.isDark ? 0.28 : 0.06,
+                        ),
+                        blurRadius: 12,
+                        spreadRadius: -2,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: SizedBox(
+                    height: GlasmioSpacing.headerButtonSize,
+                    child: GlasmioSurface(
+                      cornerRadius: GlasmioSpacing.headerButtonSize * 0.5,
+                      material: GlasmioMaterialPreset.regularSmall,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Row(
+                          mainAxisSize: .min,
+                          children: [
+                            if (!_mainController.hasHome) ...[
+                              IconButton(
+                                iconSize: iconSize,
+                                padding: padding,
+                                constraints: constraints,
+                                style: style,
+                                tooltip: '搜索',
+                                onPressed: () => Get.toNamed('/search'),
+                                icon: Icon(Icons.search, color: glasmio.content),
+                              ),
+                              msgBadge(_mainController),
+                            ],
+                            if (GStorage.reply != null)
+                              IconButton(
+                                iconSize: iconSize,
+                                padding: padding,
+                                constraints: constraints,
+                                style: style,
+                                tooltip: '评论记录',
+                                onPressed: () => Get.toNamed('/myReply'),
+                                icon: Icon(
+                                  Icons.message_outlined,
+                                  color: glasmio.content,
+                                ),
+                              ),
+                            Obx(
+                              () {
+                                final anonymity = MineController.anonymity.value;
+                                return IconButton(
+                                  iconSize: iconSize,
+                                  padding: padding,
+                                  constraints: constraints,
+                                  style: style,
+                                  tooltip: "${anonymity ? '退出' : '进入'}无痕模式",
+                                  onPressed: MineController.onChangeAnonymity,
+                                  icon: Icon(
+                                    anonymity
+                                        ? MdiIcons.incognito
+                                        : MdiIcons.incognitoOff,
+                                    color: glasmio.content,
+                                  ),
+                                );
+                              },
                             ),
-                          ),
-                        Obx(
-                          () {
-                            final anonymity = MineController.anonymity.value;
-                            return IconButton(
+                            IconButton(
                               iconSize: iconSize,
                               padding: padding,
+                              constraints: constraints,
                               style: style,
-                              tooltip: "${anonymity ? '退出' : '进入'}无痕模式",
-                              onPressed: MineController.onChangeAnonymity,
+                              tooltip: '切换账号',
+                              onPressed: () =>
+                                  LoginPageController.switchAccountDialog(context),
                               icon: Icon(
-                                anonymity
-                                    ? MdiIcons.incognito
-                                    : MdiIcons.incognitoOff,
+                                Icons.switch_account_outlined,
                                 color: glasmio.content,
                               ),
-                            );
-                          },
-                        ),
-                        IconButton(
-                          iconSize: iconSize,
-                          padding: padding,
-                          style: style,
-                          tooltip: '切换账号',
-                          onPressed: () =>
-                              LoginPageController.switchAccountDialog(context),
-                          icon: Icon(
-                            Icons.switch_account_outlined,
-                            color: glasmio.content,
-                          ),
-                        ),
-                        Obx(
-                          () => IconButton(
-                            iconSize: iconSize,
-                            padding: padding,
-                            style: style,
-                            tooltip: '切换至${controller.nextThemeType.label}主题',
-                            onPressed: controller.onChangeTheme,
-                            icon: IconTheme(
-                              data: IconThemeData(
-                                size: iconSize,
-                                color: glasmio.content,
-                              ),
-                              child: controller.themeType.value.icon,
                             ),
-                          ),
+                            Obx(
+                              () => IconButton(
+                                iconSize: iconSize,
+                                padding: padding,
+                                constraints: constraints,
+                                style: style,
+                                tooltip: '切换至${controller.nextThemeType.label}主题',
+                                onPressed: controller.onChangeTheme,
+                                icon: IconTheme(
+                                  data: IconThemeData(
+                                    size: iconSize,
+                                    color: glasmio.content,
+                                  ),
+                                  child: controller.themeType.value.icon,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
-            GlasmioGlassButton.icon(
-              size: GlasmioSpacing.headerButtonSize,
-              semanticLabel: '设置',
-              onTap: () => Get.toNamed('/setting', preventDuplicates: false),
-              child: Icon(
-                Icons.settings_outlined,
-                size: 21,
-                color: glasmio.content,
-              ),
+                GlasmioGlassButton.icon(
+                  size: GlasmioSpacing.headerButtonSize,
+                  semanticLabel: '设置',
+                  onTap: () => Get.toNamed('/setting', preventDuplicates: false),
+                  child: Icon(
+                    Icons.settings_outlined,
+                    size: 21,
+                    color: glasmio.content,
+                  ),
+                ),
+              ],
             ),
           ],
         ),

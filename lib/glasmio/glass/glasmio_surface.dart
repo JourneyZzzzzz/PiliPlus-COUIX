@@ -489,8 +489,8 @@ class _BackdropCaptureResult {
 }
 
 class _GlasmioSurfaceLayer extends OffsetLayer {
-  static const double _kBackdropPadding = 22.0;
-  static const double _kLensSnapshotPadding = 22.0;
+  static const double _kBackdropPadding = 32.0;
+  static const double _kLensSnapshotPadding = 26.0;
 
   RenderBox? _ownerRenderBox;
   set ownerRenderBox(RenderBox? value) => _ownerRenderBox = value;

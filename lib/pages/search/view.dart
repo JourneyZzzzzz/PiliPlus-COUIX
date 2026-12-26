@@ -8,6 +8,7 @@ import 'package:PiliPlus/common/widgets/sliver_wrap.dart';
 import 'package:PiliPlus/common/widgets/view_insets_safe_area.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models_new/search/search_rcmd/data.dart';
 import 'package:PiliPlus/pages/search/controller.dart';
@@ -55,12 +56,17 @@ class _SearchPageState extends State<SearchPage> {
         ? _buildHotSearch(isTrending: false)
         : null;
 
+    final double topInset = MediaQuery.viewPaddingOf(context).top;
     return SimpleScaffold(
-      appBar: _buildAppBar,
+      extendBodyBehindAppBar: true,
+      appBar: _buildAppBar(context),
       body: ViewSafeArea.horizontal(
         child: ViewInsetsSafeArea(
           child: CustomScrollView(
             slivers: [
+              SliverToBoxAdapter(
+                child: SizedBox(height: topInset + kToolbarHeight + 8),
+              ),
               if (_searchController.searchSuggestion) _buildSearchSuggest(),
               if (isPortrait) ...[
                 ?trending,
@@ -83,51 +89,101 @@ class _SearchPageState extends State<SearchPage> {
     );
   }
 
-  PreferredSizeWidget get _buildAppBar => AppBar(
-    shape: Border(
-      bottom: BorderSide(
-        color: theme.dividerColor.withValues(alpha: 0.08),
-        width: 1,
-      ),
-    ),
-    actions: [
-      Obx(
-        () => _searchController.showUidBtn.value
-            ? IconButton(
-                tooltip: 'UID搜索用户',
-                icon: const Icon(Icons.person_outline, size: 22),
-                onPressed: () => Get.toNamed(
-                  '/member?mid=${_searchController.controller.text}',
+  PreferredSizeWidget _buildAppBar(BuildContext context) {
+    final glasmio = GlasmioColors.of(context);
+    return AppBar(
+      backgroundColor: Colors.transparent,
+      titleSpacing: 6,
+      title: Padding(
+        padding: const EdgeInsets.only(right: 12),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: const BorderRadius.all(
+              Radius.circular(GlasmioSpacing.headerButtonSize * 0.5),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(
+                  alpha: glasmio.isDark ? 0.28 : 0.06,
                 ),
-              )
-            : const SizedBox.shrink(),
+                blurRadius: 12,
+                spreadRadius: -2,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: SizedBox(
+            height: 42,
+            child: GlasmioSurface(
+              cornerRadius: 21,
+              material: GlasmioMaterialPreset.regularSmall,
+              child: Row(
+                children: [
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: TextField(
+                      autofocus: true,
+                      focusNode: _searchController.searchFocusNode,
+                      controller: _searchController.controller,
+                      textInputAction: TextInputAction.search,
+                      onChanged: _searchController.onChange,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                        hintText: _searchController.hintText ?? '搜索',
+                        border: InputBorder.none,
+                      ),
+                      onSubmitted: (value) => _searchController.submit(),
+                    ),
+                  ),
+                  Obx(
+                    () => _searchController.showUidBtn.value
+                        ? IconButton(
+                            tooltip: 'UID搜索用户',
+                            iconSize: 20,
+                            padding: const EdgeInsets.all(6),
+                            constraints: const BoxConstraints(
+                              minWidth: 34,
+                              minHeight: 34,
+                            ),
+                            icon: const Icon(Icons.person_outline),
+                            onPressed: () => Get.toNamed(
+                              '/member?mid=${_searchController.controller.text}',
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  IconButton(
+                    tooltip: '清空',
+                    iconSize: 19,
+                    padding: const EdgeInsets.all(6),
+                    constraints: const BoxConstraints(
+                      minWidth: 34,
+                      minHeight: 34,
+                    ),
+                    icon: const Icon(Icons.clear_rounded),
+                    onPressed: _searchController.onClear,
+                  ),
+                  IconButton(
+                    tooltip: '搜索',
+                    iconSize: 20,
+                    padding: const EdgeInsets.all(6),
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
+                    onPressed: _searchController.submit,
+                    icon: const Icon(Icons.search_rounded),
+                  ),
+                  const SizedBox(width: 4),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
-      IconButton(
-        tooltip: '清空',
-        icon: const Icon(Icons.clear, size: 22),
-        onPressed: _searchController.onClear,
-      ),
-      IconButton(
-        tooltip: '搜索',
-        onPressed: _searchController.submit,
-        icon: const Icon(Icons.search, size: 22),
-      ),
-      const SizedBox(width: 10),
-    ],
-    title: TextField(
-      autofocus: true,
-      focusNode: _searchController.searchFocusNode,
-      controller: _searchController.controller,
-      textInputAction: TextInputAction.search,
-      onChanged: _searchController.onChange,
-      decoration: InputDecoration(
-        visualDensity: .standard,
-        hintText: _searchController.hintText ?? '搜索',
-        border: InputBorder.none,
-      ),
-      onSubmitted: (value) => _searchController.submit(),
-    ),
-  );
+    );
+  }
 
   Widget _buildSearchSuggest() {
     return Obx(() {
