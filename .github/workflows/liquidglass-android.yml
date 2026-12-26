@@ -7,6 +7,7 @@ on:
       - 'lib/**'
       - 'shaders/**'
       - 'android/**'
+      - 'assets/images/logo/**'
       - 'pubspec.*'
       - '.github/workflows/liquidglass-android.yml'
 
@@ -100,7 +101,7 @@ jobs:
           "$build_tools/apksigner" verify "$apk"
           "$build_tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/lg-badging"
           grep -F "package: name='com.piliplus.liquidglass'" "$RUNNER_TEMP/lg-badging"
-          grep -F "application-label:'PiliPlus LiquidGlass'" "$RUNNER_TEMP/lg-badging"
+          grep -F "application-label:'PiliPlus-LiquidGlass'" "$RUNNER_TEMP/lg-badging"
           cp "$apk" PiliPlus-LiquidGlass-arm64-v8a.apk
           sha256sum PiliPlus-LiquidGlass-arm64-v8a.apk
       - uses: actions/upload-artifact@v7

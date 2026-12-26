@@ -147,14 +147,17 @@ class _UpPanelState extends State<UpPanel> {
       avatar = DecoratedBox(
         decoration: const BoxDecoration(
           shape: .circle,
-          color: Color(0xFF5CB67B),
+          color: Color(0xFFFB7299),
         ),
-        child: Image.asset(
-          width: 38,
-          height: 38,
-          cacheWidth: 38.cacheSize(context),
-          Assets.logo2,
-          color: Colors.white,
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: Image.asset(
+            width: 30,
+            height: 30,
+            cacheWidth: 30.cacheSize(context),
+            Assets.logo2,
+            color: Colors.white,
+          ),
         ),
       );
     } else {
