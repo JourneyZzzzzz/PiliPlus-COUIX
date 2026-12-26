@@ -36,6 +36,7 @@ import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
+import 'package:PiliPlus/utils/num_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/request_utils.dart';
@@ -383,11 +384,46 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
               PiliAndroidHelper.openUrl(videoUrl);
             },
           ),
-          if (PlatformUtils.isMobile)
+          if (PlatformUtils.isMobile) ...[
             ListTile(
               dense: true,
+              leading: const Icon(Icons.chat_bubble_outline_rounded, size: 20),
               title: const Text(
-                '分享视频',
+                '转发视频卡片（微信/社交）',
+                style: TextStyle(fontSize: 14),
+              ),
+              subtitle: const Text(
+                '生成同款视频卡片图并附带链接',
+                style: TextStyle(fontSize: 12),
+              ),
+              onTap: () {
+                Get.back();
+                ShareUtils.shareVideoCard(
+                  title: videoDetail.title ?? '',
+                  upName: videoDetail.owner?.name ?? '',
+                  viewText: NumUtils.numFormat(videoDetail.stat?.view),
+                  videoUrl: videoUrl,
+                  coverUrl: videoDetail.pic,
+                );
+              },
+            ),
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.open_in_new_rounded, size: 20),
+              title: const Text(
+                '官方B站打开（发原生微信卡片）',
+                style: TextStyle(fontSize: 14),
+              ),
+              onTap: () {
+                Get.back();
+                PageUtils.launchURL('bilibili://video/$aid');
+              },
+            ),
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.share_outlined, size: 20),
+              title: const Text(
+                '分享链接文本',
                 style: TextStyle(fontSize: 14),
               ),
               onTap: () {
@@ -399,6 +435,7 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
                 );
               },
             ),
+          ],
           if (isLogin)
             ListTile(
               dense: true,

@@ -33,6 +33,7 @@ class _HomePageState extends CommonPageState<HomePage>
   final GlobalKey<GlasmioPopUpMenuState> _menuKey =
       GlobalKey<GlasmioPopUpMenuState>();
   final ValueNotifier<double> _menuProgress = ValueNotifier<double>(0.0);
+  final ValueNotifier<double> _scrollCompact = ValueNotifier<double>(0.0);
 
   late List<Widget> _tabPages;
   bool _menuOpen = false;
@@ -67,6 +68,7 @@ class _HomePageState extends CommonPageState<HomePage>
     _homeController.tabController.animation?.removeListener(_onTabAnimation);
     _homeController.tabController.removeListener(_onTabChanged);
     _menuProgress.dispose();
+    _scrollCompact.dispose();
     super.dispose();
   }
 
@@ -210,6 +212,12 @@ class _HomePageState extends CommonPageState<HomePage>
 
   @override
   bool onNotificationType2(ScrollNotification notification) {
+    if (notification.metrics.axis == Axis.vertical) {
+      final double next = (notification.metrics.pixels / 18.0).clamp(0.0, 1.0);
+      if ((next - _scrollCompact.value).abs() > 0.01) {
+        _scrollCompact.value = next;
+      }
+    }
     if (_menuOpen && notification is ScrollUpdateNotification) {
       if ((notification.scrollDelta ?? 0.0).abs() > 2.0) {
         _setMenuOpen(false);
@@ -339,24 +347,39 @@ class _HomePageState extends CommonPageState<HomePage>
       );
     }
 
+    if (_menuOpen) {
+      return buildHeaderRow(1.0);
+    }
+
     if (_homeController.hideTopBar) {
       if (_mainController.barOffset case final barOffset?) {
-        return Obx(
-          () => buildHeaderRow((barOffset.value / 28.0).clamp(0.0, 1.0)),
+        return ValueListenableBuilder<double>(
+          valueListenable: _scrollCompact,
+          builder: (_, scrollT, _) => Obx(
+            () => buildHeaderRow(
+              math.max(scrollT, (barOffset.value / 24.0).clamp(0.0, 1.0)),
+            ),
+          ),
         );
       }
       if (_homeController.showTopBar case final showTopBar?) {
-        return Obx(
-          () => TweenAnimationBuilder<double>(
-            tween: Tween<double>(end: showTopBar.value ? 0.0 : 1.0),
-            duration: const Duration(milliseconds: 260),
-            curve: Curves.easeOutCubic,
-            builder: (_, t, _) => buildHeaderRow(t),
+        return ValueListenableBuilder<double>(
+          valueListenable: _scrollCompact,
+          builder: (_, scrollT, _) => Obx(
+            () => TweenAnimationBuilder<double>(
+              tween: Tween<double>(end: showTopBar.value ? scrollT : 1.0),
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              builder: (_, t, _) => buildHeaderRow(t),
+            ),
           ),
         );
       }
     }
-    return buildHeaderRow(0.0);
+    return ValueListenableBuilder<double>(
+      valueListenable: _scrollCompact,
+      builder: (_, scrollT, _) => buildHeaderRow(scrollT),
+    );
   }
 }
 

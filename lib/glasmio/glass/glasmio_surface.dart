@@ -769,7 +769,7 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
 
     // Native Glasmio capture scale (docs/native-materials.md): 0.5x on small
     // controls, clamped to keep mip-equivalent blur crisp & lightweight.
-    final double sampleScale = (_devicePixelRatio * 0.5).clamp(1.0, 1.5);
+    final double sampleScale = (_devicePixelRatio * 0.42).clamp(0.85, 1.25);
     final GlasmioDualBackdropImages? captured = controller.captureDualBackdrop(
       logicalRect: captureRect,
       sampleScale: sampleScale,
@@ -917,7 +917,7 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
     if (cachedRect != null && controller != null && controller.isAvailable) {
       rawOverhangBg = controller.captureRawBackdrop(
         logicalRect: cachedRect,
-        sampleScale: (_devicePixelRatio * 0.5).clamp(1.0, 1.5),
+        sampleScale: (_devicePixelRatio * 0.42).clamp(0.85, 1.25),
         surfaceColor: _surfaceColor,
       );
     }
