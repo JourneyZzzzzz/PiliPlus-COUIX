@@ -618,10 +618,10 @@ class _BackdropCaptureResult {
 }
 
 class _GlasmioGlassBarLayer extends OffsetLayer {
-  // Padding around the bar for curved-rim refraction rays (28dp) + blur support.
-  static const double _kBackdropPadding = 28.0;
-  // Light interior frost sigma (2.2dp ≈ iOS 5pt blur diameter, not heavy soup).
-  static const double _kRegularBlurSigma = 2.2;
+  // Padding around the bar for monotonic convex refraction + 3.6dp blur support.
+  static const double _kBackdropPadding = 22.0;
+  // Balanced interior frost sigma (3.6dp softens feed text while keeping rim crisp).
+  static const double _kRegularBlurSigma = 3.6;
   // Overflow margin around the bar so the lifted lens droplet never clips.
   static const double _kLensSnapshotPadding = 12.0;
 

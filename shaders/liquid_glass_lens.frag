@@ -1,9 +1,10 @@
 #version 460 core
 #include <flutter/runtime_effect.glsl>
 
-// Glasmio iOS 27 TabBarIndicator Active Magnifying Lens shader ported to Flutter GLSL.
-// Renders a crystal-clear curved water-droplet magnifying lens over the tab bar
-// during press, tap-pulse, and drag gestures with 7-band chromatic aberration.
+// Glasmio iOS 27 TabBarIndicator Active Magnifying Lens shader (fold-free optics).
+// Renders a crystal-clear water-droplet magnifying lens over the tab bar during
+// press, tap-pulse, and drag gestures with monotonic convex rim refraction and
+// 7-band spectral chromatic aberration.
 
 // Slot 0, 1: bar content snapshot origin offset inside lens canvas (logical px).
 uniform vec2 uSnapshotOrigin;
@@ -70,11 +71,6 @@ vec3 nativeGlassCapsuleField(vec2 p, vec2 center, vec2 size) {
     }
     vec2 normal = positiveNormal * vec2(local.x < 0.0 ? -1.0 : 1.0, local.y < 0.0 ? -1.0 : 1.0);
     return vec3(dist, safeNormal(normal));
-}
-
-float nativeGlassDisplacement(float sd, float inverseHeight, float signedAmount) {
-    float u = clamp(-sd * inverseHeight, 0.0, 1.0);
-    return signedAmount * (1.0 - clamp(sqrt(u * (2.0 - u)), 0.0, 1.0));
 }
 
 float nativeHighlightStrip(float depth, float height, float curvature, float aa) {
@@ -159,34 +155,36 @@ void main() {
         return;
     }
 
+    float depth = max(-sd, 0.0);
+
     // 1. Center dome optical magnification (14% zoom under the lifted glass lens).
     float magnify = 1.0 + 0.14 * lift;
     vec2 magnifiedPos = uLensCenter + (p - uLensCenter) / magnify;
 
-    // 2. Strong curved-rim water-droplet refraction (Height = 12dp, Amount = 18dp).
-    float refractDisp = nativeGlassDisplacement(sd, 1.0 / 12.0, -18.0 * lift);
-    vec2 refractedPos = magnifiedPos + n * refractDisp;
+    // 2. Fold-free monotonic curved-rim water-droplet refraction (H=14dp, A=0.45*H=6.3dp):
+    // dy/dd >= 0.10 > 0 everywhere so icons & labels curve smoothly without inverting.
+    float rimH = 14.0;
+    float u = clamp(depth / rimH, 0.0, 1.0);
+    float bevel = (1.0 - u) * (1.0 - u);
+    vec2 refractedPos = magnifiedPos - n * (rimH * 0.45 * bevel * lift);
 
     // 3. Vivid 7-band spectral chromatic aberration along the curved glass rim.
-    float aberMag = nativeGlassDisplacement(sd, 1.0 / 10.5, (3.4 + abs(uVelocity) * 1.4) * lift);
-    vec2 aberDelta = n * aberMag;
+    vec2 aberDelta = n * ((2.6 + abs(uVelocity) * 1.2) * bevel * lift);
     vec4 sampled = sampleSpectral(refractedPos, aberDelta);
     vec3 color = sampled.rgb;
 
     // 4. Crystal Clear Glass luminance clarity boost (Glasmio Clear recipe).
     float lum = dot(color, vec3(0.2126, 0.7152, 0.0722));
     vec3 clearFace = (lum * (1.08 - 0.08) + 0.08) + (color - lum) * 1.12;
-    color = mix(color, clearFace, mix(0.22, 0.32, dark) * lift);
+    color = mix(color, clearFace, mix(0.20, 0.30, dark) * lift);
 
     // Glass dome fresnel caustic near curved rim.
-    float rimDepth = clamp(-sd / 9.5, 0.0, 1.0);
-    float fresnel = (1.0 - rimDepth) * (1.0 - rimDepth);
     vec2 topLight = normalize(vec2(-0.48, -0.88));
-    float domeSheen = fresnel * mix(0.24, 0.18, dark) * (0.55 + 0.45 * max(dot(n, topLight), 0.0));
+    float domeSheen = bevel * mix(0.24, 0.18, dark) * (0.55 + 0.45 * max(dot(n, topLight), 0.0));
     color = mix(color, vec3(1.0), domeSheen * lift);
 
     // 5. Sharp Clear specular catchlight rim (Glasmio Clear threshold cos(1.309)).
-    float rimStrip = nativeHighlightStrip(-sd, 1.6, 0.62, aa);
+    float rimStrip = nativeHighlightStrip(depth, 1.6, 0.62, aa);
     float clearThreshold = cos(1.308997);
     float keyHi = rimStrip * nativeHighlightAngular(dot(n, topLight), clearThreshold);
     float fillHi = rimStrip * nativeHighlightAngular(dot(n, -topLight), clearThreshold);
@@ -194,7 +192,7 @@ void main() {
     color = mix(color, vec3(1.0), clamp(specMask * mix(0.96, 0.85, dark) * lift, 0.0, 0.98));
 
     // Crisp outer rim definition so the droplet pops on both light and dark surfaces.
-    float edgeStroke = nativeHighlightStrip(-sd, 0.8, 0.45, aa);
+    float edgeStroke = nativeHighlightStrip(depth, 0.8, 0.45, aa);
     color = mix(color, mix(vec3(0.0), vec3(1.0), dark), edgeStroke * mix(0.10, 0.22, dark) * lift);
 
     color = clamp(color, 0.0, 1.0);

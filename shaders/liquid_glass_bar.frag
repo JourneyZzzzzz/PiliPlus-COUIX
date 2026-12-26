@@ -1,11 +1,12 @@
 #version 460 core
 #include <flutter/runtime_effect.glsl>
 
-// Glasmio iOS 27 Liquid Glass dual-sampler shader ported to Flutter GLSL.
-// Uses BOTH a crisp unblurred backdrop (Sampler 0) for razor-sharp curved rim
-// refraction + prism dispersion AND a light 2.2dp frosted backdrop (Sampler 1)
-// for legible glass interior — matching Glasmio's variable-LOD mip pyramid
-// without turning the capsule into milky uniform frost.
+// Glasmio iOS 27 Liquid Glass dual-sampler shader (fold-free monotonic convex optics).
+// - Curved rim: strictly monotonic convex refraction (dy/dd > 0 everywhere, never
+//   inverts or mirrors text upside-down) sampling crisp uBackdropSharp with subtle
+//   prism chromatic dispersion.
+// - Interior: silky ~3.6dp frost from uBackdropBlur + calibrated AIR maxLuma/faceMatrix
+//   so icons and labels remain calm and legible over busy video feeds.
 
 // Slot 0, 1: capsule logical size (width, height) in logical pixels.
 uniform vec2 uSize;
@@ -24,7 +25,7 @@ uniform float uDpr;
 
 // Sampler 0: crisp unblurred opaque backdrop behind the glass surface.
 uniform sampler2D uBackdropSharp;
-// Sampler 1: lightly frosted (~2.2dp sigma) opaque backdrop for interior clarity.
+// Sampler 1: silky frosted (~3.6dp sigma) opaque backdrop for interior legibility.
 uniform sampler2D uBackdropBlur;
 
 out vec4 fragColor;
@@ -125,43 +126,38 @@ void main() {
     float depth = max(-sd, 0.0);
     float extent = max(min(uSize.x, uSize.y), 24.0);
 
-    // 1. Razor-sharp curved-bevel convex refraction (Glasmio/iOS 27 liquid edge).
-    // Steep dome slope near rim bends thumbnails & text visibly around the capsule.
-    float rimWidth = min(extent * 0.34, 20.0);
+    // 1. Fold-free monotonic convex bevel refraction:
+    // y(d) = d + A * (1 - d/H)^2 with A = 0.44 * H => dy/dd >= 0.12 > 0 everywhere!
+    // Smoothly stretches & curves covers around the glass bevel with ZERO upside-down mirroring.
+    float rimWidth = min(extent * 0.34, 18.0);
     float u = clamp(depth / rimWidth, 0.0, 1.0);
-    float slope = 1.0 - clamp(sqrt(u * (2.0 - u)), 0.0, 1.0);
+    float bevel = (1.0 - u) * (1.0 - u);
+    float innerAmount = rimWidth * 0.44;
+    vec2 refractedPos = p - n * (innerAmount * bevel);
 
-    float innerAmount = min(extent * 0.48, 28.0);
-    vec2 innerPos = p - n * (innerAmount * slope);
-
-    // Subtle 3-channel prism chromatic dispersion concentrated on the curved glass lip.
-    vec2 prismDelta = n * (2.2 * slope * slope);
-    vec3 sharpInner = vec3(
-        sampleSharp(innerPos + prismDelta).r,
-        sampleSharp(innerPos).g,
-        sampleSharp(innerPos - prismDelta).b
+    // Subtle 3-channel prism dispersion confined strictly to the outermost curved lip.
+    vec2 prismDelta = n * (1.6 * bevel * bevel);
+    vec3 sharpRim = vec3(
+        sampleSharp(refractedPos + prismDelta).r,
+        sampleSharp(refractedPos).g,
+        sampleSharp(refractedPos - prismDelta).b
     );
 
-    // Secondary outer-rim optical reflection near the outermost 7.5dp lip.
-    float uOuter = clamp(depth / 7.5, 0.0, 1.0);
-    float outerSlope = 1.0 - clamp(sqrt(uOuter * (2.0 - uOuter)), 0.0, 1.0);
-    vec3 sharpOuter = sampleSharp(p + n * (14.0 * outerSlope));
-    vec3 sharpRefract = mix(sharpInner, sharpOuter, 0.30 * outerSlope);
-
-    // 2. Variable-clarity glass body: crystal-sharp curved rim smoothly transitions
-    // into a lightly frosted interior (~2.2dp sigma) so icons/labels stay legible
-    // while colorful video covers still visibly refract and glow through.
-    vec3 blurInterior = sampleBlur(p - n * (innerAmount * 0.55 * slope));
-    float interiorFrost = smoothstep(2.0, 15.0, depth) * mix(0.66, 0.72, dark);
-    vec3 color = mix(sharpRefract, blurInterior, interiorFrost);
+    // 2. Silky variable-clarity blend:
+    // Outer 0..4dp curved bezel preserves crisp bent optics; interior smoothly
+    // blends to 3.6dp frost so background text softens cleanly under icons/labels.
+    vec3 blurBody = sampleBlur(refractedPos);
+    float interiorFrost = smoothstep(1.5, 11.5, depth);
+    float rimClarity = mix(0.30, 0.88, interiorFrost);
+    vec3 color = mix(sharpRim, blurBody, rimClarity);
 
     // 3. Calibrated QuartzCore AIR maxLuma + chroma compensation + faceMatrix.
-    // Light mode stays crystal-translucent (avoids milky white washout);
-    // Dark mode preserves Glasmio's maxLuma=0.58 roll-off so bright covers never glare.
-    float sat = mix(1.26, 1.32, dark);
-    float blackPt = mix(0.13, 0.10, dark);
+    // Light mode: airy translucent crystal (calm over white feeds, vivid over covers).
+    // Dark mode: Glasmio RegularDark Small maxLuma=0.58 roll-off so covers never glare.
+    float sat = mix(1.22, 1.32, dark);
+    float blackPt = mix(0.24, 0.11, dark);
     float whitePt = mix(1.03, 1.12, dark);
-    float faceFillAlpha = mix(0.08, 0.0, dark);
+    float faceFillAlpha = mix(0.16, 0.0, dark);
     float lumRollOff = mix(0.0, 0.42, dark);
 
     float lum = dot(color, vec3(0.2126, 0.7152, 0.0722));
@@ -173,25 +169,25 @@ void main() {
     color = (lum * (whitePt - blackPt) + blackPt) + (color - lum) * sat;
     color = mix(color, vec3(1.0), faceFillAlpha);
 
-    // 4. Curved 3D dome fresnel caustic sheen (gives thick liquid-glass depth).
+    // 4. Curved 3D glass bevel caustic glow (concentrated on top-left & bottom-right arcs).
     vec2 lightDir = normalize(vec2(-0.55, -0.84));
     float align = dot(n, lightDir);
-    float domeCaustic = slope * slope * mix(0.20, 0.14, dark) * (0.45 + 0.55 * max(align, 0.0));
+    float domeCaustic = bevel * mix(0.22, 0.15, dark) * (0.40 + 0.60 * max(align, 0.0));
     color = mix(color, vec3(1.0), domeCaustic);
 
-    // 5. Crisp iOS 27 specular rim bevel (diagonal top-left primary + bottom-right fill).
-    float rimStrip = nativeHighlightStrip(depth, 1.55, 0.65, aa);
+    // 5. Crisp iOS 27 specular rim bevel (diagonal top-left key + bottom-right fill).
+    float rimStrip = nativeHighlightStrip(depth, 1.5, 0.65, aa);
     float keyThreshold = mix(cos(1.65), cos(1.31), dark);
     float keyHi = rimStrip * nativeHighlightAngular(align, keyThreshold);
     float fillHi = rimStrip * nativeHighlightAngular(-align, keyThreshold);
     float rimMask = nativeHighlightBias(keyHi, 0.5) + nativeHighlightBias(fillHi, 0.5) * 0.72;
     float pressBoost = 1.0 + 0.25 * clamp(uPressProgress, 0.0, 1.0);
-    color = mix(color, vec3(1.0), clamp(rimMask * mix(0.92, 0.58, dark) * pressBoost, 0.0, 0.96));
+    color = mix(color, vec3(1.0), clamp(rimMask * mix(0.92, 0.62, dark) * pressBoost, 0.0, 0.96));
 
-    // Clean 0.75dp crystal glass edge outline (separates cleanly even on pure white feeds).
+    // Clean 0.8dp crystal glass outline (sharp separation even on pure white feeds).
     float outerEdge = nativeHighlightStrip(depth, 0.8, 0.45, aa);
     vec3 edgeColor = mix(vec3(0.0), vec3(1.0), dark);
-    color = mix(color, edgeColor, outerEdge * mix(0.11, 0.20, dark));
+    color = mix(color, edgeColor, outerEdge * mix(0.10, 0.22, dark));
 
     color = clamp(color, 0.0, 1.0);
     fragColor = vec4(color * coverage, coverage);
