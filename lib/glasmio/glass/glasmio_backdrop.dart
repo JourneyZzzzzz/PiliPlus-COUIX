@@ -164,7 +164,7 @@ class GlasmioBackdropScope extends InheritedWidget {
     required super.child,
   });
 
-  final GlasmioBackdropController controller;
+  final GlasmioBackdropController? controller;
 
   static GlasmioBackdropController? maybeOf(BuildContext context) {
     return context
@@ -178,7 +178,7 @@ class GlasmioBackdropScope extends InheritedWidget {
 }
 
 /// Explicit two-slot host from docs/backdrop.md:
-/// - [sampledContent] records page/background content.
+/// - [sampledContent] records page/background content (never sees [_controller]).
 /// - [overlayContent] draws glass surfaces above that recorded source.
 class GlasmioBackdropHost extends StatefulWidget {
   const GlasmioBackdropHost({
@@ -199,27 +199,50 @@ class _GlasmioBackdropHostState extends State<GlasmioBackdropHost> {
 
   @override
   Widget build(BuildContext context) {
-    return GlasmioBackdropScope(
-      controller: _controller,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          GlasmioBackdropSource(
-            controller: _controller,
-            child: widget.sampledContent,
-          ),
-          widget.overlayContent,
-        ],
-      ),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        GlasmioBackdropSource(
+          controller: _controller,
+          child: widget.sampledContent,
+        ),
+        GlasmioBackdropScope(
+          controller: _controller,
+          child: widget.overlayContent,
+        ),
+      ],
     );
   }
 }
 
 /// Marks a subtree as the live recorded backdrop source for sibling/overlay
-/// glass surfaces. Must NOT contain the glass surfaces that sample it.
-class GlasmioBackdropSource extends SingleChildRenderObjectWidget {
+/// glass surfaces. Automatically shadows any ancestor [GlasmioBackdropScope]
+/// to `null` inside its subtree so descendant glass surfaces can never
+/// recursively capture their own enclosing source layer.
+class GlasmioBackdropSource extends StatelessWidget {
   const GlasmioBackdropSource({
     super.key,
+    required this.controller,
+    required this.child,
+  });
+
+  final GlasmioBackdropController controller;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return _GlasmioBackdropSourceObject(
+      controller: controller,
+      child: GlasmioBackdropScope(
+        controller: null,
+        child: child,
+      ),
+    );
+  }
+}
+
+class _GlasmioBackdropSourceObject extends SingleChildRenderObjectWidget {
+  const _GlasmioBackdropSourceObject({
     required this.controller,
     required super.child,
   });
@@ -280,6 +303,7 @@ class _RenderGlasmioBackdropSource extends RenderProxyBox {
 class _GlasmioBackdropSourceLayer extends OffsetLayer {
   int _contentRevision = 0;
   int get contentRevision => _contentRevision;
+  bool _isCapturing = false;
 
   bool get hasContent => firstChild != null;
 
@@ -302,11 +326,33 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
     required double fillBlurSigmaLogical,
     required Color surfaceColor,
   }) {
-    if (firstChild == null ||
+    if (_isCapturing ||
+        firstChild == null ||
         logicalRect.width <= 1.0 ||
         logicalRect.height <= 1.0) {
       return null;
     }
+    _isCapturing = true;
+    try {
+      return _captureDualBackdropInner(
+        logicalRect: logicalRect,
+        sampleScale: sampleScale,
+        mainBlurSigmaLogical: mainBlurSigmaLogical,
+        fillBlurSigmaLogical: fillBlurSigmaLogical,
+        surfaceColor: surfaceColor,
+      );
+    } finally {
+      _isCapturing = false;
+    }
+  }
+
+  GlasmioDualBackdropImages? _captureDualBackdropInner({
+    required Rect logicalRect,
+    required double sampleScale,
+    required double mainBlurSigmaLogical,
+    required double fillBlurSigmaLogical,
+    required Color surfaceColor,
+  }) {
 
     final int imgW = (logicalRect.width * sampleScale).ceil().clamp(1, 2048);
     final int imgH = (logicalRect.height * sampleScale).ceil().clamp(1, 2048);
@@ -420,11 +466,29 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
     required double sampleScale,
     required Color surfaceColor,
   }) {
-    if (firstChild == null ||
+    if (_isCapturing ||
+        firstChild == null ||
         logicalRect.width <= 1.0 ||
         logicalRect.height <= 1.0) {
       return null;
     }
+    _isCapturing = true;
+    try {
+      return _captureRawBackdropInner(
+        logicalRect: logicalRect,
+        sampleScale: sampleScale,
+        surfaceColor: surfaceColor,
+      );
+    } finally {
+      _isCapturing = false;
+    }
+  }
+
+  ui.Image? _captureRawBackdropInner({
+    required Rect logicalRect,
+    required double sampleScale,
+    required Color surfaceColor,
+  }) {
 
     final int imgW = (logicalRect.width * sampleScale).ceil().clamp(1, 2048);
     final int imgH = (logicalRect.height * sampleScale).ceil().clamp(1, 2048);

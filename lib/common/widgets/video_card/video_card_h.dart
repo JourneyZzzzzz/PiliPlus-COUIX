@@ -1,14 +1,14 @@
-import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/video_progress_indicator.dart';
-import 'package:PiliPlus/common/widgets/stat/stat.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/models/horizontal_video_model.dart';
 import 'package:PiliPlus/models_new/video/video_detail/dimension.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
+import 'package:PiliPlus/utils/num_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -36,6 +36,7 @@ class VideoCardH extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final glasmio = GlasmioColors.of(context);
     final progress = videoItem.progress;
     return Material(
       type: .transparency,
@@ -44,9 +45,9 @@ class VideoCardH extends StatelessWidget {
         onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
         onTap: onTap ?? () => pushVideoH(videoItem),
         child: Padding(
-          padding: const .symmetric(
-            horizontal: Style.safeSpace,
-            vertical: 5,
+          padding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 6,
           ),
           child: Row(
             crossAxisAlignment: .start,
@@ -55,8 +56,9 @@ class VideoCardH extends StatelessWidget {
                 clipBehavior: .none,
                 children: [
                   NetworkImgLayer(
-                    width: 160,
-                    height: 100,
+                    width: 152,
+                    height: 92,
+                    borderRadius: const BorderRadius.all(Radius.circular(10)),
                     src: videoItem.cover,
                   ),
                   if (videoItem.badge case final badge?)
@@ -102,8 +104,8 @@ class VideoCardH extends StatelessWidget {
                     ),
                 ],
               ),
-              const SizedBox(width: 10),
-              content(theme),
+              const SizedBox(width: 12),
+              content(theme, glasmio),
             ],
           ),
         ),
@@ -111,16 +113,21 @@ class VideoCardH extends StatelessWidget {
     );
   }
 
-  Widget content(ThemeData theme) {
-    String pubdate = DateFormatUtils.dateFormat(videoItem.pubdate!);
-    if (pubdate != '') pubdate += '  ';
+  Widget content(ThemeData theme, GlasmioColors glasmio) {
+    final String pubdate = videoItem.pubdate != null
+        ? DateFormatUtils.dateFormat(videoItem.pubdate!)
+        : '';
+    final String viewStr = '${NumUtils.numFormat(videoItem.stat.view)}播放';
+    final String metaLine = pubdate.isNotEmpty ? '$viewStr · $pubdate' : viewStr;
     return Expanded(
-      child: Column(
-        crossAxisAlignment: .start,
-        children: [
-          if (videoItem.titleList?.isNotEmpty == true)
-            Expanded(
-              child: Text.rich(
+      child: SizedBox(
+        height: 92,
+        child: Column(
+          crossAxisAlignment: .start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            if (videoItem.titleList?.isNotEmpty == true)
+              Text.rich(
                 overflow: .ellipsis,
                 maxLines: 2,
                 TextSpan(
@@ -129,60 +136,62 @@ class VideoCardH extends StatelessWidget {
                         (e) => TextSpan(
                           text: e.text,
                           style: TextStyle(
-                            fontSize: theme.textTheme.bodyMedium!.fontSize,
-                            height: 1.42,
-                            letterSpacing: 0.3,
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w500,
+                            height: 1.32,
                             color: e.isEm
-                                ? theme.colorScheme.primary
-                                : theme.colorScheme.onSurface,
+                                ? glasmio.accent
+                                : glasmio.content,
                           ),
                         ),
                       )
                       .toList(),
                 ),
-              ),
-            )
-          else
-            Expanded(
-              child: Text(
+              )
+            else
+              Text(
                 videoItem.title,
                 textAlign: .start,
                 style: TextStyle(
-                  fontSize: theme.textTheme.bodyMedium!.fontSize,
-                  height: 1.42,
-                  letterSpacing: 0.3,
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w500,
+                  height: 1.32,
+                  color: glasmio.content,
                 ),
                 maxLines: 2,
                 overflow: .ellipsis,
               ),
-            ),
-          Text(
-            "$pubdate${videoItem.owner.name}",
-            maxLines: 1,
-            style: TextStyle(
-              fontSize: 12,
-              height: 1,
-              color: theme.colorScheme.outline,
-              overflow: .ellipsis,
-            ),
-          ),
-          if (videoItem.isLive != true) ...[
-            const SizedBox(height: 3),
-            Row(
-              spacing: 8,
+            Column(
+              crossAxisAlignment: .start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                StatWidget(
-                  type: .play,
-                  value: videoItem.stat.view,
+                Text(
+                  videoItem.owner.name ?? '',
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.25,
+                    color: glasmio.secondaryContent,
+                    overflow: .ellipsis,
+                  ),
                 ),
-                StatWidget(
-                  type: .danmaku,
-                  value: videoItem.stat.danmu,
-                ),
+                if (videoItem.isLive != true) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    metaLine,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.2,
+                      color: glasmio.tertiaryContent,
+                      overflow: .ellipsis,
+                    ),
+                  ),
+                ],
               ],
             ),
           ],
-        ],
+        ),
       ),
     );
   }

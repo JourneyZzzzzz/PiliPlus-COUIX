@@ -542,12 +542,16 @@ class GlasmioPlayerSheetContainer extends StatelessWidget {
   const GlasmioPlayerSheetContainer({
     super.key,
     required this.child,
+    this.title,
+    this.onClose,
     this.showGrabber = true,
     this.margin = const EdgeInsets.all(12.0),
     this.cornerRadius = 28.0,
   });
 
   final Widget child;
+  final String? title;
+  final VoidCallback? onClose;
   final bool showGrabber;
   final EdgeInsetsGeometry margin;
   final double cornerRadius;
@@ -559,31 +563,78 @@ class GlasmioPlayerSheetContainer extends StatelessWidget {
     final bool reduced = MediaQuery.disableAnimationsOf(context);
     final shape = GlasmioShapes.continuous(cornerRadius);
     final Color surfaceFill = useDarkGlass
-        ? (reduced ? const Color(0xF018181C) : const Color(0xC2141418))
-        : (reduced ? const Color(0xF5F5F6FA) : const Color(0xD8F5F6FA));
+        ? (reduced ? const Color(0xEC16161C) : const Color(0xA614141A))
+        : (reduced ? const Color(0xF2F6F7FB) : const Color(0xAAFFFFFF));
     final Color grabberColor = useDarkGlass
         ? const Color(0x52FFFFFF)
-        : const Color(0x38000000);
+        : const Color(0x34000000);
+    final Color titleColor = useDarkGlass
+        ? const Color(0xF5FFFFFF)
+        : const Color(0xF014151A);
+    final Color closeBg = useDarkGlass
+        ? const Color(0x24FFFFFF)
+        : const Color(0x12000000);
+
+    Widget? header;
+    if (title != null) {
+      header = Padding(
+        padding: const EdgeInsets.fromLTRB(18.0, 6.0, 14.0, 10.0),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                title!,
+                style: TextStyle(
+                  fontSize: 17.0,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.2,
+                  color: titleColor,
+                ),
+              ),
+            ),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onClose ?? () => Navigator.of(context).maybePop(),
+              child: Container(
+                width: 30.0,
+                height: 30.0,
+                decoration: BoxDecoration(
+                  color: closeBg,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.close_rounded,
+                  size: 17.0,
+                  color: titleColor.withValues(alpha: 0.72),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     Widget sheetContent = Material(
       type: MaterialType.transparency,
-      child: showGrabber
+      child: (showGrabber || header != null)
           ? Column(
               mainAxisSize: MainAxisSize.max,
               children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 8.0, bottom: 2.0),
-                  child: Container(
-                    width: 36.0,
-                    height: 4.5,
-                    decoration: BoxDecoration(
-                      color: grabberColor,
-                      borderRadius: const BorderRadius.all(
-                        Radius.circular(2.5),
+                if (showGrabber)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8.0, bottom: 2.0),
+                    child: Container(
+                      width: 36.0,
+                      height: 4.5,
+                      decoration: BoxDecoration(
+                        color: grabberColor,
+                        borderRadius: const BorderRadius.all(
+                          Radius.circular(2.5),
+                        ),
                       ),
                     ),
                   ),
-                ),
+                if (header != null) header,
                 Expanded(child: child),
               ],
             )
@@ -602,8 +653,8 @@ class GlasmioPlayerSheetContainer extends StatelessWidget {
       child: CustomPaint(
         foregroundPainter: _GlasmioMediaRimPainter(
           cornerRadius: cornerRadius,
-          highlightAlpha: useDarkGlass ? 0.44 : 0.75,
-          strokeWidth: 0.9,
+          highlightAlpha: useDarkGlass ? 0.56 : 0.92,
+          strokeWidth: 0.95,
         ),
         child: sheetContent,
       ),
@@ -615,8 +666,8 @@ class GlasmioPlayerSheetContainer extends StatelessWidget {
           ? shell
           : BackdropFilter(
               filter: ui.ImageFilter.blur(
-                sigmaX: 16.0,
-                sigmaY: 16.0,
+                sigmaX: 11.0,
+                sigmaY: 11.0,
                 tileMode: ui.TileMode.clamp,
               ),
               child: shell,
@@ -630,8 +681,8 @@ class GlasmioPlayerSheetContainer extends StatelessWidget {
           shape: shape,
           shadows: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: useDarkGlass ? 0.50 : 0.16),
-              blurRadius: 30.0,
+              color: Colors.black.withValues(alpha: useDarkGlass ? 0.48 : 0.14),
+              blurRadius: 28.0,
               spreadRadius: -4.0,
               offset: const Offset(0.0, 10.0),
             ),

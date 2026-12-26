@@ -69,6 +69,7 @@ import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/extension/context_ext.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
+import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/max_screen_size.dart';
 import 'package:PiliPlus/utils/mobile_observer.dart';
@@ -588,27 +589,59 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                 ),
                 rightOrb: videoDetailController.isFileSource
                     ? null
-                    : GlasmioGlassButton.icon(
-                        size: 50.0,
-                        semanticLabel: '发弹幕',
-                        onTap: videoDetailController.showShootDanmakuSheet,
-                        onLongPress: () {
-                          final ctr = videoDetailController.plPlayerController;
-                          final next = !ctr.enableShowDanmaku.value;
-                          ctr.enableShowDanmaku.value = next;
-                          if (!ctr.tempPlayerConf) {
-                            GStorage.setting.put(
-                              SettingBoxKey.enableShowDanmaku,
-                              next,
+                    : AnimatedBuilder(
+                        animation: videoDetailController.tabCtr,
+                        builder: (context, _) {
+                          final bool onReplyTab =
+                              videoDetailController.showReply &&
+                              videoDetailController.tabCtr.index == 1;
+                          if (onReplyTab) {
+                            return GlasmioGlassButton.icon(
+                              size: 50.0,
+                              semanticLabel: '发表评论',
+                              onTap: () {
+                                feedBack();
+                                _videoReplyController.onReply(
+                                  null,
+                                  oid: videoDetailController.aid,
+                                  replyType: _videoReplyController.replyType,
+                                  mentionItem:
+                                      _videoReplyController.mentionItem,
+                                );
+                              },
+                              child: Icon(
+                                Icons.edit_rounded,
+                                size: 20.0,
+                                color: glasmio.content,
+                              ),
                             );
                           }
-                          SmartDialog.showToast(next ? '已开启弹幕' : '已关闭弹幕');
+                          return GlasmioGlassButton.icon(
+                            size: 50.0,
+                            semanticLabel: '发弹幕',
+                            onTap: videoDetailController.showShootDanmakuSheet,
+                            onLongPress: () {
+                              final ctr =
+                                  videoDetailController.plPlayerController;
+                              final next = !ctr.enableShowDanmaku.value;
+                              ctr.enableShowDanmaku.value = next;
+                              if (!ctr.tempPlayerConf) {
+                                GStorage.setting.put(
+                                  SettingBoxKey.enableShowDanmaku,
+                                  next,
+                                );
+                              }
+                              SmartDialog.showToast(
+                                next ? '已开启弹幕' : '已关闭弹幕',
+                              );
+                            },
+                            child: Icon(
+                              Icons.add_comment_outlined,
+                              size: 20.5,
+                              color: glasmio.content,
+                            ),
+                          );
                         },
-                        child: Icon(
-                          Icons.add_comment_outlined,
-                          size: 20.5,
-                          color: glasmio.content,
-                        ),
                       ),
               ),
             ),

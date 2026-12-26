@@ -68,108 +68,93 @@ class _SeasonPanelState extends State<SeasonPanel> {
     final int total =
         _ugcSeason.sections![_sectionIndex].episodes!.length;
     return Padding(
-      padding: const EdgeInsets.only(top: 6, bottom: 4),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: const BorderRadius.all(Radius.circular(18.0)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(
-                alpha: glasmio.isDark ? 0.24 : 0.045,
-              ),
-              blurRadius: 12.0,
-              spreadRadius: -3.0,
-              offset: const Offset(0.0, 4.0),
-            ),
-          ],
-        ),
-        child: Material(
-          color: glasmio.isDark
-              ? const Color(0xFF1F1F24)
-              : const Color(0xFFF5F6FA),
-          shape: RoundedSuperellipseBorder(
-            borderRadius: const BorderRadius.all(Radius.circular(18.0)),
-            side: BorderSide(
-              color: glasmio.isDark
-                  ? Colors.white.withValues(alpha: 0.12)
-                  : Colors.black.withValues(alpha: 0.06),
-              width: 0.7,
-            ),
+      padding: const EdgeInsets.only(top: 4, bottom: 2),
+      child: Material(
+        color: glasmio.isDark
+            ? const Color(0xFF1F1F24)
+            : const Color(0xFFF3F4F8),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: const BorderRadius.all(Radius.circular(14.0)),
+          side: BorderSide(
+            color: glasmio.isDark
+                ? Colors.white.withValues(alpha: 0.10)
+                : Colors.black.withValues(alpha: 0.05),
+            width: 0.6,
           ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: widget.canTap
-                ? () => widget.showEpisodes(type: .season)
-                : null,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-              child: Row(
-                children: [
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: ShapeDecoration(
-                      color: glasmio.accent.withValues(
-                        alpha: glasmio.isDark ? 0.22 : 0.12,
-                      ),
-                      shape: GlasmioShapes.continuous(9.0),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: widget.canTap
+              ? () => widget.showEpisodes(type: .season)
+              : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+            child: Row(
+              children: [
+                Container(
+                  width: 24,
+                  height: 24,
+                  decoration: ShapeDecoration(
+                    color: glasmio.accent.withValues(
+                      alpha: glasmio.isDark ? 0.22 : 0.12,
                     ),
-                    child: Center(
-                      child: Image.asset(
-                        Assets.livingStatic,
-                        color: glasmio.accent,
-                        height: 12,
-                        cacheHeight: 12.cacheSize(context),
-                        semanticLabel: "正在播放：",
-                      ),
+                    shape: GlasmioShapes.continuous(7.5),
+                  ),
+                  child: Center(
+                    child: Image.asset(
+                      Assets.livingStatic,
+                      color: glasmio.accent,
+                      height: 11,
+                      cacheHeight: 11.cacheSize(context),
+                      semanticLabel: "正在播放：",
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    '合集 · ${_ugcSeason.title}',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: glasmio.content,
+                    ),
+                    maxLines: 1,
+                    overflow: .ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: glasmio.isDark
+                        ? Colors.white.withValues(alpha: 0.10)
+                        : Colors.white,
+                    shape: GlasmioShapes.continuous(8.0),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2.5,
+                    ),
                     child: Text(
-                      '合集 · ${_ugcSeason.title}',
+                      '${_seasonIndex + 1}/$total',
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.w600,
-                        color: glasmio.content,
-                      ),
-                      maxLines: 1,
-                      overflow: .ellipsis,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  DecoratedBox(
-                    decoration: ShapeDecoration(
-                      color: glasmio.isDark
-                          ? Colors.white.withValues(alpha: 0.10)
-                          : Colors.white,
-                      shape: GlasmioShapes.continuous(10.0),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      child: Text(
-                        '${_seasonIndex + 1}/$total',
-                        style: TextStyle(
-                          fontSize: 12.0,
-                          fontWeight: FontWeight.w600,
-                          color: glasmio.secondaryContent,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                        color: glasmio.secondaryContent,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
-                  const SizedBox(width: 4),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 18,
-                    color: glasmio.tertiaryContent,
-                    semanticLabel: '查看',
-                  ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 3),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 17,
+                  color: glasmio.tertiaryContent,
+                  semanticLabel: '查看',
+                ),
+              ],
             ),
           ),
         ),

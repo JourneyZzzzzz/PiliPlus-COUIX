@@ -22,9 +22,9 @@ abstract final class Grid {
   static final double smallCardWidth = Pref.smallCardWidth;
 
   static SliverGridDelegateWithMaxCrossAxisExtent videoCardHDelegate({
-    double mainAxisExtent = 110,
+    double mainAxisExtent = 104,
   }) => SliverGridDelegateWithMaxCrossAxisExtent(
-    mainAxisSpacing: 2,
+    mainAxisSpacing: 0,
     mainAxisExtent: mainAxisExtent,
     maxCrossAxisExtent: Grid.smallCardWidth * 2,
   );

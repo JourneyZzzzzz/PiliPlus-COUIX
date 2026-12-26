@@ -154,32 +154,34 @@ class _VideoReplyPanelState extends State<VideoReplyPanel>
                 const SliverToBoxAdapter(child: SizedBox(height: 86)),
             ],
           ),
-          fab: SlideTransition(
-            position: fabAnimation,
-            child: ViewSafeArea.bottom(
-              minRight: 16,
-              minBottom: widget.isNested ? 74 : 18,
-              child: GlasmioGlassButton.icon(
-                size: 48,
-                semanticLabel: '发表评论',
-                prominent: true,
-                onTap: () {
-                  feedBack();
-                  controller.onReply(
-                    null,
-                    oid: controller.videoCtr.aid,
-                    replyType: controller.replyType,
-                    mentionItem: controller.mentionItem,
-                  );
-                },
-                child: const Icon(
-                  Icons.edit_rounded,
-                  size: 20,
-                  color: Colors.white,
+          fab: widget.isNested
+              ? null
+              : SlideTransition(
+                  position: fabAnimation,
+                  child: ViewSafeArea.bottom(
+                    minRight: 16,
+                    minBottom: 18,
+                    child: GlasmioGlassButton.icon(
+                      size: 48,
+                      semanticLabel: '发表评论',
+                      prominent: true,
+                      onTap: () {
+                        feedBack();
+                        controller.onReply(
+                          null,
+                          oid: controller.videoCtr.aid,
+                          replyType: controller.replyType,
+                          mentionItem: controller.mentionItem,
+                        );
+                      },
+                      child: const Icon(
+                        Icons.edit_rounded,
+                        size: 20,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          ),
         ),
       ),
     );

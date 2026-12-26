@@ -221,7 +221,7 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
     }
 
     return SliverPadding(
-      padding: const .fromLTRB(Style.safeSpace, 10, Style.safeSpace, 0),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
       sliver: SliverUgcIntro(
         child: UgcIntroLayout(
           isPortrait: isPortrait,
@@ -771,7 +771,7 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
     });
 
     return Padding(
-      padding: const EdgeInsets.only(top: 4, bottom: 12),
+      padding: const EdgeInsets.only(top: 2, bottom: 8),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [

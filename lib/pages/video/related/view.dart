@@ -1,4 +1,3 @@
-import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_h.dart';
 import 'package:PiliPlus/glasmio/glasmio.dart';
@@ -36,19 +35,14 @@ class _RelatedVideoPanelState extends State<RelatedVideoPanel> with GridMixin {
       slivers: [
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              Style.safeSpace,
-              10,
-              Style.safeSpace,
-              4,
-            ),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Divider(
                   height: 0.5,
                   thickness: 0.5,
-                  color: glasmio.separator.withValues(alpha: 0.45),
+                  color: glasmio.separator.withValues(alpha: 0.35),
                 ),
                 const SizedBox(height: 12),
                 Text(
@@ -64,7 +58,7 @@ class _RelatedVideoPanelState extends State<RelatedVideoPanel> with GridMixin {
           ),
         ),
         SliverPadding(
-          padding: const EdgeInsets.only(top: 4, bottom: 104),
+          padding: const EdgeInsets.only(top: 2, bottom: 104),
           sliver: Obx(() => _buildBody(_relatedController.loadingState.value)),
         ),
       ],
