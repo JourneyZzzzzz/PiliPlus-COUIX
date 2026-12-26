@@ -16,6 +16,7 @@ import 'package:PiliPlus/common/widgets/scroll_physics.dart'
     show tabBarView, platformAlwaysClampingPhysics, platformClampingPhysics;
 import 'package:PiliPlus/common/widgets/simple_app_bar.dart';
 import 'package:PiliPlus/common/widgets/svg/play_icon.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/models/common/episode_panel_type.dart';
 import 'package:PiliPlus/models/common/pgc_episode_type.dart';
 import 'package:PiliPlus/models_new/pgc/pgc_info_model/result.dart';
@@ -578,16 +579,34 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       icon = Icons.play_arrow_rounded;
       playStat = '继续';
     }
-    final playBtn = Row(
-      spacing: 2,
-      mainAxisSize: .min,
-      children: [
-        Icon(icon, color: colorScheme.primary),
-        Text(
-          '$playStat播放',
-          style: TextStyle(color: colorScheme.primary),
+    final glasmio = _glasmio;
+    final playBtn = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 6.0),
+      decoration: ShapeDecoration(
+        color: glasmio.accent.withValues(alpha: glasmio.isDark ? 0.24 : 0.12),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: const BorderRadius.all(Radius.circular(18.0)),
+          side: BorderSide(
+            color: glasmio.accent.withValues(alpha: 0.35),
+            width: 0.6,
+          ),
         ),
-      ],
+      ),
+      child: Row(
+        spacing: 3,
+        mainAxisSize: .min,
+        children: [
+          Icon(icon, size: 18, color: glasmio.accent),
+          Text(
+            '$playStat播放',
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: glasmio.accent,
+            ),
+          ),
+        ],
+      ),
     );
     return PlayerOverlayLayout(
       onPlay: _overlayPlay,
@@ -1173,6 +1192,12 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   late ThemeData theme;
   ColorScheme get colorScheme => theme.colorScheme;
+  GlasmioColors get _glasmio =>
+      theme.extension<GlasmioColors>() ??
+      GlasmioColors.fromBrightness(
+        isDark: theme.brightness == Brightness.dark,
+        accent: theme.colorScheme.primary,
+      );
   late bool isPortrait;
   bool isWindowMode = false;
   late EdgeInsets padding;
@@ -1269,7 +1294,10 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         child: child,
       );
     }
-    child = Material(child: child);
+    child = Material(
+      color: _glasmio.groupedBackground,
+      child: child,
+    );
     return videoDetailController.plPlayerController.darkVideoPage
         ? Theme(data: theme, child: child)
         : child;
@@ -1304,19 +1332,33 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       );
     }
 
+    final glasmio = _glasmio;
     Widget tabBar() {
       final flag = !needIndicator || tabs.length == 1;
       return TabBar(
-        padding: .zero,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         dividerHeight: 0,
-        labelPadding: .zero,
+        labelPadding: const EdgeInsets.symmetric(horizontal: 10),
         dividerColor: Colors.transparent,
         controller: videoDetailController.tabCtr,
-        indicator: flag ? const BoxDecoration() : null,
-        labelColor: flag ? colorScheme.onSurface : null,
-        labelStyle:
-            TabBarTheme.of(context).labelStyle?.copyWith(fontSize: 13) ??
-            const TextStyle(fontSize: 13),
+        indicatorSize: TabBarIndicatorSize.tab,
+        splashBorderRadius: const BorderRadius.all(Radius.circular(16)),
+        indicator: flag
+            ? const BoxDecoration()
+            : BoxDecoration(
+                color: glasmio.segmentedBackground,
+                borderRadius: const BorderRadius.all(Radius.circular(16)),
+              ),
+        labelColor: glasmio.content,
+        unselectedLabelColor: glasmio.secondaryContent,
+        labelStyle: const TextStyle(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w600,
+        ),
+        unselectedLabelStyle: const TextStyle(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w500,
+        ),
         onTap: (value) {
           void animToTop() {
             if (onTap != null) {
@@ -1362,14 +1404,16 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
     return DecoratedBox(
       decoration: BoxDecoration(
+        color: glasmio.elevatedBackground,
         border: Border(
           bottom: BorderSide(
-            color: theme.dividerColor.withValues(alpha: 0.1),
+            color: glasmio.separator.withValues(alpha: 0.45),
+            width: 0.5,
           ),
         ),
       ),
       child: SizedBox(
-        height: 45,
+        height: 46,
         child: Row(
           children: [
             if (tabs.isEmpty)
@@ -1379,23 +1423,34 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                 child: Align(
                   alignment: .centerLeft,
                   child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: 96.0 * tabs.length),
+                    constraints: BoxConstraints(maxWidth: 104.0 * tabs.length),
                     child: tabBar(),
                   ),
                 ),
               ),
-            SizedBox(
-              height: 32,
-              child: TextButton(
-                style: const ButtonStyle(
-                  padding: WidgetStatePropertyAll(.zero),
-                ),
-                onPressed: videoDetailController.showShootDanmakuSheet,
-                child: Text(
-                  '发弹幕',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colorScheme.onSurfaceVariant,
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: SizedBox(
+                height: 30,
+                child: Material(
+                  color: glasmio.segmentedBackground,
+                  shape: GlasmioShapes.continuous(15.0),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: videoDetailController.showShootDanmakuSheet,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 11),
+                      child: Center(
+                        child: Text(
+                          '发弹幕',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: glasmio.secondaryContent,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -1418,19 +1473,19 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                       }
                     },
                     icon: Icon(
-                      size: 22,
+                      size: 21,
                       enableShowDanmaku
                           ? CustomIcons.dm_on
                           : CustomIcons.dm_off,
                       color: enableShowDanmaku
-                          ? colorScheme.secondary
-                          : colorScheme.outline,
+                          ? glasmio.accent
+                          : glasmio.tertiaryContent,
                     ),
                   );
                 },
               ),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 10),
           ],
         ),
       ),
@@ -1573,26 +1628,24 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   }
 
   Widget _buildSteinItem(Choice item) {
-    return FilledButton.tonal(
-      style: FilledButton.styleFrom(
-        shape: const RoundedRectangleBorder(
-          borderRadius: .all(.circular(6)),
-        ),
-        backgroundColor: theme.colorScheme.secondaryContainer.withValues(
-          alpha: 0.8,
-        ),
-        padding: const EdgeInsets.symmetric(
-          horizontal: 15,
-          vertical: 10,
-        ),
-        visualDensity: VisualDensity.compact,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    return GlasmioMediaHudPill(
+      cornerRadius: 18.0,
+      padding: const EdgeInsets.symmetric(
+        horizontal: 16,
+        vertical: 10,
       ),
-      onPressed: () {
+      onTap: () {
         ugcIntroController.onChangeEpisode(item, isStein: true);
         videoDetailController.getSteinEdgeInfo(item.id);
       },
-      child: Text(item.option!),
+      child: Text(
+        item.option!,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 13.5,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 
@@ -1716,38 +1769,64 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     );
 
     if (videoDetailController.isPlayAll) {
+      final glasmio = _glasmio;
       child = IntroLayout(
         body: child,
         playlist: Padding(
-          padding: .only(left: 12, right: 12, bottom: 12 + padding.bottom),
-          child: Material(
-            type: .transparency,
-            child: InkWell(
-              onTap: () => videoDetailController.showMediaListPanel(context),
-              borderRadius: const .all(.circular(14)),
-              child: Container(
-                height: 54,
-                padding: const .symmetric(horizontal: 16),
-                decoration: BoxDecoration(
-                  color: colorScheme.secondaryContainer.withValues(alpha: 0.95),
-                  borderRadius: const .all(.circular(14)),
+          padding: .only(left: 14, right: 14, bottom: 12 + padding.bottom),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: const BorderRadius.all(Radius.circular(20)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(
+                    alpha: glasmio.isDark ? 0.34 : 0.08,
+                  ),
+                  blurRadius: 18,
+                  spreadRadius: -3,
+                  offset: const Offset(0, 6),
                 ),
-                child: Row(
-                  spacing: 10,
-                  children: [
-                    const Icon(Icons.playlist_play, size: 24),
-                    Expanded(
-                      child: Text(
-                        videoDetailController.watchLaterTitle,
-                        style: TextStyle(
-                          color: colorScheme.onSecondaryContainer,
-                          fontWeight: .bold,
-                          letterSpacing: 0.2,
-                        ),
+              ],
+            ),
+            child: GlasmioSurface(
+              cornerRadius: 20,
+              material: GlasmioMaterialPreset.regularSmall,
+              child: Material(
+                type: .transparency,
+                child: InkWell(
+                  onTap: () => videoDetailController.showMediaListPanel(context),
+                  borderRadius: const .all(.circular(20)),
+                  child: SizedBox(
+                    height: 52,
+                    child: Padding(
+                      padding: const .symmetric(horizontal: 16),
+                      child: Row(
+                        spacing: 10,
+                        children: [
+                          Icon(
+                            Icons.playlist_play_rounded,
+                            size: 24,
+                            color: glasmio.accent,
+                          ),
+                          Expanded(
+                            child: Text(
+                              videoDetailController.watchLaterTitle,
+                              style: TextStyle(
+                                color: glasmio.content,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.1,
+                              ),
+                            ),
+                          ),
+                          Icon(
+                            Icons.keyboard_arrow_up_rounded,
+                            size: 24,
+                            color: glasmio.secondaryContent,
+                          ),
+                        ],
                       ),
                     ),
-                    const Icon(Icons.keyboard_arrow_up_rounded, size: 26),
-                  ],
+                  ),
                 ),
               ),
             ),

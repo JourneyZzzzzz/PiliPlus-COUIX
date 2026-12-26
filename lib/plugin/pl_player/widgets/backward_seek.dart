@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:material_ui/material_ui.dart';
 
 class BackwardSeekIndicator extends StatefulWidget {
@@ -48,39 +49,28 @@ class BackwardSeekIndicatorState extends State<BackwardSeekIndicator> {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        splashColor: const Color(0x44767676),
-        onTap: increment,
-        child: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [
-                Color(0x88767676),
-                Color(0x00767676),
-              ],
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-            ),
-          ),
-          alignment: Alignment.center,
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: increment,
+      child: Center(
+        child: GlasmioMediaHudPill(
+          padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               const Icon(
-                Icons.fast_rewind,
+                Icons.fast_rewind_rounded,
                 size: 24.0,
                 color: Colors.white,
               ),
-              const SizedBox(height: 8.0),
+              const SizedBox(height: 4.0),
               Text(
-                '快退${duration.inSeconds}秒',
+                '快退 ${duration.inSeconds}s',
                 style: const TextStyle(
-                  fontSize: 12.0,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
                   color: Colors.white,
+                  fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
             ],

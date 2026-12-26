@@ -6,3 +6,4 @@ export 'package:PiliPlus/glasmio/glass/glasmio_surface.dart';
 export 'package:PiliPlus/glasmio/navigation/glasmio_transitions.dart';
 export 'package:PiliPlus/glasmio/ui/glasmio_controls.dart';
 export 'package:PiliPlus/glasmio/ui/glasmio_modals.dart';
+export 'package:PiliPlus/glasmio/ui/glasmio_player.dart';

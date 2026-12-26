@@ -19,6 +19,7 @@ import 'package:PiliPlus/common/widgets/player_bar.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/audio_video_progress_bar.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/segment_progress_bar.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/models/common/sponsor_block/action_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/post_segment_model.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
@@ -481,7 +482,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
             tooltip: '超分辨率',
             requestFocus: false,
             initialValue: type,
-            color: Colors.black.withValues(alpha: 0.8),
+            color: const Color(0xD916161A),
+            shape: GlasmioShapes.small,
             itemBuilder: (context) {
               return SuperResolutionType.values
                   .map(
@@ -580,7 +582,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
             tooltip: '画面比例',
             requestFocus: false,
             initialValue: fit,
-            color: Colors.black.withValues(alpha: 0.8),
+            color: const Color(0xD916161A),
+            shape: GlasmioShapes.small,
             itemBuilder: (context) {
               return VideoFitType.values
                   .map(
@@ -620,7 +623,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
               requestFocus: false,
               initialValue: videoDetailController.currLang.value,
               onSelected: videoDetailController.setLanguage,
-              color: Colors.black.withValues(alpha: 0.8),
+              color: const Color(0xD916161A),
+              shape: GlasmioShapes.small,
               itemBuilder: (context) => [
                 const PopupMenuItem<String>(
                   height: 35,
@@ -665,7 +669,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
               tooltip: '字幕',
               requestFocus: false,
               initialValue: val,
-              color: Colors.black.withValues(alpha: 0.8),
+              color: const Color(0xD916161A),
+              shape: GlasmioShapes.small,
               itemBuilder: (context) {
                 return [
                   PopupMenuItem<int>(
@@ -1374,7 +1379,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
             },
           ),
 
-        /// 长按倍速 toast
+        /// 长按倍速 toast (Glasmio media glass pill)
         if (!isLive)
           IgnorePointer(
             ignoring: true,
@@ -1386,81 +1391,34 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                     : const Offset(0.0, 0.8),
                 child: Obx(
                   () => AnimatedOpacity(
-                    curve: Curves.easeInOut,
+                    curve: Curves.easeOutCubic,
                     opacity: plPlayerController.longPressStatus.value
                         ? 1.0
                         : 0.0,
-                    duration: const Duration(milliseconds: 150),
-                    child: Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: const BoxDecoration(
-                        color: Color(0x88000000),
-                        borderRadius: BorderRadius.all(Radius.circular(16)),
-                      ),
-                      child: Obx(
-                        () => Text(
-                          '${plPlayerController.enableAutoLongPressSpeed ? (plPlayerController.longPressStatus.value ? plPlayerController.lastPlaybackSpeed : plPlayerController.playbackSpeed) * 2 : plPlayerController.longPressSpeed}倍速中',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-
-        /// 时间进度 toast
-        if (!isLive)
-          IgnorePointer(
-            ignoring: true,
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: FractionalTranslation(
-                translation: isFullScreen
-                    ? const Offset(0.0, 1.2)
-                    : const Offset(0.0, 0.8),
-                child: Obx(
-                  () => AnimatedOpacity(
-                    curve: Curves.easeInOut,
-                    opacity:
-                        plPlayerController.isSeeking.value &&
-                            plPlayerController.hoverDx == null
-                        ? 1.0
-                        : 0.0,
-                    duration: const Duration(milliseconds: 150),
-                    child: Container(
-                      decoration: const BoxDecoration(
-                        color: Color(0x88000000),
-                        borderRadius: BorderRadius.all(Radius.circular(64)),
-                      ),
+                    duration: const Duration(milliseconds: 160),
+                    child: GlasmioMediaHudPill(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
+                        horizontal: 14.0,
+                        vertical: 7.0,
                       ),
                       child: Row(
-                        spacing: 2,
                         mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Obx(
-                            () => Text(
-                              DurationUtils.formatDuration(
-                                plPlayerController.seekPosition.value,
-                              ),
-                              style: textStyle,
-                            ),
+                          Icon(
+                            Icons.fast_forward_rounded,
+                            color: primary,
+                            size: 16.0,
                           ),
-                          const Text('/', style: textStyle),
+                          const SizedBox(width: 5.0),
                           Obx(
                             () => Text(
-                              DurationUtils.formatDuration(
-                                plPlayerController.duration.value,
+                              '${plPlayerController.enableAutoLongPressSpeed ? (plPlayerController.longPressStatus.value ? plPlayerController.lastPlaybackSpeed : plPlayerController.playbackSpeed) * 2 : plPlayerController.longPressSpeed}x 倍速中',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13.0,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: [FontFeature.tabularFigures()],
                               ),
-                              style: textStyle,
                             ),
                           ),
                         ],
@@ -1472,7 +1430,77 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
             ),
           ),
 
-        /// 音量🔊 控制条展示
+        /// 时间进度 toast (Glasmio media glass pill)
+        if (!isLive)
+          IgnorePointer(
+            ignoring: true,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: FractionalTranslation(
+                translation: isFullScreen
+                    ? const Offset(0.0, 1.2)
+                    : const Offset(0.0, 0.8),
+                child: Obx(
+                  () => AnimatedOpacity(
+                    curve: Curves.easeOutCubic,
+                    opacity:
+                        plPlayerController.isSeeking.value &&
+                            plPlayerController.hoverDx == null
+                        ? 1.0
+                        : 0.0,
+                    duration: const Duration(milliseconds: 160),
+                    child: GlasmioMediaHudPill(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14.0,
+                        vertical: 7.0,
+                      ),
+                      child: Row(
+                        spacing: 4,
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Obx(
+                            () => Text(
+                              DurationUtils.formatDuration(
+                                plPlayerController.seekPosition.value,
+                              ),
+                              style: textStyle.copyWith(
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '/',
+                            style: textStyle.copyWith(
+                              color: Colors.white.withValues(alpha: 0.55),
+                            ),
+                          ),
+                          Obx(
+                            () => Text(
+                              DurationUtils.formatDuration(
+                                plPlayerController.duration.value,
+                              ),
+                              style: textStyle.copyWith(
+                                color: Colors.white.withValues(alpha: 0.78),
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+        /// 音量🔊 控制条展示 (Glasmio volume slider capsule HUD)
         IgnorePointer(
           ignoring: true,
           child: Align(
@@ -1481,41 +1509,17 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
               () {
                 final volume = plPlayerController.volume.value;
                 return AnimatedOpacity(
-                  curve: Curves.easeInOut,
+                  curve: Curves.easeOutCubic,
                   opacity: plPlayerController.volumeIndicator.value ? 1.0 : 0.0,
-                  duration: const Duration(milliseconds: 150),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 5,
-                    ),
-                    decoration: const BoxDecoration(
-                      color: Color(0x88000000),
-                      borderRadius: BorderRadius.all(Radius.circular(64)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: <Widget>[
-                        Icon(
-                          volume == 0.0
-                              ? Icons.volume_off
-                              : volume < 0.5
-                              ? Icons.volume_down
-                              : Icons.volume_up,
-                          color: Colors.white,
-                          size: 20.0,
-                        ),
-                        const SizedBox(width: 2.0),
-                        Text(
-                          '${(volume * 100.0).round()}%',
-                          style: const TextStyle(
-                            fontSize: 13.0,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ],
-                    ),
+                  duration: const Duration(milliseconds: 160),
+                  child: GlasmioMediaMeterHud(
+                    icon: volume == 0.0
+                        ? Icons.volume_off_rounded
+                        : volume < 0.5
+                        ? Icons.volume_down_rounded
+                        : Icons.volume_up_rounded,
+                    value: volume,
+                    accentColor: Colors.white,
                   ),
                 );
               },
@@ -1523,50 +1527,29 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
           ),
         ),
 
-        /// 亮度🌞 控制条展示
+        /// 亮度🌞 控制条展示 (Glasmio brightness capsule HUD)
         IgnorePointer(
           ignoring: true,
           child: Align(
             alignment: Alignment.center,
             child: Obx(
-              () => AnimatedOpacity(
-                curve: Curves.easeInOut,
-                opacity: _brightnessIndicator.value ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 150),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 5,
+              () {
+                final brightness = _brightnessValue.value;
+                return AnimatedOpacity(
+                  curve: Curves.easeOutCubic,
+                  opacity: _brightnessIndicator.value ? 1.0 : 0.0,
+                  duration: const Duration(milliseconds: 160),
+                  child: GlasmioMediaMeterHud(
+                    icon: brightness < 1.0 / 3.0
+                        ? Icons.brightness_low_rounded
+                        : brightness < 2.0 / 3.0
+                        ? Icons.brightness_medium_rounded
+                        : Icons.brightness_high_rounded,
+                    value: brightness,
+                    accentColor: Colors.white,
                   ),
-                  decoration: const BoxDecoration(
-                    color: Color(0x88000000),
-                    borderRadius: BorderRadius.all(Radius.circular(64)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: <Widget>[
-                      Icon(
-                        _brightnessValue.value < 1.0 / 3.0
-                            ? Icons.brightness_low
-                            : _brightnessValue.value < 2.0 / 3.0
-                            ? Icons.brightness_medium
-                            : Icons.brightness_high,
-                        color: Colors.white,
-                        size: 18.0,
-                      ),
-                      const SizedBox(width: 2.0),
-                      Text(
-                        '${(_brightnessValue.value * 100.0).round()}%',
-                        style: const TextStyle(
-                          fontSize: 13.0,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+                );
+              },
             ),
           ),
         ),
@@ -1640,20 +1623,12 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                   alignment: Alignment.bottomCenter,
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 95),
-                    child: FilledButton.tonal(
-                      style: FilledButton.styleFrom(
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        backgroundColor: colorScheme.secondaryContainer
-                            .withValues(alpha: 0.8),
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.all(15),
-                        shape: const RoundedRectangleBorder(
-                          borderRadius: BorderRadius.all(
-                            Radius.circular(6),
-                          ),
-                        ),
+                    child: GlasmioMediaHudPill(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16.0,
+                        vertical: 9.0,
                       ),
-                      onPressed: () async {
+                      onTap: () async {
                         showRestoreScaleBtn.value = false;
                         final animController = AnimationController(
                           vsync: this,
@@ -1663,7 +1638,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                           Matrix4Tween(
                             begin: _transformationController.value,
                             end: Matrix4.identity(),
-                          ).chain(CurveTween(curve: Curves.easeOut)),
+                          ).chain(CurveTween(curve: Curves.easeOutCubic)),
                         );
                         void listener() {
                           _transformationController.value = anim.value;
@@ -1675,7 +1650,14 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                           ..removeListener(listener)
                           ..dispose();
                       },
-                      child: const Text('还原屏幕'),
+                      child: const Text(
+                        '还原屏幕',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 13.0,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   ),
                 )
@@ -1773,51 +1755,43 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
           buildSeekPreviewWidget(plPlayerController, () => size, () => mounted),
 
         if (isFullScreen || plPlayerController.isDesktopPip) ...[
-          // 锁
+          // 锁 (Glasmio circular glass orb)
           if (plPlayerController.showFsLockBtn)
             ViewSafeArea.only(
               right: false,
               left: !plPlayerController.removeSafeArea,
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: FractionalTranslation(
-                  translation: const Offset(1, -0.4),
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 20.0),
                   child: Obx(
                     () => Offstage(
                       offstage: !plPlayerController.showControls.value,
-                      child: DecoratedBox(
-                        decoration: const BoxDecoration(
-                          color: Color(0x45000000),
-                          borderRadius: BorderRadius.all(Radius.circular(8)),
-                        ),
-                        child: Obx(() {
-                          final controlsLock =
-                              plPlayerController.controlsLock.value;
-                          return ComBtn(
-                            tooltip: controlsLock ? '解锁' : '锁定',
-                            icon: controlsLock
-                                ? const Icon(
-                                    FontAwesomeIcons.lock,
-                                    size: 15,
-                                    color: Colors.white,
-                                  )
-                                : const Icon(
-                                    FontAwesomeIcons.lockOpen,
-                                    size: 15,
-                                    color: Colors.white,
-                                  ),
-                            onTap: () =>
-                                plPlayerController.onLockControl(!controlsLock),
-                          );
-                        }),
-                      ),
+                      child: Obx(() {
+                        final controlsLock =
+                            plPlayerController.controlsLock.value;
+                        return GlasmioMediaOrb(
+                          size: 42.0,
+                          active: controlsLock,
+                          tooltip: controlsLock ? '解锁' : '锁定',
+                          icon: Icon(
+                            controlsLock
+                                ? FontAwesomeIcons.lock
+                                : FontAwesomeIcons.lockOpen,
+                            size: 15,
+                            color: Colors.white,
+                          ),
+                          onTap: () =>
+                              plPlayerController.onLockControl(!controlsLock),
+                        );
+                      }),
                     ),
                   ),
                 ),
               ),
             ),
 
-          // 截图
+          // 截图 (Glasmio circular glass orb)
           if (plPlayerController.showFsScreenshotBtn)
             ViewSafeArea.only(
               left: false,
@@ -1825,28 +1799,23 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
               child: Obx(
                 () => Align(
                   alignment: Alignment.centerRight,
-                  child: FractionalTranslation(
-                    translation: const Offset(-1, -0.4),
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 20.0),
                     child: Offstage(
                       offstage: !plPlayerController.showControls.value,
-                      child: DecoratedBox(
-                        decoration: const BoxDecoration(
-                          color: Color(0x45000000),
-                          borderRadius: BorderRadius.all(Radius.circular(8)),
+                      child: GlasmioMediaOrb(
+                        size: 42.0,
+                        tooltip: '截图',
+                        icon: const Icon(
+                          Icons.photo_camera_rounded,
+                          size: 20,
+                          color: Colors.white,
                         ),
-                        child: ComBtn(
-                          tooltip: '截图',
-                          icon: const Icon(
-                            Icons.photo_camera,
-                            size: 20,
-                            color: Colors.white,
-                          ),
-                          onLongPress:
-                              (Platform.isAndroid || kDebugMode) && !isLive
-                              ? _screenshotWebp
-                              : null,
-                          onTap: plPlayerController.takeScreenshot,
-                        ),
+                        onLongPress:
+                            (Platform.isAndroid || kDebugMode) && !isLive
+                            ? _screenshotWebp
+                            : null,
+                        onTap: plPlayerController.takeScreenshot,
                       ),
                     ),
                   ),
@@ -1860,48 +1829,49 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
               (plPlayerController.isBuffering.value &&
                   plPlayerController.playerStatus.isPlaying)) {
             return Center(
-              child: GestureDetector(
+              child: GlasmioMediaHudPill(
+                cornerRadius: 24.0,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18.0,
+                  vertical: 14.0,
+                ),
                 onTap: plPlayerController.refreshPlayer,
-                child: Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [Colors.black26, Colors.transparent],
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Image.asset(
+                      Assets.buffering,
+                      height: 25,
+                      cacheHeight: 25.cacheSize(context),
+                      semanticLabel: "加载中",
+                      color: Colors.white,
                     ),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Image.asset(
-                        Assets.buffering,
-                        height: 25,
-                        cacheHeight: 25.cacheSize(context),
-                        semanticLabel: "加载中",
-                        color: Colors.white,
-                      ),
-                      if (plPlayerController.isBuffering.value)
-                        Obx(() {
-                          final buffered = plPlayerController.buffered.value;
-                          if (buffered == 0) {
-                            return const Text(
-                              '加载中...',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                              ),
-                            );
-                          }
-                          return Text(
-                            DurationUtils.formatDuration(buffered),
-                            style: const TextStyle(
+                    if (plPlayerController.isBuffering.value) ...[
+                      const SizedBox(height: 6.0),
+                      Obx(() {
+                        final buffered = plPlayerController.buffered.value;
+                        if (buffered == 0) {
+                          return const Text(
+                            '加载中...',
+                            style: TextStyle(
                               color: Colors.white,
                               fontSize: 12,
+                              fontWeight: FontWeight.w500,
                             ),
                           );
-                        }),
+                        }
+                        return Text(
+                          DurationUtils.formatDuration(buffered),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        );
+                      }),
                     ],
-                  ),
+                  ],
                 ),
               ),
             );

@@ -7,6 +7,7 @@ import 'package:PiliPlus/common/widgets/dialog/report.dart';
 import 'package:PiliPlus/common/widgets/dialog/simple_dialog_option.dart';
 import 'package:PiliPlus/common/widgets/icon/custom_icons.dart';
 import 'package:PiliPlus/common/widgets/marquee.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/http/danmaku.dart';
 import 'package:PiliPlus/http/danmaku_block.dart';
 import 'package:PiliPlus/http/live.dart';
@@ -255,15 +256,10 @@ class HeaderControlState extends State<HeaderControl>
       (context, setState) {
         final theme = Theme.of(context);
 
-        return Padding(
-          padding: const EdgeInsets.all(12),
-          child: Material(
-            clipBehavior: Clip.hardEdge,
-            color: theme.colorScheme.surface,
-            borderRadius: const BorderRadius.all(Radius.circular(12)),
-            child: ListView(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              children: [
+        return GlasmioPlayerSheetContainer(
+          child: ListView(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            children: [
                 ListTile(
                   dense: true,
                   onTap: () {
@@ -652,8 +648,7 @@ class HeaderControlState extends State<HeaderControl>
                 ),
               ],
             ),
-          ),
-        );
+          );
       },
     );
   }
@@ -773,18 +768,13 @@ class HeaderControlState extends State<HeaderControl>
     showBottomSheet_(
       (context, setState) {
         final theme = Theme.of(context);
-        return Padding(
-          padding: const EdgeInsets.all(12),
-          child: Material(
-            clipBehavior: Clip.hardEdge,
-            color: theme.colorScheme.surface,
-            borderRadius: const BorderRadius.all(Radius.circular(12)),
-            child: CustomScrollView(
-              slivers: [
-                SliverToBoxAdapter(
-                  child: SizedBox(
-                    height: 45,
-                    child: GestureDetector(
+        return GlasmioPlayerSheetContainer(
+          child: CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 45,
+                  child: GestureDetector(
                       onTap: () => SmartDialog.showToast(
                         '标灰画质需要bilibili会员（已是会员？请关闭无痕模式）；4k和杜比视界播放效果可能不佳',
                       ),
@@ -854,8 +844,7 @@ class HeaderControlState extends State<HeaderControl>
                 ),
               ],
             ),
-          ),
-        );
+          );
       },
     );
   }
@@ -867,18 +856,13 @@ class HeaderControlState extends State<HeaderControl>
     showBottomSheet_(
       (context, setState) {
         final theme = Theme.of(context);
-        return Padding(
-          padding: const EdgeInsets.all(12),
-          child: Material(
-            clipBehavior: Clip.hardEdge,
-            color: theme.colorScheme.surface,
-            borderRadius: const BorderRadius.all(Radius.circular(12)),
-            child: CustomScrollView(
-              slivers: [
-                const SliverToBoxAdapter(
-                  child: SizedBox(
-                    height: 45,
-                    child: Center(
+        return GlasmioPlayerSheetContainer(
+          child: CustomScrollView(
+            slivers: [
+              const SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 45,
+                  child: Center(
                       child: Text('选择音质', style: titleStyle),
                     ),
                   ),
@@ -935,8 +919,7 @@ class HeaderControlState extends State<HeaderControl>
                 ),
               ],
             ),
-          ),
-        );
+          );
       },
     );
   }
@@ -958,18 +941,13 @@ class HeaderControlState extends State<HeaderControl>
     showBottomSheet_(
       (context, setState) {
         final colorScheme = ColorScheme.of(context);
-        return Padding(
-          padding: const EdgeInsets.all(12),
-          child: Material(
-            clipBehavior: Clip.hardEdge,
-            color: colorScheme.surface,
-            borderRadius: const BorderRadius.all(Radius.circular(12)),
-            child: Column(
-              children: [
-                const SizedBox(
-                  height: 45,
-                  child: Center(
-                    child: Text('选择解码格式', style: titleStyle),
+        return GlasmioPlayerSheetContainer(
+          child: Column(
+            children: [
+              const SizedBox(
+                height: 45,
+                child: Center(
+                  child: Text('选择解码格式', style: titleStyle),
                   ),
                 ),
                 Expanded(
@@ -1005,8 +983,7 @@ class HeaderControlState extends State<HeaderControl>
                 ),
               ],
             ),
-          ),
-        );
+          );
       },
     );
   }
@@ -1198,23 +1175,18 @@ class HeaderControlState extends State<HeaderControl>
           setState(() {});
         }
 
-        return Padding(
-          padding: const EdgeInsets.all(12),
-          child: Material(
-            clipBehavior: Clip.hardEdge,
-            color: theme.colorScheme.surface,
-            borderRadius: const BorderRadius.all(Radius.circular(12)),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: SliderTheme(
-                data: sliderTheme,
-                child: ListView(
-                  padding: EdgeInsets.zero,
-                  children: [
-                    const SizedBox(
-                      height: 45,
-                      child: Center(child: Text('字幕设置', style: titleStyle)),
-                    ),
+        return GlasmioPlayerSheetContainer(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: SliderTheme(
+              data: sliderTheme,
+              child: ListView(
+                padding: EdgeInsets.zero,
+                children: [
+                  const SizedBox(
+                    height: 45,
+                    child: Center(child: Text('字幕设置', style: titleStyle)),
+                  ),
                     const SizedBox(height: 10),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1353,8 +1325,7 @@ class HeaderControlState extends State<HeaderControl>
                 ),
               ),
             ),
-          ),
-        );
+          );
       },
     )?.whenComplete(plPlayerController.putSubtitleSettings);
   }
@@ -1364,12 +1335,7 @@ class HeaderControlState extends State<HeaderControl>
     if (ctr == null) return;
     showBottomSheet_((context, setState) {
       final theme = Theme.of(context);
-      return Container(
-        margin: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
-          borderRadius: const BorderRadius.all(Radius.circular(12)),
-        ),
+      return GlasmioPlayerSheetContainer(
         child: Column(
           children: [
             Container(

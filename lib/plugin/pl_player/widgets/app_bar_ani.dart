@@ -20,31 +20,33 @@ class AppBarAni extends StatelessWidget {
   static final _topPos = Tween<Offset>(
     begin: const Offset(0.0, -1.0),
     end: Offset.zero,
-  );
+  ).chain(CurveTween(curve: Curves.easeOutCubic));
 
   static const _topDecoration = LinearGradient(
     begin: Alignment.bottomCenter,
     end: Alignment.topCenter,
+    stops: <double>[0.0, 0.55, 1.0],
     colors: <Color>[
       Colors.transparent,
-      Color(0xBF000000),
+      Color(0x4A000000),
+      Color(0xA6000000),
     ],
-    tileMode: TileMode.mirror,
   );
 
   static final _bottomPos = Tween<Offset>(
-    begin: const Offset(0, 1.2),
+    begin: const Offset(0, 1.15),
     end: Offset.zero,
-  );
+  ).chain(CurveTween(curve: Curves.easeOutCubic));
 
   static const _bottomDecoration = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
+    stops: <double>[0.0, 0.50, 1.0],
     colors: <Color>[
       Colors.transparent,
-      Color(0xBF000000),
+      Color(0x4A000000),
+      Color(0xAD000000),
     ],
-    tileMode: TileMode.mirror,
   );
 
   @override

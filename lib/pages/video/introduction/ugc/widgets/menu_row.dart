@@ -1,3 +1,4 @@
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -18,37 +19,41 @@ class ActionRowLineItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = ColorScheme.of(context);
+    final glasmio = GlasmioColors.of(context);
+    final Color bg = selectStatus
+        ? glasmio.accent.withValues(alpha: glasmio.isDark ? 0.28 : 0.14)
+        : glasmio.segmentedBackground;
+    final Color fg = selectStatus ? glasmio.accent : glasmio.secondaryContent;
+
     return Material(
-      color: selectStatus ? colorScheme.secondaryContainer : null,
-      type: selectStatus ? MaterialType.canvas : MaterialType.transparency,
-      borderRadius: const BorderRadius.all(Radius.circular(30)),
+      color: bg,
+      shape: GlasmioShapes.continuous(18.0),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: const BorderRadius.all(Radius.circular(30)),
-        onTap: () => {
-          feedBack(),
-          onTap?.call(),
+        onTap: () {
+          feedBack();
+          onTap?.call();
         },
         child: Container(
-          padding: const EdgeInsets.fromLTRB(13, 5.5, 13, 4.5),
-          decoration: BoxDecoration(
-            borderRadius: const BorderRadius.all(Radius.circular(30)),
-            border: Border.all(
-              color: selectStatus
-                  ? Colors.transparent
-                  : colorScheme.secondaryContainer,
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+          decoration: ShapeDecoration(
+            shape: RoundedSuperellipseBorder(
+              borderRadius: const BorderRadius.all(Radius.circular(18.0)),
+              side: BorderSide(
+                color: selectStatus
+                    ? glasmio.accent.withValues(alpha: 0.45)
+                    : glasmio.separator.withValues(alpha: 0.45),
+                width: 0.6,
+              ),
             ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (iconData != null)
-                Icon(
-                  iconData,
-                  size: 13,
-                  color: selectStatus
-                      ? colorScheme.onSecondaryContainer
-                      : colorScheme.outline,
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: Icon(iconData, size: 13, color: fg),
                 )
               else
                 ?icon,
@@ -56,9 +61,8 @@ class ActionRowLineItem extends StatelessWidget {
                 text!,
                 style: TextStyle(
                   fontSize: 13,
-                  color: selectStatus
-                      ? colorScheme.onSecondaryContainer
-                      : colorScheme.outline,
+                  fontWeight: selectStatus ? FontWeight.w600 : FontWeight.w500,
+                  color: fg,
                 ),
               ),
             ],
@@ -83,28 +87,32 @@ class ActionIconItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = ColorScheme.of(context);
+    final glasmio = GlasmioColors.of(context);
     return Tooltip(
       message: tooltip,
       child: Material(
-        type: .transparency,
+        color: glasmio.segmentedBackground,
         shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
           customBorder: const CircleBorder(),
-          onTap: () => {
-            feedBack(),
-            onTap(),
+          onTap: () {
+            feedBack();
+            onTap();
           },
           child: Container(
-            padding: const .all(5),
+            padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(
-              shape: .circle,
-              border: Border.all(color: colorScheme.secondaryContainer),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: glasmio.separator.withValues(alpha: 0.5),
+                width: 0.6,
+              ),
             ),
             child: Icon(
               iconData,
-              size: 20,
-              color: colorScheme.onSurfaceVariant,
+              size: 19,
+              color: glasmio.content,
             ),
           ),
         ),

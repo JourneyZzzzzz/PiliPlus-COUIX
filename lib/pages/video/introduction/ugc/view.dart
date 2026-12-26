@@ -15,6 +15,7 @@ import 'package:PiliPlus/common/widgets/scroll_physics.dart'
 import 'package:PiliPlus/common/widgets/selection_text.dart';
 import 'package:PiliPlus/common/widgets/stat/stat.dart';
 import 'package:PiliPlus/common/widgets/translucent_column.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/http/sponsor_block.dart';
 import 'package:PiliPlus/models_new/video/video_ai_conclusion/model_result.dart';
 import 'package:PiliPlus/models_new/video/video_detail/data.dart';
@@ -457,11 +458,25 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
   }
 
   Widget actionGrid(bool isLoading, VideoStat? stat) {
-    return SizedBox(
-      height: 48,
-      child: Row(
-        crossAxisAlignment: .start,
-        children: [
+    final glasmio = GlasmioColors.of(context);
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: glasmio.elevatedBackground,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: const BorderRadius.all(Radius.circular(20.0)),
+          side: BorderSide(
+            color: glasmio.separator.withValues(alpha: 0.5),
+            width: 0.5,
+          ),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 6.0),
+        child: SizedBox(
+          height: 50,
+          child: Row(
+            crossAxisAlignment: .center,
+            children: [
           Obx(
             () => ActionItem(
               animation: introController.tripleAnimation,
@@ -536,7 +551,9 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
             semanticsLabel: '分享',
             text: !isLoading ? NumUtils.numFormat(stat!.share!) : null,
           ),
-        ],
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -711,29 +728,45 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
         ),
       );
     }
-    return Row(
-      children: [
-        Expanded(
-          child: Align(
-            alignment: .centerLeft,
-            child: _buildAvatar(
-              () {
-                if (mid != null) {
-                  feedBack();
-                  if (!isPortrait && introController.horizontalMemberPage) {
-                    widget.onShowMemberPage(mid);
-                  } else {
-                    Get.toNamed(
-                      '/member?mid=$mid&from_view_aid=${videoDetailCtr.aid}',
-                    );
-                  }
-                }
-              },
-            ),
+    final glasmio = GlasmioColors.of(context);
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: glasmio.elevatedBackground,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: const BorderRadius.all(Radius.circular(20.0)),
+          side: BorderSide(
+            color: glasmio.separator.withValues(alpha: 0.5),
+            width: 0.5,
           ),
         ),
-        followButton(context),
-      ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 8.0),
+        child: Row(
+          children: [
+            Expanded(
+              child: Align(
+                alignment: .centerLeft,
+                child: _buildAvatar(
+                  () {
+                    if (mid != null) {
+                      feedBack();
+                      if (!isPortrait && introController.horizontalMemberPage) {
+                        widget.onShowMemberPage(mid);
+                      } else {
+                        Get.toNamed(
+                          '/member?mid=$mid&from_view_aid=${videoDetailCtr.aid}',
+                        );
+                      }
+                    }
+                  },
+                ),
+              ),
+            ),
+            followButton(context),
+          ],
+        ),
+      ),
     );
   }
 

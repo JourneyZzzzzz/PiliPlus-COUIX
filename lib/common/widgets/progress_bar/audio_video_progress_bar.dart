@@ -750,18 +750,22 @@ class RenderProgressBar extends RenderBox implements MouseTrackerAnnotation {
     );
   }
 
+  double get _effectiveBarHeight =>
+      _userIsDraggingThumb ? max(_barHeight * 1.65, 6.0) : _barHeight;
+
   void _drawBar({
     required Canvas canvas,
     required Size availableSize,
     required double widthProportion,
     required Color color,
   }) {
+    final double h = _effectiveBarHeight;
     final baseBarPaint = Paint()
       ..color = color
       ..strokeCap = StrokeCap.round
-      ..strokeWidth = _barHeight;
-    final capRadius = _barHeight / 2;
-    final adjustedWidth = availableSize.width - barHeight;
+      ..strokeWidth = h;
+    final capRadius = h / 2;
+    final adjustedWidth = max(0.0, availableSize.width - h);
     final dx = widthProportion * adjustedWidth + capRadius;
     final dy = availableSize.height / 2;
     final startPoint = Offset(capRadius, dy);
@@ -770,22 +774,72 @@ class RenderProgressBar extends RenderBox implements MouseTrackerAnnotation {
   }
 
   void _drawThumb(Canvas canvas, Size localSize) {
-    final thumbPaint = Paint()..color = thumbColor;
-    final barCapRadius = _barHeight / 2;
-    final availableWidth = localSize.width - _barHeight;
+    final double h = _effectiveBarHeight;
+    final barCapRadius = h / 2;
+    final availableWidth = max(0.0, localSize.width - h);
     var thumbDx = _thumbValue * availableWidth + barCapRadius;
     if (!_thumbCanPaintOutsideBar) {
       thumbDx = thumbDx.clamp(_thumbRadius, localSize.width - _thumbRadius);
     }
     final center = Offset(thumbDx, localSize.height / 2);
+
+    // Glasmio iOS 27 SliderThumb: while scrubbing, morph into a lifted
+    // crystal-glass capsule lens with specular rim and soft elevation shadow.
     if (_userIsDraggingThumb && _paintThumbGlow) {
-      final thumbGlowPaint = Paint()..color = thumbGlowColor;
-      canvas.drawCircle(center, thumbGlowRadius, thumbGlowPaint);
+      final double pillW = max(_thumbRadius * 3.1, 22.0);
+      final double pillH = max(_thumbRadius * 2.0, 14.0);
+      final rect = Rect.fromCenter(center: center, width: pillW, height: pillH);
+      final rrect = RRect.fromRectAndRadius(rect, Radius.circular(pillH * 0.5));
+
+      canvas
+        ..drawRRect(
+          rrect.shift(const Offset(0.0, 2.5)),
+          Paint()
+            ..color = const Color(0x40000000)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5.0),
+        )
+        ..drawRRect(
+          rrect,
+          Paint()..color = const Color(0x52FFFFFF),
+        )
+        ..drawRRect(
+          rrect,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.25
+            ..color = const Color(0xE6FFFFFF),
+        );
+      return;
     }
-    // else if (_hoverDx != null) {
-    //   _drawHoverIndicator(canvas, localSize, _hoverDx!, thumbPaint);
-    // }
-    canvas.drawCircle(center, thumbRadius, thumbPaint);
+
+    // Resting state: clean luminous white-rimmed pill thumb (docs/native-materials.md).
+    if (_thumbRadius >= 4.0) {
+      final rrect = RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: center,
+          width: _thumbRadius * 2.15,
+          height: _thumbRadius * 1.65,
+        ),
+        Radius.circular(_thumbRadius * 0.85),
+      );
+      canvas
+        ..drawRRect(
+          rrect.shift(const Offset(0.0, 1.0)),
+          Paint()
+            ..color = const Color(0x38000000)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
+        )
+        ..drawRRect(rrect, Paint()..color = Colors.white)
+        ..drawRRect(
+          rrect.deflate(0.35),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.6
+            ..color = thumbColor.withValues(alpha: 0.25),
+        );
+    } else {
+      canvas.drawCircle(center, thumbRadius, Paint()..color = thumbColor);
+    }
   }
 
   static const _kIndicatorX = 6.0;
