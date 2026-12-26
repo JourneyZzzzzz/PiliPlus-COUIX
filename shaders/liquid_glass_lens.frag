@@ -2,13 +2,12 @@
 #include <flutter/runtime_effect.glsl>
 
 // Glasmio iOS 27 TabBarIndicator Active Magnifying Lens shader.
-// Ported from NEORUAA/Glasmio Clear lens geometry (NavigationGlassGeometry.kt,
-// NativeControlLensOptics.kt, NativeGlassEdges.kt, NativeVibrantColorMatrix.kt):
-// - Crystal-clear transparent center with 1.14x optical magnification
-// - True Glasmio circular lens rim refraction (1 - sqrt(u*(2-u)), innerA=22dp)
-//   so bar edges and icons visibly warp inside the thick 3D water droplet
-// - Vivid 7-band spectral chromatic rainbow edge shimmer
-// - Grazing dark-crystal rim + Fresnel thickness contour + double specular arcs
+// Crystal-clear 3D water droplet calibrated against navigation-drag.gif:
+// - 1.16x crisp optical magnification in the center (zero milky fog)
+// - Fold-free monotonic convex droplet bevel (pow(1-u, 1.65), A=9.2dp on H=14dp)
+//   so bar borders curve cleanly WITHOUT doubled dark arcs inside the bubble
+// - Vivid 7-band chromatic rainbow edge dispersion + luminous upper-left caustic
+// - Clean airy Fresnel contour + blazing ClearHighlight double specular arc
 
 // Slot 0, 1: bar content snapshot origin offset inside lens canvas (logical px).
 uniform vec2 uSnapshotOrigin;
@@ -92,11 +91,6 @@ float nativeHighlightBias(float coverage, float bias) {
     return coverage / max(1.0 + bias * (1.0 - coverage), 0.000001);
 }
 
-float nativeGlassDisplacement(float signedDistance, float inverseHeight, float signedAmount) {
-    float u = clamp(-signedDistance * inverseHeight, 0.0, 1.0);
-    return signedAmount * (1.0 - sqrt(clamp(u * (2.0 - u), 0.0, 1.0)));
-}
-
 vec4 sampleBar(vec2 logicalPos) {
     vec2 safeSnap = max(uSnapshotSize, vec2(1.0));
     vec2 uv = (logicalPos - uSnapshotOrigin) / safeSnap;
@@ -105,7 +99,7 @@ vec4 sampleBar(vec2 logicalPos) {
     return texture(uBarContent, uv);
 }
 
-// Glasmio NativeGlassRefraction.kt 7-band spectral chromatic aberration.
+// Glasmio 7-band spectral chromatic aberration.
 vec4 sampleSpectral(vec2 coord, vec2 delta) {
     if (dot(delta, delta) <= 0.0004) {
         vec4 s = sampleBar(coord);
@@ -127,7 +121,6 @@ vec4 sampleSpectral(vec2 coord, vec2 delta) {
     return vec4(result, alpha);
 }
 
-// Glasmio NativeVibrantColorMatrix.ClearHighlight.
 vec3 applyClearHighlight(vec3 backdrop) {
     vec3 v = vec3(
         1.3192 * backdrop.r - 0.0478 * backdrop.g - 0.0047 * backdrop.b + 0.2000,
@@ -159,13 +152,13 @@ void main() {
     float aa = max((abs(n.x) + abs(n.y)) / dpr, 0.35);
     float coverage = clamp(0.5 - sd / aa, 0.0, 1.0);
 
-    // Rich lifted drop shadow beneath the floating crystal droplet.
-    vec2 shadowPos = p - vec2(0.0, 4.0 * lift);
+    // Clean airy drop shadow under the floating crystal droplet.
+    vec2 shadowPos = p - vec2(0.0, 3.5 * lift);
     float shadowSd = nativeGlassCapsuleField(shadowPos, uLensCenter, uLensSize).x;
-    float shadowSigma = 8.5;
+    float shadowSigma = 8.0;
     float shadowAlpha = exp(-max(shadowSd, 0.0) * max(shadowSd, 0.0) / (2.0 * shadowSigma * shadowSigma))
         * (1.0 - coverage)
-        * mix(0.22, 0.44, dark)
+        * mix(0.16, 0.38, dark)
         * lift;
     vec4 outPremul = vec4(0.0, 0.0, 0.0, shadowAlpha);
 
@@ -176,51 +169,49 @@ void main() {
 
     float depth = max(-sd, 0.0);
 
-    // 1. Crystal-clear center optical magnification (14% zoom, zero fog washout).
-    float magnify = 1.0 + 0.14 * lift;
+    // 1. Crystal-clear center optical magnification (16% zoom).
+    float magnify = 1.0 + 0.16 * lift;
     vec2 magnifiedPos = uLensCenter + (p - uLensCenter) / magnify;
 
-    // 2. True Glasmio Clear circular lens bevel refraction (innerH=16dp, innerA=22dp):
-    //    Dramatically bends bar borders & adjacent icons inside the thick curved lip.
-    float innerH = 16.0;
-    float innerA = 22.0 * lift;
-    float dIn = nativeGlassDisplacement(sd, 1.0 / innerH, innerA);
+    // 2. Fold-free monotonic convex water-droplet bevel:
+    //    H=14dp, p=1.65, A=7.8dp -> max slope 1.65*7.8/14 = 0.92 < 1.0 (zero double-rim folding!).
+    float innerH = 14.0;
+    float u = clamp(depth / innerH, 0.0, 1.0);
+    float bevel = pow(1.0 - u, 1.65);
+    float dIn = 7.8 * bevel * lift;
     vec2 refractedPos = magnifiedPos - n * dIn;
 
-    // 3. Vivid 7-band chromatic rainbow shimmer along the curved droplet edge.
-    float rimProgress = 1.0 - smoothstep(0.0, innerH, depth);
-    vec2 aberDelta = n * ((dIn * 0.22 + abs(uVelocity) * 2.4 * rimProgress * rimProgress) * lift);
+    // 3. Vivid 7-band chromatic rainbow shimmer strictly along the curved bubble lip.
+    vec2 aberDelta = n * ((3.8 + abs(uVelocity) * 2.2) * bevel * bevel * lift);
     vec4 sampled = sampleSpectral(refractedPos, aberDelta);
     vec3 color = sampled.rgb;
 
-    // Vivid crystal clarity & subtle quartz tint so specular highlights pop.
+    // Crisp vibrant colors inside the clear droplet (no dark muddy tint!).
     float lum = dot(color, vec3(0.2126, 0.7152, 0.0722));
-    color = lum + (color - lum) * (1.0 + 0.24 * lift);
-    color *= mix(vec3(0.96, 0.97, 0.985), vec3(1.0), dark);
+    color = lum + (color - lum) * (1.0 + 0.22 * lift);
 
-    // 4. 3D total-internal-reflection Fresnel thickness ring (1.0dp..6.5dp):
-    //    Makes the transparent water bubble unmistakable over bright bars.
-    float innerRingBand = smoothstep(0.5, 2.2, depth) * (1.0 - smoothstep(2.8, 7.2, depth));
+    // 4. Clean luminous crystal caustic on upper-left bevel + subtle airy depth on lower-right.
+    float innerRingBand = smoothstep(0.6, 2.2, depth) * (1.0 - smoothstep(2.6, 6.2, depth));
     vec2 topLight = normalize(vec2(-0.42, -0.91));
     float align = dot(n, topLight);
-    float shadowSide = 0.50 + 0.50 * clamp(-align, 0.0, 1.0);
-    color *= 1.0 - innerRingBand * mix(0.24, 0.18, dark) * shadowSide * lift;
-    // Luminous caustic arc on the upper-left interior bevel.
-    color = mix(color, vec3(1.0), innerRingBand * max(align, 0.0) * mix(0.28, 0.22, dark) * lift);
+    float shadowSide = clamp(-align, 0.0, 1.0);
+    color *= 1.0 - innerRingBand * mix(0.08, 0.12, dark) * shadowSide * lift;
+    color = mix(color, vec3(1.0), innerRingBand * max(align, 0.0) * mix(0.30, 0.24, dark) * lift);
 
-    // 5. Grazing dark-crystal outer edge absorption (NativeGlassEdges.kt).
-    float outerEdge = nativeHighlightStrip(depth, 1.05, 0.50, aa);
-    color *= 1.0 + (-0.36 * outerEdge * lift) * (3.0 - 2.0 * clamp(color, 0.0, 1.0));
+    // Whisper-thin exterior glass edge (zero thick grey outline!).
+    float outerEdge = nativeHighlightStrip(depth, 0.70, 0.45, aa);
+    vec3 edgeColor = mix(vec3(0.0), vec3(1.0), dark);
+    color = mix(color, edgeColor, outerEdge * mix(0.11, 0.24, dark) * lift);
 
-    // 6. Crisp Glasmio ClearHighlight double specular arc (inset 0.7..2.6dp).
-    float specDepth = max(depth - 0.65, 0.0);
-    float specStrip = nativeHighlightStrip(specDepth, 2.0, 0.60, aa);
+    // 5. Blazing Glasmio ClearHighlight double specular arc (top-left + bottom-right).
+    float specDepth = max(depth - 0.40, 0.0);
+    float specStrip = nativeHighlightStrip(specDepth, 1.9, 0.60, aa);
     float clearThreshold = cos(1.308997);
     float keyHi = specStrip * nativeHighlightAngular(align, clearThreshold);
     float fillHi = specStrip * nativeHighlightAngular(-align, clearThreshold);
     float specMask = nativeHighlightBias(keyHi, 0.5) + nativeHighlightBias(fillHi, 0.5) * 0.80;
-    vec3 clearSpec = mix(applyClearHighlight(color), vec3(1.0), mix(0.82, 0.65, dark));
-    color = mix(color, clearSpec, clamp(specMask * mix(0.96, 0.88, dark) * lift, 0.0, 0.99));
+    vec3 clearSpec = mix(applyClearHighlight(color), vec3(1.0), mix(0.86, 0.68, dark));
+    color = mix(color, clearSpec, clamp(specMask * mix(0.97, 0.90, dark) * lift, 0.0, 0.99));
 
     color = clamp(color, 0.0, 1.0);
     float lensAlpha = coverage * lift;

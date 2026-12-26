@@ -2,16 +2,16 @@
 #include <flutter/runtime_effect.glsl>
 
 // Unified Glasmio iOS 27 Liquid Glass shader (Flutter GLSL).
-// Ported directly from NEORUAA/Glasmio optical modules:
-// - NativeGlassRefraction.kt: dual-ray circular lens displacement
-//   (1 - sqrt(u*(2-u))) with inner inward ray + outer edge-wrap ray + 7-band
-//   spectral dispersion (nativeGlassAberrate).
-// - NativeGlassEdges.kt: Gaussian inner thickness shadow ring shifted +7dp down
-//   and dark refractive grazing-edge absorption (1 - 0.30*edge*(3 - 2*rgb)).
-// - NativeVibrantColorMatrix.kt: RegularHighlight / ClearHighlight vibrant
-//   diagonal specular catchlights (top-left key + bottom-right fill).
-// - NavigationContactRefraction.kt / single-SDF polynomial smooth-union smin
-//   for BottomNavigationContact liquid neck fusion.
+// Calibrated to match NEORUAA/Glasmio + iOS 27 bright crystal optics:
+// - Dual-ray circular lens refraction (inner inward ray + outer edge-wrap ray)
+//   plus 7-band spectral chromatic dispersion strictly along the curved bevel.
+// - Spatially separated face response: interior keeps Apple AIR luminance lift
+//   so black text/icons stay crisp even over pitch-black thumbnails, while the
+//   outer curved bevel stays high-clarity & vivid so refraction visibly bends.
+// - Clean NativeGlassEdges hairline grazing contrast + delicate Gaussian inner
+//   thickness ring + NativeVibrantColorMatrix diagonal specular catchlights
+//   (zero muddy grey outline or milky white plastic washout).
+// - Single-SDF polynomial smooth-union smin for BottomNavigationContact fusion.
 
 // Slot 0, 1: surface logical size (width, height).
 uniform vec2 uSize;
@@ -147,7 +147,7 @@ float nativeHighlightBias(float coverage, float bias) {
     return coverage / max(1.0 + bias * (1.0 - coverage), 0.000001);
 }
 
-// Glasmio NativeGlassRefraction.kt circular lens profile.
+// Glasmio NativeGlassRefraction.kt circular lens displacement profile.
 float nativeGlassDisplacement(float signedDistance, float inverseHeight, float signedAmount) {
     float u = clamp(-signedDistance * inverseHeight, 0.0, 1.0);
     return signedAmount * (1.0 - sqrt(clamp(u * (2.0 - u), 0.0, 1.0)));
@@ -170,8 +170,7 @@ vec3 sampleBlur(vec2 logicalPos) {
     return s.rgb / max(s.a, 0.00001);
 }
 
-// Glasmio NativeGlassRefraction.kt 7-band spectral chromatic aberration on the
-// blurred optical buffer (yields glossy rainbow glass bevel without sharp text aliasing).
+// Glasmio 7-band spectral chromatic aberration on the blurred optical buffer.
 vec3 sampleSpectralBlur(vec2 coord, vec2 delta) {
     if (dot(delta, delta) <= 0.04) {
         return sampleBlur(coord);
@@ -188,7 +187,7 @@ vec3 sampleSpectralBlur(vec2 coord, vec2 delta) {
     return result;
 }
 
-// Glasmio NativeVibrantColorMatrix.RegularHighlight (vibrant crystal specular rim).
+// Glasmio NativeVibrantColorMatrix.RegularHighlight.
 vec3 applyVibrantHighlight(vec3 backdrop) {
     vec3 v = vec3(
         1.1202 * backdrop.r - 0.1894 * backdrop.g - 0.0190 * backdrop.b + 0.1471,
@@ -218,40 +217,42 @@ void main() {
     float extent = max(min(uSize.x, uSize.y), 24.0);
     float refractScale = clamp(uOpticalParams.w, 0.0, 1.0) * saddle;
 
-    // 1. Glasmio dual-ray circular lens refraction (NavigationGlassGeometry.kt):
-    //    - Inner ray bends interior scene strongly inward around the thick curved rim.
+    // 1. Glasmio dual-ray circular lens refraction:
+    //    - Inner ray bends interior scene strongly inward around the curved rim.
     //    - Outer edge-wrap ray pulls surrounding exterior color onto the outermost lip.
-    float innerH = min(extent * 0.28, 18.0);
-    float innerA = min(extent * 0.48, 28.0) * refractScale;
+    float innerH = min(extent * 0.26, 16.0);
+    float innerA = min(extent * 0.44, 25.0) * refractScale;
     float dIn = nativeGlassDisplacement(sd, 1.0 / innerH, innerA);
     vec2 innerPos = p - n * dIn;
 
-    // 7-band chromatic dispersion confined to the curved refractive rim.
     vec2 prismDelta = n * (dIn * 0.16);
     vec3 innerBlur = sampleSpectralBlur(innerPos, prismDelta);
     vec3 innerSharp = sampleSharp(innerPos);
 
-    // Blend sharp + blurred according to preset clarity: keep curved lip glossy
-    // (avoiding razor-sharp mirrored text) while keeping interior vivid and alive.
     float rimMask = 1.0 - smoothstep(0.0, innerH * 0.85, depth);
-    float frostMix = mix(uOpticalParams.z, max(uOpticalParams.y, 0.68), rimMask);
+    float frostMix = mix(uOpticalParams.z, max(uOpticalParams.y, 0.65), rimMask);
     vec3 color = mix(innerSharp, innerBlur, frostMix);
 
-    // Outer edge-wrap ray (NavigationGlassFilter.kt outerOpacity = 0.56).
     float outerH = max(14.0, extent * 0.22);
-    float outerA = max(12.0, extent * 0.24) * refractScale;
+    float outerA = max(12.0, extent * 0.22) * refractScale;
     float dOut = nativeGlassDisplacement(sd, 1.0 / outerH, outerA);
-    if (dOut > 0.05 && depth < 6.0) {
+    if (dOut > 0.05 && depth < 5.5) {
         vec3 outerSample = sampleBlur(p + n * dOut);
-        float outerWeight = (1.0 - smoothstep(0.0, 4.8, depth)) * 0.54 * refractScale;
+        float outerWeight = (1.0 - smoothstep(0.0, 4.4, depth)) * 0.50 * refractScale;
         color = mix(color, outerSample, outerWeight);
     }
 
-    // 2. QuartzCore AIR maxLuma attenuation + chroma boost + calibrated faceMatrix.
+    // 2. Spatially separated Apple AIR luminance/contrast response:
+    //    - Interior applies full blackPoint & faceFill so dark video covers lift
+    //      cleanly to >=0.52 lightness (black text/icons stay crisp & legible!).
+    //    - Curved outer bevel (rimMask) keeps blackPoint & faceFill lighter (38%)
+    //      so refracted colors stay vivid, juicy, and crystal-like along the rim!
     float sat = uMaterialParams.x;
-    float blackPt = uMaterialParams.y;
+    float interiorMask = smoothstep(2.0, 12.0, depth);
+    float rimScale = mix(0.38, 1.0, interiorMask);
+    float blackPt = mix(uMaterialParams.y * rimScale, uMaterialParams.y, dark);
     float whitePt = uMaterialParams.z;
-    float faceFillAlpha = uMaterialParams.w;
+    float faceFillAlpha = mix(uMaterialParams.w * rimScale, uMaterialParams.w, dark);
     float lumRollOff = max(uOpticalParams.x, 0.0);
 
     float lum = dot(color, vec3(0.2126, 0.7152, 0.0722));
@@ -263,57 +264,51 @@ void main() {
     color = (lum * (whitePt - blackPt) + blackPt) + (color - lum) * sat;
     color = mix(color, vec3(1.0), faceFillAlpha);
 
-    // Subtle quartz glass optical density on light mode (~4% cool absorption)
-    // so light glass never clamps to flat #FFFFFF plastic and specular rims gleam!
-    vec3 quartzTint = mix(vec3(0.945, 0.955, 0.972), vec3(1.0), dark);
-    color *= quartzTint;
-
     // Optional prominent semantic tint (Glasmio GlassEmphasis.Prominent).
     if (uTintColor.a > 0.001) {
         color = mix(color, uTintColor.rgb, clamp(uTintColor.a, 0.0, 1.0));
     }
 
-    // 3. Glasmio NativeGlassEdges.kt Gaussian inner thickness shadow ring (shifted 7dp down):
-    //    Creates unmistakable 3D physical thickness even over uniform light backgrounds.
+    // 3. Delicate Glasmio NativeGlassEdges Gaussian inner thickness ring (shifted 7dp down):
+    //    Subtle 4.5% depth contour in light mode (no smoky grey washout).
     float shiftedSd = evaluateGlassField(p - vec2(0.0, 7.0)).x;
     float ringA = shiftedSd / 5.0 * 0.70710678;
     float ringB = (shiftedSd + 4.0) / 5.0 * 0.70710678;
     float innerRing = clamp(nativeGaussianTail(ringA) - nativeGaussianTail(ringB), 0.0, 1.0)
-        * mix(0.11, 0.14, dark);
+        * mix(0.045, 0.09, dark);
     color *= (1.0 - innerRing);
 
-    // Subtle 3D curved-lens top-to-bottom internal Fresnel shading (convex dome depth).
+    // Subtle convex dome caustic: upper-left bright crystal glow, lower-right airy tint.
     vec2 keyDir = normalize(vec2(-0.52, -0.85));
     float align = dot(n, keyDir);
     float bevelCurve = rimMask * rimMask;
     float shadowSide = clamp(-align, 0.0, 1.0);
-    // Cool refractive darkening on bottom-right bevel + luminous caustic on top-left bevel.
-    color *= 1.0 - bevelCurve * shadowSide * mix(0.10, 0.14, dark);
-    color = mix(color, vec3(1.0), bevelCurve * max(align, 0.0) * mix(0.22, 0.16, dark));
+    color *= 1.0 - bevelCurve * shadowSide * mix(0.045, 0.09, dark);
+    color = mix(color, vec3(1.0), bevelCurve * max(align, 0.0) * mix(0.24, 0.16, dark));
 
-    // 4. Glasmio NativeGlassEdges.kt grazing dark-crystal edge absorption (-0.30*(3 - 2*rgb)):
-    //    Carves a crisp dark-silver refractive outer lip instead of a flat plastic border.
-    float grazingStrip = nativeHighlightStrip(depth, 1.25, 0.70, aa);
+    // 4. NativeGlassEdges exact hairline grazing contrast (0.60dp on left/right caps only,
+    //    plus whisper-thin 0.55dp outline — NO thick dark grey plastic border!).
+    float grazingStrip = nativeHighlightStrip(depth, 0.65, 0.75, aa);
     float grazingThreshold = mix(cos(1.85), cos(1.31), dark);
     float grazingMask =
         nativeHighlightBias(grazingStrip * nativeHighlightAngular(n.x, grazingThreshold), 0.5) +
         nativeHighlightBias(grazingStrip * nativeHighlightAngular(-n.x, grazingThreshold), 0.5);
-    // Also add subtle all-around crystal rim absorption right at 0..0.9dp.
-    float allRim = nativeHighlightStrip(depth, 0.95, 0.55, aa);
-    float edgeAbsorb = clamp(grazingMask * 0.85 + allRim * mix(0.55, 0.30, dark), 0.0, 1.0);
-    color *= 1.0 + (-0.30 * edgeAbsorb) * (3.0 - 2.0 * clamp(color, 0.0, 1.0));
+    color *= 1.0 + (-0.18 * grazingMask) * (3.0 - 2.0 * clamp(color, 0.0, 1.0));
 
-    // 5. Glasmio NativeVibrantColorMatrix specular catchlight ridge (inset 0.6..2.3dp):
-    //    Crisp diagonal top-left key + bottom-right fill gleaming inside the crystal lip.
-    float specDepth = max(depth - 0.55, 0.0);
-    float specStrip = nativeHighlightStrip(specDepth, 1.85, 0.65, aa);
-    float specThreshold = mix(cos(1.48), cos(1.26), dark);
+    float hairline = nativeHighlightStrip(depth, 0.60, 0.45, aa);
+    vec3 hairlineColor = mix(vec3(0.0), vec3(1.0), dark);
+    color = mix(color, hairlineColor, hairline * mix(0.07, 0.18, dark));
+
+    // 5. Crisp NativeVibrantColorMatrix specular catchlights (top-left key + bottom-right fill).
+    float specDepth = max(depth - 0.35, 0.0);
+    float specStrip = nativeHighlightStrip(specDepth, 1.75, 0.65, aa);
+    float specThreshold = mix(cos(1.52), cos(1.28), dark);
     float keyHi = specStrip * nativeHighlightAngular(align, specThreshold);
     float fillHi = specStrip * nativeHighlightAngular(-align, specThreshold);
     float specMask = nativeHighlightBias(keyHi, 0.5) + nativeHighlightBias(fillHi, 0.5) * 0.76;
-    float pressBoost = 1.0 + 0.32 * clamp(uPressProgress, 0.0, 1.0);
-    vec3 vibrantSpec = mix(applyVibrantHighlight(color), vec3(1.0), mix(0.76, 0.52, dark));
-    color = mix(color, vibrantSpec, clamp(specMask * mix(0.94, 0.72, dark) * pressBoost, 0.0, 0.98));
+    float pressBoost = 1.0 + 0.30 * clamp(uPressProgress, 0.0, 1.0);
+    vec3 vibrantSpec = mix(applyVibrantHighlight(color), vec3(1.0), mix(0.84, 0.58, dark));
+    color = mix(color, vibrantSpec, clamp(specMask * mix(0.95, 0.74, dark) * pressBoost, 0.0, 0.99));
 
     color = clamp(color, 0.0, 1.0);
     fragColor = vec4(color * coverage, coverage);

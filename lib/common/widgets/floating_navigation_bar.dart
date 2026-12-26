@@ -106,8 +106,8 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
   );
   final GlasmioSpring1D _contactSpring = GlasmioSpring1D.fromResponse(
     value: 0.0,
-    dampingRatio: 0.78,
-    response: 0.24,
+    dampingRatio: 0.80,
+    response: 0.16,
     tolerance: 0.001,
   );
   final GlasmioSpring1D _searchPressSpring = GlasmioSpring1D.fromResponse(
@@ -212,10 +212,10 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
         _collapseSpring.value < 0.25 &&
         (_isDragging || _isPointerDown)) {
       final double edgeIdx = widget.destinations.length - 1.0;
-      final double proximity = ((_posSpring.value - (edgeIdx - 0.60)) / 0.55)
+      final double proximity = ((_posSpring.value - (edgeIdx - 0.65)) / 0.55)
           .clamp(0.0, 1.0);
       _contactSpring.target =
-          proximity * (_isDragging ? 1.0 : 0.65) * _liftSpring.value.clamp(0.0, 1.0);
+          proximity * (_isDragging ? 1.0 : 0.75) * _liftSpring.value.clamp(0.0, 1.0);
     } else {
       _contactSpring.target = 0.0;
     }
@@ -522,10 +522,10 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
         expandedGap + (compactGap - expandedGap) * collapseT;
     final double contactScale = contact * (1.0 - collapseT);
     final double currentGap = showSearchOrb
-        ? math.max(4.5, baseGap - 7.5 * contactScale)
+        ? math.max(2.5, baseGap - 9.5 * contactScale)
         : 0.0;
     final double unionSmoothness = (showSearchOrb && !reduced)
-        ? 24.0 * contactScale
+        ? 36.0 * contactScale
         : 0.0;
 
     final double rowWidth = showSearchOrb
