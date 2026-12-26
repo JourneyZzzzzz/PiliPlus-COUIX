@@ -1923,11 +1923,7 @@ class HeaderControlState extends State<HeaderControl>
             ),
             const SizedBox(width: 10),
           ],
-          if (timeBatteryWidgets.isNotEmpty)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: timeBatteryWidgets,
-            ),
+          ...timeBatteryWidgets,
         ],
       ),
     );
