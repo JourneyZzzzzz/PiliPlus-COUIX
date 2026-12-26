@@ -165,14 +165,9 @@ abstract final class ThemeUtils {
           fontFamily: fontFamily,
         ),
         indicatorSize: TabBarIndicatorSize.tab,
-        indicatorPadding: const EdgeInsets.symmetric(
-          horizontal: 3,
-          vertical: 6,
-        ),
         labelPadding: const EdgeInsets.symmetric(horizontal: 14),
-        indicator: BoxDecoration(
+        indicator: GlasmioTabPillIndicator(
           color: glasmio.segmentedBackground,
-          borderRadius: const BorderRadius.all(Radius.circular(18)),
         ),
         splashBorderRadius: const BorderRadius.all(Radius.circular(18)),
       ),

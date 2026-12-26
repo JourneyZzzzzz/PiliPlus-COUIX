@@ -692,6 +692,43 @@ class GlasmioLargeTitleHeader extends StatelessWidget {
   }
 }
 
+/// Inset continuous capsule indicator for global [TabBarThemeData.indicator]
+/// across all secondary and tertiary pages.
+class GlasmioTabPillIndicator extends Decoration {
+  const GlasmioTabPillIndicator({
+    required this.color,
+    this.insets = const EdgeInsets.symmetric(horizontal: 3.0, vertical: 6.0),
+    this.radius = 18.0,
+  });
+
+  final Color color;
+  final EdgeInsets insets;
+  final double radius;
+
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) =>
+      _GlasmioTabPillPainter(this);
+}
+
+class _GlasmioTabPillPainter extends BoxPainter {
+  _GlasmioTabPillPainter(this.decoration);
+
+  final GlasmioTabPillIndicator decoration;
+
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
+    final Size size = configuration.size ?? Size.zero;
+    if (size.isEmpty) return;
+    final Rect rect = decoration.insets.deflateRect(offset & size);
+    if (rect.width <= 0 || rect.height <= 0) return;
+    final RRect rrect = RRect.fromRectAndRadius(
+      rect,
+      Radius.circular(decoration.radius),
+    );
+    canvas.drawRRect(rrect, Paint()..color = decoration.color);
+  }
+}
+
 /// iOS 27 section title (`docs/design-reference.md`: 39dp minHeight, 16dp inset, 9dp bottom).
 class GlasmioSectionTitle extends StatelessWidget {
   const GlasmioSectionTitle(this.title, {super.key});
