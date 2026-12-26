@@ -99,7 +99,7 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
   }
 
   Widget _itemBuilder(List<DynamicItemModel> list, int index) {
-    if (index == list.length - 1) {
+    if (index >= list.length - 3) {
       controller.onLoadMore();
     }
     final item = list[index];

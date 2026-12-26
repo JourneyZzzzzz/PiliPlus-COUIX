@@ -1,4 +1,5 @@
 import 'dart:async' show StreamSubscription;
+import 'dart:ui' as ui;
 
 import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/style.dart';
@@ -10,6 +11,7 @@ import 'package:PiliPlus/common/widgets/keep_alive_wrapper.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart'
     show tabBarScrollPhysics;
 import 'package:PiliPlus/common/widgets/stat/stat.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/http/fav.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/video.dart';
@@ -365,25 +367,72 @@ class _EpisodePanelState extends State<EpisodePanel>
 
   @override
   Widget buildPage() {
+    final glasmio = GlasmioColors.of(context);
+    final bool reduced = MediaQuery.disableAnimationsOf(context);
     final child = Column(
       children: [
+        if (!_isSidePanel)
+          Padding(
+            padding: const EdgeInsets.only(top: 8.0, bottom: 2.0),
+            child: Container(
+              width: 36.0,
+              height: 4.5,
+              decoration: BoxDecoration(
+                color: glasmio.tertiaryContent,
+                borderRadius: const BorderRadius.all(Radius.circular(2.5)),
+              ),
+            ),
+          ),
         _buildToolbar(),
         if (_hasSections)
           TabBar(
-            dividerHeight: 1,
             isScrollable: true,
             controller: _tabController,
-            padding: const .only(right: 60),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
             tabs: _sections.map((e) => Tab(text: e.title)).toList(),
-            dividerColor: colorScheme.outline.withValues(alpha: 0.1),
           ),
         Expanded(child: enableSlide ? slideList() : buildList()),
       ],
     );
     if (!_isSidePanel) {
-      return ColoredBox(color: colorScheme.surface, child: child);
+      const shape = RoundedSuperellipseBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28.0)),
+      );
+      final Color surfaceColor = glasmio.isDark
+          ? (reduced ? const Color(0xF5141418) : const Color(0xE0141418))
+          : (reduced ? const Color(0xF8F2F2F7) : const Color(0xE6F4F5FA));
+      final Widget body = DecoratedBox(
+        decoration: ShapeDecoration(
+          color: surfaceColor,
+          shape: RoundedSuperellipseBorder(
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(28.0),
+            ),
+            side: BorderSide(
+              color: glasmio.isDark
+                  ? Colors.white.withValues(alpha: 0.14)
+                  : Colors.white.withValues(alpha: 0.85),
+              width: 0.8,
+            ),
+          ),
+        ),
+        child: Material(type: MaterialType.transparency, child: child),
+      );
+      return ClipPath(
+        clipper: const ShapeBorderClipper(shape: shape),
+        child: reduced
+            ? body
+            : BackdropFilter(
+                filter: ui.ImageFilter.blur(
+                  sigmaX: 16.0,
+                  sigmaY: 16.0,
+                  tileMode: ui.TileMode.clamp,
+                ),
+                child: body,
+              ),
+      );
     }
-    return child;
+    return ColoredBox(color: glasmio.groupedBackground, child: child);
   }
 
   @override
@@ -558,12 +607,27 @@ class _EpisodePanelState extends State<EpisodePanel>
       }
     }
 
+    final glasmio = GlasmioColors.of(context);
     return Padding(
-      padding: const .only(bottom: 2),
+      padding: const EdgeInsets.fromLTRB(12, 3, 12, 3),
       child: SizedBox(
-        height: 110,
+        height: 106,
         child: Material(
-          type: .transparency,
+          color: isCurrItem
+              ? glasmio.accent.withValues(alpha: glasmio.isDark ? 0.18 : 0.09)
+              : glasmio.elevatedBackground,
+          shape: RoundedSuperellipseBorder(
+            borderRadius: const BorderRadius.all(Radius.circular(16.0)),
+            side: BorderSide(
+              color: isCurrItem
+                  ? glasmio.accent.withValues(alpha: 0.45)
+                  : glasmio.separator.withValues(
+                      alpha: glasmio.isDark ? 0.45 : 0.28,
+                    ),
+              width: isCurrItem ? 0.9 : 0.5,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () {
               if (isCurrItem) return;
@@ -576,9 +640,9 @@ class _EpisodePanelState extends State<EpisodePanel>
             onLongPress: onLongPress,
             onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
             child: Padding(
-              padding: const .symmetric(
-                horizontal: Style.safeSpace,
-                vertical: 5,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 8,
+                vertical: 6,
               ),
               child: Row(
                 spacing: 10,
@@ -589,8 +653,8 @@ class _EpisodePanelState extends State<EpisodePanel>
                       children: [
                         NetworkImgLayer(
                           src: cover,
-                          width: 160,
-                          height: 100,
+                          width: 152,
+                          height: 94,
                           isCacheWidth: isCacheWidth ?? true,
                         ),
                         if (duration != null && duration > 0)
@@ -763,51 +827,140 @@ class _EpisodePanelState extends State<EpisodePanel>
     },
   );
 
-  Widget _buildToolbar() => Container(
-    height: 45,
-    padding: .symmetric(horizontal: !_isSidePanel ? 14 : 6),
-    decoration: BoxDecoration(
-      border: Border(
-        bottom: BorderSide(color: colorScheme.outline.withValues(alpha: 0.1)),
+  Widget _buildToolbar() {
+    final glasmio = GlasmioColors.of(context);
+
+    Widget pillAction({
+      required IconData icon,
+      required String tooltip,
+      required VoidCallback onTap,
+      Color? iconColor,
+    }) {
+      return Tooltip(
+        message: tooltip,
+        child: Material(
+          color: glasmio.segmentedBackground,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox.square(
+              dimension: 34,
+              child: Center(
+                child: Icon(
+                  icon,
+                  size: 18,
+                  color: iconColor ?? glasmio.content,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      height: 52,
+      padding: EdgeInsets.symmetric(horizontal: !_isSidePanel ? 16 : 10),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: glasmio.separator.withValues(alpha: 0.35),
+            width: 0.5,
+          ),
+        ),
       ),
-    ),
-    child: Row(
-      children: [
-        if (!_isSidePanel)
-          Text(
-            _type.title,
-            style: const TextStyle(fontSize: 16),
+      child: Row(
+        spacing: 8,
+        children: [
+          if (!_isSidePanel)
+            Text(
+              _type.title,
+              style: TextStyle(
+                fontSize: 17.5,
+                fontWeight: FontWeight.w700,
+                color: glasmio.content,
+              ),
+            ),
+          const Spacer(),
+          if (_favState != null)
+            Obx(() {
+              final isFav = _favState!.value;
+              if (isFav == null) return const SizedBox.shrink();
+              return pillAction(
+                icon: isFav
+                    ? Icons.notifications_active_rounded
+                    : Icons.notifications_none_rounded,
+                tooltip: isFav ? '取消订阅' : '订阅',
+                iconColor: isFav ? glasmio.accent : glasmio.content,
+                onTap: () => _onFavSeason(isFav),
+              );
+            }),
+          pillAction(
+            icon: Icons.my_location_rounded,
+            tooltip: '定位当前',
+            onTap: _jumpToCurrent,
           ),
-        if (_favState != null) Obx(() => _buildFavBtn(_favState!.value)),
-        iconButton(
-          iconSize: 22,
-          tooltip: '跳至顶部',
-          icon: const Icon(Icons.vertical_align_top),
-          onPressed: _jumpToTop,
-        ),
-        iconButton(
-          iconSize: 22,
-          tooltip: '跳至底部',
-          icon: const Icon(Icons.vertical_align_bottom),
-          onPressed: _jumpToBottom,
-        ),
-        iconButton(
-          iconSize: 22,
-          tooltip: '跳至当前',
-          icon: const Icon(Icons.my_location),
-          onPressed: _jumpToCurrent,
-        ),
-        if (_isUgc) _buildDataReverseBtn,
-        const Spacer(),
-        _buildUiReverseBtn,
-        if (!_isSidePanel)
-          iconButton(
-            iconSize: 22,
-            tooltip: '关闭',
-            icon: const Icon(Icons.close),
-            onPressed: Get.back,
+          Obx(() {
+            final tabIndex = _rxTabIndex.value;
+            final reversed = _isReversed(tabIndex);
+            return pillAction(
+              icon: reversed
+                  ? MdiIcons.sortNumericDescending
+                  : MdiIcons.sortNumericAscending,
+              tooltip: reversed ? '顺序显示' : '倒序显示',
+              onTap: () => setState(() => _setReverse(tabIndex, !reversed)),
+            );
+          }),
+          PopupMenuButton<String>(
+            tooltip: '更多',
+            icon: Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: glasmio.segmentedBackground,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.more_horiz_rounded,
+                size: 18,
+                color: glasmio.content,
+              ),
+            ),
+            padding: EdgeInsets.zero,
+            onSelected: (value) {
+              switch (value) {
+                case 'top':
+                  _jumpToTop();
+                case 'bottom':
+                  _jumpToBottom();
+                case 'reverse_play':
+                  _popIfNeeded();
+                  widget.onReverse?.call();
+              }
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'top', child: Text('跳至顶部')),
+              const PopupMenuItem(value: 'bottom', child: Text('跳至底部')),
+              if (_isUgc && widget.onReverse != null)
+                const PopupMenuItem(
+                  value: 'reverse_play',
+                  child: Text('切换正/倒序播放'),
+                ),
+            ],
           ),
-      ],
-    ),
-  );
+          if (!_isSidePanel)
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: Get.back,
+              child: const GlasmioNavOrbIcon(
+                icon: Icons.close_rounded,
+                size: 18,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

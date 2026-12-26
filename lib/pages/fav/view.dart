@@ -21,6 +21,10 @@ class FavPage extends StatefulWidget {
 }
 
 class _FavPageState extends State<FavPage> with SingleTickerProviderStateMixin {
+  static final List<FavTabType> _tabs = FavTabType.values
+      .where((e) => e != FavTabType.bangumi)
+      .toList();
+
   late final TabController _tabController;
   final FavController _favController = Get.put(FavController());
   late final RxBool _showVideoFavMenu;
@@ -32,10 +36,15 @@ class _FavPageState extends State<FavPage> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    int initialIndex = Get.arguments is int ? Get.arguments as int : 0;
+    final int rawArg = Get.arguments is int ? Get.arguments as int : 0;
+    final FavTabType targetType =
+        (rawArg >= 0 && rawArg < FavTabType.values.length)
+        ? FavTabType.values[rawArg]
+        : FavTabType.video;
+    final int initialIndex = _tabs.indexOf(targetType).clamp(0, _tabs.length - 1);
     _showVideoFavMenu = (initialIndex == 0).obs;
     _tabController = TabController(
-      length: FavTabType.values.length,
+      length: _tabs.length,
       vsync: this,
       initialIndex: initialIndex,
     );
@@ -134,13 +143,11 @@ class _FavPageState extends State<FavPage> with SingleTickerProviderStateMixin {
               controller: _tabController,
               isScrollable: true,
               tabAlignment: TabAlignment.start,
-              tabs: FavTabType.values
-                  .map((item) => Tab(text: item.title))
-                  .toList(),
+              tabs: _tabs.map((item) => Tab(text: item.title)).toList(),
               onTap: (index) {
                 try {
                   if (!_tabController.indexIsChanging) {
-                    switch (FavTabType.values[index]) {
+                    switch (_tabs[index]) {
                       case FavTabType.video:
                         _favController.scrollController.animToTop();
                       case FavTabType.article:
@@ -161,7 +168,7 @@ class _FavPageState extends State<FavPage> with SingleTickerProviderStateMixin {
             Expanded(
               child: tabBarView(
                 controller: _tabController,
-                children: FavTabType.values.map((item) => item.page).toList(),
+                children: _tabs.map((item) => item.page).toList(),
               ),
             ),
           ],

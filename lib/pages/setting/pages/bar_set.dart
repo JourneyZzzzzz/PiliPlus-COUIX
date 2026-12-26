@@ -2,6 +2,7 @@ import 'package:PiliPlus/common/widgets/pair.dart';
 import 'package:PiliPlus/common/widgets/reorder_mixin.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/models/common/enum_with_label.dart';
+import 'package:PiliPlus/models/common/home_tab_type.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -28,6 +29,7 @@ class _BarSetPageState extends State<BarSetPage> with ReorderMixin {
     title = args['title'];
     final List? cache = GStorage.setting.get(key);
     list = (args['defaultBars'] as List<EnumWithLabel>)
+        .where((e) => e != HomeTabType.bangumi)
         .map((e) => Pair(first: e, second: cache?.contains(e.index) ?? true))
         .toList();
     if (cache != null && cache.isNotEmpty) {

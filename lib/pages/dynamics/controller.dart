@@ -13,12 +13,11 @@ import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:easy_debounce/easy_throttle.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart' show TabController;
 
 class DynamicsController
     extends CommonDataController<FollowUpModel, FollowUpModel>
-    with GetSingleTickerProviderStateMixin, AccountMixin {
-  late final TabController tabController;
+    with AccountMixin {
+  final RxBool isUpMode = false.obs;
 
   final Set<int> tempBannedList = <int>{};
 
@@ -38,7 +37,7 @@ class DynamicsController
   DynamicsTabController? get controller {
     try {
       return Get.find<DynamicsTabController>(
-        tag: DynamicsTabType.values[tabController.index].name,
+        tag: (isUpMode.value ? DynamicsTabType.up : DynamicsTabType.all).name,
       );
     } catch (_) {
       return null;
@@ -48,16 +47,11 @@ class DynamicsController
   @override
   void onInit() {
     super.onInit();
-    tabController = TabController(
-      vsync: this,
-      length: DynamicsTabType.values.length,
-      initialIndex: Pref.defaultDynamicTypeIndex,
-    );
     queryData();
   }
 
   void _jumpToTab(int mid) {
-    tabController.index = mid == -1 ? 0 : 4;
+    isUpMode.value = mid != -1;
   }
 
   void onSelectUp(int mid) {
@@ -143,7 +137,7 @@ class DynamicsController
 
   @override
   void onClose() {
-    tabController.dispose();
+    isUpMode.close();
     super.onClose();
   }
 

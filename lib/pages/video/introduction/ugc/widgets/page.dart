@@ -1,4 +1,5 @@
 import 'package:PiliPlus/common/assets.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/models_new/video/video_detail/episode.dart';
 import 'package:PiliPlus/models_new/video/video_detail/page.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
@@ -194,16 +195,27 @@ class _PagePanelState extends State<PagePanel> {
   }
 
   Widget _buildItem(int index) {
+    final glasmio = GlasmioColors.of(context);
     final isCurr = (_isCurr || widget.isCurr == true) && _index == index;
     final item = _parts[index];
     return Container(
       width: kPageItemExtent,
       margin: index != _parts.length - 1 ? const .only(right: 10) : null,
       child: Material(
-        color: colorScheme.onInverseSurface,
-        borderRadius: const .all(.circular(6)),
+        color: isCurr
+            ? glasmio.accent.withValues(alpha: glasmio.isDark ? 0.22 : 0.12)
+            : glasmio.segmentedBackground,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: const BorderRadius.all(Radius.circular(14.0)),
+          side: BorderSide(
+            color: isCurr
+                ? glasmio.accent.withValues(alpha: 0.45)
+                : glasmio.separator.withValues(alpha: 0.35),
+            width: isCurr ? 0.9 : 0.5,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: const .all(.circular(6)),
           onTap: () {
             if (widget.onDownload case final onDownload?) {
               if (onDownload(item) && mounted) {
@@ -223,43 +235,34 @@ class _PagePanelState extends State<PagePanel> {
             clipBehavior: .none,
             children: [
               Positioned(
-                right: 0,
-                bottom: 0,
-                child: Container(
-                  padding: const .symmetric(horizontal: 4),
-                  decoration: BoxDecoration(
-                    color: colorScheme.secondaryContainer.withValues(
-                      alpha: .7,
-                    ),
-                    borderRadius: const .only(
-                      topLeft: .circular(2),
-                      bottomRight: .circular(6),
-                    ),
-                  ),
-                  child: Text(
-                    (index + 1).toString(),
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      color: colorScheme.onSecondaryContainer,
-                    ),
+                right: 6,
+                bottom: 4,
+                child: Text(
+                  'P${index + 1}',
+                  style: TextStyle(
+                    fontSize: 10.0,
+                    fontWeight: FontWeight.w600,
+                    color: isCurr
+                        ? glasmio.accent
+                        : glasmio.tertiaryContent,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ),
               Padding(
-                padding: const .symmetric(horizontal: 8),
+                padding: const .symmetric(horizontal: 10),
                 child: Align(
                   alignment: .centerLeft,
                   child: Text.rich(
                     maxLines: 2,
                     overflow: .ellipsis,
                     style: TextStyle(
-                      height: 1.1,
-                      fontSize: 13,
-                      color: isCurr
-                          ? colorScheme.primary
-                          : colorScheme.onSurface,
+                      height: 1.15,
+                      fontSize: 12.5,
+                      fontWeight: isCurr ? FontWeight.w600 : FontWeight.w500,
+                      color: isCurr ? glasmio.accent : glasmio.content,
                     ),
-                    strutStyle: const .new(height: 1.1, fontSize: 13),
+                    strutStyle: const .new(height: 1.15, fontSize: 12.5),
                     TextSpan(
                       children: [
                         if (isCurr && _isCurr)
@@ -269,7 +272,7 @@ class _PagePanelState extends State<PagePanel> {
                               padding: const .only(right: 6),
                               child: Image.asset(
                                 Assets.livingStatic,
-                                color: colorScheme.primary,
+                                color: glasmio.accent,
                                 height: 12,
                                 cacheHeight: 12.cacheSize(context),
                                 semanticLabel: "正在播放：",
@@ -283,9 +286,7 @@ class _PagePanelState extends State<PagePanel> {
                               padding: const .only(right: 6),
                               child: Icon(
                                 size: 13,
-                                color: colorScheme.secondary.withValues(
-                                  alpha: .8,
-                                ),
+                                color: glasmio.accent.withValues(alpha: .8),
                                 FontAwesomeIcons.circleDown,
                               ),
                             ),

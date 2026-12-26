@@ -77,10 +77,10 @@ class GlasmioMediaGlass extends StatelessWidget {
     super.key,
     required this.child,
     this.cornerRadius = 20.0,
-    this.blurSigma = 20.0,
+    this.blurSigma = 10.0,
     this.tintColor,
     this.padding,
-    this.borderAlpha = 0.68,
+    this.borderAlpha = 0.76,
   });
 
   final Widget child;
@@ -94,7 +94,7 @@ class GlasmioMediaGlass extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool reduced = MediaQuery.disableAnimationsOf(context);
     final shape = GlasmioShapes.continuous(cornerRadius);
-    final Color fill = tintColor ?? const Color(0x42101014);
+    final Color fill = tintColor ?? const Color(0x360C0C10);
 
     Widget inner = DecoratedBox(
       decoration: ShapeDecoration(
@@ -105,9 +105,9 @@ class GlasmioMediaGlass extends StatelessWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  Color(0x24FFFFFF),
-                  Color(0x06FFFFFF),
-                  Color(0x14FFFFFF),
+                  Color(0x28FFFFFF),
+                  Color(0x05FFFFFF),
+                  Color(0x16FFFFFF),
                 ],
                 stops: [0.0, 0.48, 1.0],
               ),
@@ -122,7 +122,7 @@ class GlasmioMediaGlass extends StatelessWidget {
           foregroundPainter: _GlasmioMediaRimPainter(
             cornerRadius: cornerRadius,
             highlightAlpha: reduced ? 0.28 : borderAlpha,
-            strokeWidth: 1.05,
+            strokeWidth: 1.15,
           ),
           child: padding != null ? Padding(padding: padding!, child: child) : child,
         ),
@@ -203,13 +203,13 @@ class _GlasmioMediaOrbState extends State<GlasmioMediaOrb> {
         dimension: widget.size,
         child: GlasmioMediaGlass(
           cornerRadius: widget.size * 0.5,
-          blurSigma: 20.0,
+          blurSigma: 10.0,
           tintColor: widget.active
               ? glasmio.accent.withValues(alpha: 0.72)
               : (_pressed
-                    ? const Color(0x6626262E)
-                    : const Color(0x42101014)),
-          borderAlpha: _pressed || widget.active ? 0.84 : 0.68,
+                    ? const Color(0x5C26262E)
+                    : const Color(0x360C0C10)),
+          borderAlpha: _pressed || widget.active ? 0.88 : 0.76,
           child: Center(child: widget.icon),
         ),
       ),
@@ -251,9 +251,9 @@ class GlasmioMediaPillGroup extends StatelessWidget {
     super.key,
     required this.segments,
     this.height = 40.0,
-    this.blurSigma = 20.0,
-    this.tintColor = const Color(0x42101014),
-    this.borderAlpha = 0.68,
+    this.blurSigma = 10.0,
+    this.tintColor = const Color(0x360C0C10),
+    this.borderAlpha = 0.76,
   });
 
   final List<Widget> segments;
@@ -389,9 +389,9 @@ class GlasmioMediaTitlePill extends StatelessWidget {
         height: height,
         child: GlasmioMediaGlass(
           cornerRadius: height * 0.5,
-          blurSigma: 20.0,
-          tintColor: const Color(0x42101014),
-          borderAlpha: 0.64,
+          blurSigma: 10.0,
+          tintColor: const Color(0x360C0C10),
+          borderAlpha: 0.72,
           padding: EdgeInsets.only(
             left: leading != null ? 10.0 : 16.0,
             right: 16.0,
@@ -615,8 +615,8 @@ class GlasmioPlayerSheetContainer extends StatelessWidget {
           ? shell
           : BackdropFilter(
               filter: ui.ImageFilter.blur(
-                sigmaX: 28.0,
-                sigmaY: 28.0,
+                sigmaX: 16.0,
+                sigmaY: 16.0,
                 tileMode: ui.TileMode.clamp,
               ),
               child: shell,

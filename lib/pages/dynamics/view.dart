@@ -1,4 +1,3 @@
-import 'package:PiliPlus/common/widgets/scroll_physics.dart' show tabBarView;
 import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamics_type.dart';
@@ -26,9 +25,16 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
   final _dynamicsController = Get.putOrFind(DynamicsController.new);
   UpPanelPosition get upPanelPosition => _dynamicsController.upPanelPosition;
   late final MainController _mainController = Get.find<MainController>();
+  final ValueNotifier<double> _compactProgress = ValueNotifier<double>(0.0);
 
   @override
   bool get wantKeepAlive => true;
+
+  @override
+  void dispose() {
+    _compactProgress.dispose();
+    super.dispose();
+  }
 
   Widget _createDynamicBtn(GlasmioColors glasmio) => GlasmioGlassButton.icon(
     size: GlasmioSpacing.headerButtonSize,
@@ -207,11 +213,16 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
     Widget? leading;
     Widget actions;
 
-    Widget child = tabBarView(
-      controller: _dynamicsController.tabController,
-      children: DynamicsTabType.values
-          .map((e) => DynamicsTabPage(dynamicsType: e))
-          .toList(),
+    // Single lightweight feed (All dynamics / selected UP) without the legacy
+    // 5-tab top bar — faster switching, lower memory, cleaner iOS 26/27 layout.
+    Widget child = Obx(
+      () => IndexedStack(
+        index: _dynamicsController.isUpMode.value ? 1 : 0,
+        children: const [
+          DynamicsTabPage(dynamicsType: DynamicsTabType.all),
+          DynamicsTabPage(dynamicsType: DynamicsTabType.up),
+        ],
+      ),
     );
 
     final bool topHandlesInset = upPanelPosition == .top;
@@ -260,73 +271,6 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
         actions = _drawerOrbBtn(glasmio, isEnd: true);
     }
 
-    final Widget floatingTabBar = DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: const BorderRadius.all(
-          Radius.circular(GlasmioSpacing.headerButtonSize * 0.5),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(
-              alpha: glasmio.isDark ? 0.28 : 0.06,
-            ),
-            blurRadius: 12,
-            spreadRadius: -2,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: SizedBox(
-        height: GlasmioSpacing.headerButtonSize,
-        child: GlasmioSurface(
-          cornerRadius: GlasmioSpacing.headerButtonSize * 0.5,
-          material: GlasmioMaterialPreset.regularSmall,
-          child: TabBar(
-            dividerHeight: 0,
-            isScrollable: true,
-            tabAlignment: .start,
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-            labelPadding: const EdgeInsets.symmetric(horizontal: 2),
-            dividerColor: Colors.transparent,
-            indicator: BoxDecoration(
-              color: glasmio.isDark
-                  ? Colors.white.withValues(alpha: 0.16)
-                  : Colors.black.withValues(alpha: 0.065),
-              borderRadius: const BorderRadius.all(Radius.circular(18)),
-            ),
-            labelColor: glasmio.content,
-            unselectedLabelColor: glasmio.secondaryContent,
-            controller: _dynamicsController.tabController,
-            labelStyle: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-            ),
-            unselectedLabelStyle: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-            ),
-            splashBorderRadius: const BorderRadius.all(Radius.circular(18)),
-            tabs: DynamicsTabType.values
-                .map(
-                  (e) => Tab(
-                    height: 36,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child: Text(e.label),
-                    ),
-                  ),
-                )
-                .toList(),
-            onTap: (index) {
-              if (!_dynamicsController.tabController.indexIsChanging) {
-                _dynamicsController.animateToTop();
-              }
-            },
-          ),
-        ),
-      ),
-    );
-
     return Scaffold(
       primary: false,
       resizeToAvoidBottomInset: false,
@@ -335,23 +279,50 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
       endDrawer: endDrawer,
       body: GlasmioBackdropHost(
         sampledContent: GlasmioProgressiveTopBlur(
-          blurHeight: totalHeaderHeight + 30.0,
-          child: GlasmioHeaderInset(
-            height: topHandlesInset ? 0.0 : totalHeaderHeight + 6.0,
-            child: onBuild(child),
+          blurHeight: totalHeaderHeight + 28.0,
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (notification) {
+              if (notification.metrics.axis == Axis.vertical) {
+                final double next = (notification.metrics.pixels / 36.0).clamp(
+                  0.0,
+                  1.0,
+                );
+                if ((next - _compactProgress.value).abs() > 0.01) {
+                  _compactProgress.value = next;
+                }
+              }
+              return false;
+            },
+            child: GlasmioHeaderInset(
+              height: topHandlesInset ? 0.0 : totalHeaderHeight + 6.0,
+              child: onBuild(child),
+            ),
           ),
         ),
         overlayContent: Positioned(
           top: topInset + 6.0,
           left: 16.0,
           right: 16.0,
-          child: Row(
-            spacing: 10.0,
-            children: [
-              ?leading,
-              Expanded(child: floatingTabBar),
-              actions,
-            ],
+          child: SizedBox(
+            height: GlasmioSpacing.headerButtonSize,
+            child: Row(
+              spacing: 10.0,
+              children: [
+                ?leading,
+                Expanded(
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: _compactProgress,
+                    builder: (context, progress, _) => GlasmioLargeTitleHeader(
+                      title: '动态',
+                      compactProgress: progress,
+                      onTitleTap: _dynamicsController.animateToTop,
+                      hideTrailingWhenCompact: false,
+                      trailing: actions,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -243,11 +243,11 @@ void main() {
     float refractScale = clamp(uOpticalParams.w, 0.0, 1.0) * saddle;
 
     // 1. Inner circular-lens refraction on main optical buffer (NavigationGlassGeometry.kt).
-    float innerH = mix(min(extent * 0.24, 16.0), min(extent * 0.30, 18.0), clearFrac);
-    float innerA = mix(min(extent * 0.36, 24.0), min(extent * 0.44, 28.0), clearFrac) * refractScale;
+    float innerH = mix(min(extent * 0.27, 17.5), min(extent * 0.32, 19.0), clearFrac);
+    float innerA = mix(min(extent * 0.42, 27.0), min(extent * 0.48, 30.0), clearFrac) * refractScale;
     float dIn = nativeGlassDisplacement(sd, 1.0 / max(innerH, 1.0), innerA);
     vec2 innerPos = p - n * dIn;
-    vec2 prismDelta = n * (dIn * mix(0.020, 0.048, clearFrac));
+    vec2 prismDelta = n * (dIn * mix(0.032, 0.052, clearFrac));
     vec3 color = sampleSpectralMain(innerPos, prismDelta);
 
     // 2. Original-coordinate blur-fill stage (docs/native-materials.md & NavigationGlassFilter.kt):
@@ -351,7 +351,7 @@ void main() {
 
     float press = clamp(uPressProgress, 0.0, 1.0);
     vec3 vibrantSpec = applyVibrantHighlight(color, clearFrac);
-    float specAlpha = clamp(specMask * mix(0.88, 0.94, clearFrac) * (1.0 + 0.22 * press), 0.0, 1.0);
+    float specAlpha = clamp(specMask * mix(0.94, 0.96, clearFrac) * (1.0 + 0.22 * press), 0.0, 1.0);
     color = mix(color, vibrantSpec, specAlpha);
 
     // Subtle press surface lift (Glasmio touch vibrant boost).
