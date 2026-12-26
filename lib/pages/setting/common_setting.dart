@@ -1,5 +1,6 @@
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/models/common/setting_type.dart';
 import 'package:PiliPlus/pages/setting/models/model.dart';
 import 'package:material_ui/material_ui.dart';
@@ -50,9 +51,15 @@ class _CommonSettingState extends State<CommonSetting> {
           ViewSliverSafeArea.bottom(
             left: showAppBar,
             right: showAppBar,
-            sliver: SliverList.builder(
-              itemCount: settings.length,
-              itemBuilder: (context, index) => settings[index].widget,
+            sliver: SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 24),
+                child: GlasmioGroupedCard(
+                  children: [
+                    for (final item in settings) item.widget,
+                  ],
+                ),
+              ),
             ),
           ),
         ],

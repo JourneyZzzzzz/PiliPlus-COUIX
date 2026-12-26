@@ -1,4 +1,5 @@
 import 'package:PiliPlus/common/style.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/font_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -34,6 +35,25 @@ abstract final class ThemeUtils {
   }) {
     final fontWeight = Pref.appFontWeight;
     final fontFamily = FontUtils.fontFamily;
+    final glasmio = GlasmioColors.fromBrightness(
+      isDark: isDark,
+      accent: colorScheme.primary,
+    );
+
+    // Align Material surfaces with Glasmio iOS 27 grouped/elevated hierarchy.
+    final resolvedScheme = colorScheme.copyWith(
+      surface: glasmio.groupedBackground,
+      surfaceContainerLowest: glasmio.elevatedBackground,
+      surfaceContainerLow: glasmio.elevatedBackground,
+      surfaceContainer: glasmio.elevatedBackground,
+      surfaceContainerHigh: isDark
+          ? const Color(0xFF242426)
+          : const Color(0xFFF7F7FA),
+      surfaceContainerHighest: isDark
+          ? const Color(0xFF2C2C2E)
+          : const Color(0xFFEBEBF0),
+      outlineVariant: glasmio.separator,
+    );
 
     TextTheme? textTheme;
     if (fontWeight != .normal) {
@@ -59,95 +79,176 @@ abstract final class ThemeUtils {
 
     final theme = ThemeData(
       useMaterial3: true,
-      colorScheme: colorScheme,
+      colorScheme: resolvedScheme,
+      scaffoldBackgroundColor: glasmio.groupedBackground,
+      canvasColor: glasmio.groupedBackground,
       fontFamily: fontFamily,
       textTheme: textTheme,
+      extensions: <ThemeExtension<dynamic>>[glasmio],
+      dividerTheme: DividerThemeData(
+        color: glasmio.separator,
+        thickness: 0.5,
+        space: 0.5,
+      ),
       appBarTheme: AppBarTheme(
         elevation: 0,
         titleSpacing: 0,
         centerTitle: false,
         scrolledUnderElevation: 0,
-        backgroundColor: colorScheme.surface,
+        backgroundColor: glasmio.groupedBackground,
+        surfaceTintColor: Colors.transparent,
         titleTextStyle: TextStyle(
-          fontSize: 16,
-          fontWeight: fontWeight,
+          fontSize: 17,
+          fontWeight: fontWeight == FontWeight.normal
+              ? FontWeight.w600
+              : fontWeight,
           fontFamily: fontFamily,
-          color: colorScheme.onSurface,
+          color: glasmio.content,
         ),
       ),
+      tabBarTheme: TabBarThemeData(
+        dividerColor: Colors.transparent,
+        dividerHeight: 0,
+        labelColor: glasmio.content,
+        unselectedLabelColor: glasmio.secondaryContent,
+        labelStyle: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+          fontFamily: fontFamily,
+        ),
+        unselectedLabelStyle: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w500,
+          fontFamily: fontFamily,
+        ),
+        indicatorSize: TabBarIndicatorSize.tab,
+        splashBorderRadius: const BorderRadius.all(Radius.circular(20)),
+      ),
       navigationBarTheme: NavigationBarThemeData(
-        surfaceTintColor: isDark ? colorScheme.surfaceContainerHighest : null,
+        surfaceTintColor: Colors.transparent,
+        backgroundColor: glasmio.elevatedBackground,
       ),
       snackBarTheme: SnackBarThemeData(
-        elevation: 20,
-        actionTextColor: colorScheme.primary,
-        closeIconColor: colorScheme.secondary,
-        backgroundColor: colorScheme.secondaryContainer,
+        elevation: 0,
+        behavior: SnackBarBehavior.floating,
+        shape: GlasmioShapes.medium,
+        actionTextColor: resolvedScheme.primary,
+        closeIconColor: resolvedScheme.secondary,
+        backgroundColor: isDark
+            ? const Color(0xE6222226)
+            : const Color(0xECFFFFFF),
         contentTextStyle: TextStyle(
           fontFamily: fontFamily,
           fontWeight: fontWeight,
-          color: colorScheme.onSecondaryContainer,
+          color: glasmio.content,
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(
-        surfaceTintColor: isDark ? colorScheme.surfaceContainerHighest : null,
+        elevation: 10,
+        shadowColor: Colors.black.withValues(alpha: isDark ? 0.42 : 0.12),
+        color: isDark ? const Color(0xE8202024) : const Color(0xEEFFFFFF),
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: const BorderRadius.all(
+            Radius.circular(GlasmioShapes.mediumRadius),
+          ),
+          side: BorderSide(
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.14)
+                : Colors.white.withValues(alpha: 0.80),
+            width: 0.8,
+          ),
+        ),
       ),
       cardTheme: CardThemeData(
-        elevation: 1,
+        elevation: 0,
         margin: EdgeInsets.zero,
+        color: glasmio.elevatedBackground,
         shadowColor: Colors.transparent,
-        surfaceTintColor: isDark ? colorScheme.onSurfaceVariant : null,
+        surfaceTintColor: Colors.transparent,
+        shape: GlasmioShapes.small,
       ),
       progressIndicatorTheme: isDark
           ? ProgressIndicatorThemeData(
               // ignore: deprecated_member_use
               year2023: false,
-              refreshBackgroundColor: colorScheme.onInverseSurface,
+              refreshBackgroundColor: glasmio.elevatedBackground,
             )
           // ignore: deprecated_member_use
           : const ProgressIndicatorThemeData(year2023: false),
       dialogTheme: DialogThemeData(
-        titleTextStyle: TextStyle(
-          fontSize: 18,
-          fontWeight: fontWeight,
-          fontFamily: fontFamily,
-          color: colorScheme.onSurface,
+        elevation: 14,
+        shadowColor: Colors.black.withValues(alpha: isDark ? 0.45 : 0.14),
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: const BorderRadius.all(
+            Radius.circular(GlasmioShapes.alertRadius),
+          ),
+          side: BorderSide(
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.16)
+                : Colors.white.withValues(alpha: 0.82),
+            width: 0.9,
+          ),
         ),
-        backgroundColor: colorScheme.surface,
-        constraints: const BoxConstraints(minWidth: 280, maxWidth: 420),
+        titleTextStyle: TextStyle(
+          fontSize: 17,
+          fontWeight: fontWeight == FontWeight.normal
+              ? FontWeight.w600
+              : fontWeight,
+          fontFamily: fontFamily,
+          color: glasmio.content,
+        ),
+        backgroundColor: isDark
+            ? const Color(0xE81E1E22)
+            : const Color(0xEEFFFFFF),
+        constraints: const BoxConstraints(minWidth: 270, maxWidth: 340),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: colorScheme.surface,
-        shape: const RoundedRectangleBorder(
-          borderRadius: Style.bottomSheetRadius,
-        ),
+        backgroundColor: isDark
+            ? const Color(0xF01C1C1E)
+            : const Color(0xF5F8F8FA),
+        surfaceTintColor: Colors.transparent,
+        clipBehavior: Clip.antiAlias,
+        dragHandleColor: glasmio.tertiaryContent,
+        dragHandleSize: const Size(36, 5),
+        shape: GlasmioShapes.sheetTop,
       ),
       // ignore: deprecated_member_use
       sliderTheme: const SliderThemeData(year2023: false),
       tooltipTheme: TooltipThemeData(
         textStyle: TextStyle(
-          fontSize: 14,
-          color: Colors.white,
+          fontSize: 13,
+          color: glasmio.content,
           fontFamily: fontFamily,
           fontWeight: fontWeight,
         ),
-        decoration: const BoxDecoration(
-          color: Color(0xE6616161), // Colors.grey[700]!.withValues(alpha: 0.9)
-          borderRadius: BorderRadius.all(Radius.circular(4)),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xE628282C) : const Color(0xEEFFFFFF),
+          borderRadius: const BorderRadius.all(Radius.circular(14)),
+          border: Border.all(
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.16)
+                : Colors.black.withValues(alpha: 0.08),
+            width: 0.7,
+          ),
         ),
       ),
       cupertinoOverrideTheme: CupertinoThemeData(
-        selectionHandleColor: colorScheme.primary,
+        primaryColor: resolvedScheme.primary,
+        selectionHandleColor: resolvedScheme.primary,
       ),
-      switchTheme: const SwitchThemeData(
+      switchTheme: SwitchThemeData(
         padding: .zero,
         materialTapTargetSize: .shrinkWrap,
-        thumbIcon: WidgetStateProperty<Icon?>.fromMap(
-          <WidgetStatesConstraint, Icon?>{
-            WidgetState.selected: Icon(Icons.done),
-            WidgetState.any: null,
-          },
-        ),
+        thumbColor: const WidgetStatePropertyAll(Colors.white),
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return glasmio.systemGreen;
+          }
+          return isDark ? const Color(0x52787880) : const Color(0x29787880);
+        }),
       ),
       expansionTileTheme: const ExpansionTileThemeData(
         shape: Border(),
@@ -156,12 +257,26 @@ abstract final class ThemeUtils {
       listTileTheme: const ListTileThemeData(controlAffinity: .leading),
       filledButtonTheme: const FilledButtonThemeData(
         style: ButtonStyle(
+          shape: WidgetStatePropertyAll(StadiumBorder()),
           shadowColor: WidgetStatePropertyAll(Colors.transparent),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: ButtonStyle(
+          shape: const WidgetStatePropertyAll(StadiumBorder()),
+          side: WidgetStatePropertyAll(
+            BorderSide(color: glasmio.separator, width: 1.0),
+          ),
+        ),
+      ),
+      textButtonTheme: const TextButtonThemeData(
+        style: ButtonStyle(
+          shape: WidgetStatePropertyAll(StadiumBorder()),
         ),
       ),
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
-          TargetPlatform.android: ZoomPageTransitionsBuilder(),
+          TargetPlatform.android: GlasmioParallaxPageTransitionsBuilder(),
         },
       ),
     );
@@ -181,11 +296,11 @@ abstract final class ThemeUtils {
         backgroundColor: Colors.black,
       ),
       cardTheme: theme.cardTheme.copyWith(
-        color: colorScheme.surfaceContainer.darken(0.75),
+        color: const Color(0xFF141416),
       ),
       dialogTheme: theme.dialogTheme.copyWith(backgroundColor: color),
       bottomSheetTheme: theme.bottomSheetTheme.copyWith(
-        backgroundColor: color,
+        backgroundColor: const Color(0xF2141416),
       ),
       bottomNavigationBarTheme: theme.bottomNavigationBarTheme.copyWith(
         backgroundColor: color,
@@ -213,8 +328,8 @@ abstract final class ThemeUtils {
         surfaceTint: colorScheme.surfaceTint.darken(),
         inverseSurface: colorScheme.inverseSurface.darken(),
         onInverseSurface: colorScheme.onInverseSurface.darken(),
-        surfaceContainer: colorScheme.surfaceContainer.darken(),
-        surfaceContainerHigh: colorScheme.surfaceContainerHigh.darken(),
+        surfaceContainer: const Color(0xFF141416),
+        surfaceContainerHigh: const Color(0xFF1C1C1E),
         surfaceContainerHighest: colorScheme.surfaceContainerHighest.darken(
           0.4,
         ),

@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:PiliPlus/common/widgets/glasmio_liquid_glass.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/utils/feed_back.dart' show enableFeedback;
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart' show HapticFeedback;
@@ -23,11 +23,8 @@ class FloatingNavigationDestination {
   final bool enabled;
 }
 
-/// Glasmio iOS 27 Liquid Glass floating navigation bar with:
-/// - Real-time backdrop sampling, dual-ray refraction, and QuartzCore AIR
-///   `maxLuma` + `faceMatrix` shading via `shaders/liquid_glass_bar.frag`
-/// - Spring-driven interactive dragging magnifying lens with 7-band spectral
-///   chromatic aberration via `shaders/liquid_glass_lens.frag`
+/// Glasmio iOS 27 Liquid Glass floating navigation bar built directly on
+/// [GlasmioSurface], [GlasmioGlassButton], and [GlasmioSpring1D].
 class FloatingNavigationBar extends StatefulWidget {
   const FloatingNavigationBar({
     super.key,
@@ -73,7 +70,7 @@ class FloatingNavigationBar extends StatefulWidget {
 
 class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     with SingleTickerProviderStateMixin {
-  static const double _kBarHeight = 60.0;
+  static const double _kBarHeight = GlasmioSpacing.bottomBarHeight;
   static const double _kSearchGap = 12.0;
   static const double _kInnerHPad = 5.0;
   static const double _kInnerVPad = 4.0;
@@ -82,21 +79,20 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
   late final Ticker _ticker;
   Duration _lastTick = Duration.zero;
 
-  // Continuous physics springs (position, lens lift, velocity flex, bar scale).
-  late _Spring1D _posSpring;
-  final _Spring1D _liftSpring = _Spring1D(
+  late final GlasmioSpring1D _posSpring;
+  final GlasmioSpring1D _liftSpring = GlasmioSpring1D(
     value: 0.0,
     stiffness: 560.0,
     damping: 30.0,
     tolerance: 0.001,
   );
-  final _Spring1D _velSpring = _Spring1D(
+  final GlasmioSpring1D _velSpring = GlasmioSpring1D(
     value: 0.0,
     stiffness: 260.0,
     damping: 24.0,
     tolerance: 0.002,
   );
-  final _Spring1D _barScaleSpring = _Spring1D(
+  final GlasmioSpring1D _barScaleSpring = GlasmioSpring1D(
     value: 1.0,
     stiffness: 420.0,
     damping: 28.0,
@@ -105,7 +101,6 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
 
   bool _isPointerDown = false;
   bool _isDragging = false;
-  bool _searchPressed = false;
   double _tapPulseRemaining = 0.0;
   double? _dragTargetIndex;
   int? _lastHapticIndex;
@@ -115,7 +110,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
   @override
   void initState() {
     super.initState();
-    _posSpring = _Spring1D(
+    _posSpring = GlasmioSpring1D(
       value: widget.selectedIndex.toDouble(),
       stiffness: 380.0,
       damping: 28.0,
@@ -154,18 +149,14 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
   }
 
   void _onTick(Duration elapsed) {
-    final double dt;
-    if (_lastTick == Duration.zero) {
-      dt = 1.0 / 60.0;
-    } else {
-      dt = ((elapsed - _lastTick).inMicroseconds / 1000000.0).clamp(
-        0.001,
-        1.0 / 30.0,
-      );
-    }
+    final double dt = _lastTick == Duration.zero
+        ? 1.0 / 60.0
+        : ((elapsed - _lastTick).inMicroseconds / 1000000.0).clamp(
+            0.001,
+            1.0 / 30.0,
+          );
     _lastTick = elapsed;
 
-    // Hold brief liquid droplet pulse on quick tap before settling down.
     if (_tapPulseRemaining > 0.0) {
       _tapPulseRemaining = math.max(0.0, _tapPulseRemaining - dt);
       if (_tapPulseRemaining <= 0.0 && !_isPointerDown && !_isDragging) {
@@ -177,7 +168,6 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
       }
     }
 
-    // Decay drag velocity target smoothly back to 0 when finger pauses.
     if (!_isDragging) {
       _velSpring.target = 0.0;
     } else {
@@ -189,9 +179,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     final bool settledVel = _velSpring.step(dt);
     final bool settledBar = _barScaleSpring.step(dt);
 
-    if (mounted) {
-      setState(() {});
-    }
+    if (mounted) setState(() {});
 
     if (settledPos &&
         settledLift &&
@@ -220,19 +208,14 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     final double directed = rtl ? contentWidth - innerX : innerX;
     final double cell = contentWidth / count;
     final double raw = directed / cell - 0.5;
-    // Soft rubber-band overscroll at both bar ends (Glasmio / iOS 27 feel).
     if (raw < 0.0) {
-      return -_rubberBand(-raw, 0.22);
+      return GlasmioMotion.rubberBand(raw, 0.22);
     }
     final double maxIdx = count - 1.0;
     if (raw > maxIdx) {
-      return maxIdx + _rubberBand(raw - maxIdx, 0.22);
+      return maxIdx + GlasmioMotion.rubberBand(raw - maxIdx, 0.22);
     }
     return raw;
-  }
-
-  static double _rubberBand(double distance, double limit) {
-    return (distance * limit) / (distance + limit);
   }
 
   void _handlePointerDown(
@@ -243,10 +226,9 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     bool reduced,
   ) {
     final double idx = _localXToIndex(localX, contentWidth, count, rtl);
-    final int snapped = idx.round().clamp(0, count - 1);
     _isPointerDown = true;
     _lastDragX = localX;
-    _lastHapticIndex = snapped;
+    _lastHapticIndex = idx.round().clamp(0, count - 1);
 
     if (reduced) {
       setState(() {});
@@ -273,12 +255,11 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     bool reduced,
   ) {
     final double idx = _localXToIndex(localX, contentWidth, count, rtl);
-    final int rounded = idx.round().clamp(0, count - 1);
     _isDragging = true;
     _isPointerDown = true;
     _dragTargetIndex = idx;
     _lastDragX = localX;
-    _lastHapticIndex = rounded;
+    _lastHapticIndex = idx.round().clamp(0, count - 1);
 
     if (reduced) {
       _posSpring.snap(idx.clamp(0.0, count - 1.0));
@@ -378,7 +359,6 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
         ..damping = 26.0
         ..target = index.toDouble();
       if (switched) {
-        // Brief liquid droplet lift pulse as the lens glides to the new tab.
         _tapPulseRemaining = 0.16;
         _liftSpring
           ..stiffness = 560.0
@@ -427,8 +407,8 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
 
   @override
   Widget build(BuildContext context) {
-    final scheme = ColorScheme.of(context);
-    final dark = scheme.brightness == Brightness.dark;
+    final glasmio = GlasmioColors.of(context);
+    final dark = glasmio.isDark;
     final safe = MediaQuery.viewPaddingOf(context);
     final screenWidth = MediaQuery.sizeOf(context).width;
     final reduced = MediaQuery.disableAnimationsOf(context);
@@ -454,8 +434,6 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
         : _posSpring.value;
     final int visualActive = pos.round().clamp(0, count - 1);
 
-    // Glasmio segmentedIndicatorSize velocity-coupled deformation:
-    // expands cleanly on lift, stretches along horizontal velocity, squashes vertically.
     final double restingW = cellWidth - 2.0;
     final double restingH = _kBarHeight - _kRestingLensVPad * 2;
     final double velStretchX = 1.0 + vel.abs() * 0.16;
@@ -498,8 +476,9 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
         child: SizedBox(
           width: barWidth,
           height: _kBarHeight,
-          child: GlasmioGlassBarContainer(
+          child: GlasmioSurface(
             cornerRadius: _kBarHeight * 0.5,
+            material: GlasmioMaterialPreset.regularSmall,
             pressProgress: lift,
             disableGlass: reduced,
             lens: lensState,
@@ -584,7 +563,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
                                 widget.destinations[i],
                                 active: i == visualActive,
                                 selected: i == widget.selectedIndex,
-                                dark: dark,
+                                glasmio: glasmio,
                                 reduced: reduced,
                               ),
                             ),
@@ -617,66 +596,18 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
             tabPill,
             if (showSearchOrb) ...[
               const SizedBox(width: _kSearchGap),
-              _buildSearchOrb(dark: dark, reduced: reduced),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSearchOrb({required bool dark, required bool reduced}) {
-    final Color iconColor = dark
-        ? Colors.white.withValues(alpha: 0.90)
-        : Colors.black.withValues(alpha: 0.84);
-    return Semantics(
-      button: true,
-      label: '搜索',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (_) => setState(() => _searchPressed = true),
-        onTapUp: (_) {
-          setState(() => _searchPressed = false);
-          _triggerSelectionHaptic();
-          widget.onSearchTap?.call();
-        },
-        onTapCancel: () => setState(() => _searchPressed = false),
-        child: AnimatedScale(
-          duration: reduced
-              ? Duration.zero
-              : const Duration(milliseconds: 140),
-          curve: Curves.easeOutCubic,
-          scale: _searchPressed && !reduced ? 1.08 : 1.0,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: dark ? 0.30 : 0.06),
-                  blurRadius: 14.0,
-                  spreadRadius: -2.0,
-                  offset: const Offset(0.0, 4.0),
-                ),
-              ],
-            ),
-            child: SizedBox(
-              width: _kBarHeight,
-              height: _kBarHeight,
-              child: GlasmioGlassBarContainer(
-                cornerRadius: _kBarHeight * 0.5,
-                pressProgress: _searchPressed ? 1.0 : 0.0,
-                disableGlass: reduced,
-                lens: GlasmioLensState.resting,
-                child: Center(
-                  child: Icon(
-                    Icons.search_rounded,
-                    size: 24.0,
-                    color: iconColor,
-                  ),
+              GlasmioGlassButton.icon(
+                size: _kBarHeight,
+                semanticLabel: '搜索',
+                onTap: widget.onSearchTap,
+                child: Icon(
+                  Icons.search_rounded,
+                  size: 24.0,
+                  color: glasmio.content.withValues(alpha: 0.88),
                 ),
               ),
-            ),
-          ),
+            ],
+          ],
         ),
       ),
     );
@@ -687,15 +618,13 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     FloatingNavigationDestination item, {
     required bool active,
     required bool selected,
-    required bool dark,
+    required GlasmioColors glasmio,
     required bool reduced,
   }) {
     final theme = Theme.of(context);
-    final Color activeColor = theme.colorScheme.primary;
-    final Color inactiveColor = dark
-        ? Colors.white.withValues(alpha: 0.72)
-        : Colors.black.withValues(alpha: 0.64);
-    final Color color = active ? activeColor : inactiveColor;
+    final Color color = active
+        ? theme.colorScheme.primary
+        : glasmio.secondaryContent;
 
     return Semantics(
       button: true,
@@ -735,50 +664,5 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
         ],
       ),
     );
-  }
-}
-
-/// Lightweight sub-stepped semi-implicit Euler 1D spring for C1-continuous
-/// interactive tracking and zero-allocation frame updates.
-class _Spring1D {
-  _Spring1D({
-    required double value,
-    required this.stiffness,
-    required this.damping,
-    required this.tolerance,
-  }) : _value = value,
-       target = value;
-
-  double _value;
-  double _velocity = 0.0;
-  double target;
-  double stiffness;
-  double damping;
-  final double tolerance;
-
-  double get value => _value;
-
-  void snap(double next) {
-    _value = next;
-    target = next;
-    _velocity = 0.0;
-  }
-
-  /// Advances the spring by [dt] seconds and returns true when settled.
-  bool step(double dt) {
-    const int subSteps = 4;
-    final double h = dt / subSteps;
-    for (int i = 0; i < subSteps; i++) {
-      final double force = (target - _value) * stiffness - _velocity * damping;
-      _velocity += force * h;
-      _value += _velocity * h;
-    }
-    if ((target - _value).abs() < tolerance &&
-        _velocity.abs() < tolerance * 4.0) {
-      _value = target;
-      _velocity = 0.0;
-      return true;
-    }
-    return false;
   }
 }

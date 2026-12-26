@@ -1,0 +1,347 @@
+import 'package:flutter/foundation.dart' show immutable;
+import 'package:material_ui/material_ui.dart';
+
+/// Glasmio scene material presets calibrated from docs/native-materials.md
+/// and NavigationMaterialRenderer.kt.
+enum GlasmioMaterialPreset {
+  /// Navigation bars, floating search pills, 44x44 header buttons, toasts.
+  regularSmall,
+
+  /// Menus, alerts, compact overlays.
+  regularMedium,
+
+  /// Bottom sheets and large floating panels (dark maxLuma = 0.35).
+  regularLarge,
+
+  /// High-clarity glass retaining background detail.
+  clear,
+}
+
+/// GPU uniform parameters resolved from [GlasmioMaterialPreset] and brightness.
+@immutable
+class GlasmioMaterialRecipe {
+  const GlasmioMaterialRecipe({
+    required this.blurSigma,
+    required this.saturation,
+    required this.blackPoint,
+    required this.whitePoint,
+    required this.faceFillAlpha,
+    required this.luminanceRollOff,
+    required this.rimFrostMin,
+    required this.interiorFrostMax,
+    required this.refractionScale,
+    required this.fallbackSurfaceAlpha,
+  });
+
+  final double blurSigma;
+  final double saturation;
+  final double blackPoint;
+  final double whitePoint;
+  final double faceFillAlpha;
+  final double luminanceRollOff;
+  final double rimFrostMin;
+  final double interiorFrostMax;
+  final double refractionScale;
+  final double fallbackSurfaceAlpha;
+
+  static GlasmioMaterialRecipe resolve(
+    GlasmioMaterialPreset preset, {
+    required bool dark,
+  }) {
+    return switch (preset) {
+      GlasmioMaterialPreset.regularSmall => dark
+          ? const GlasmioMaterialRecipe(
+              blurSigma: 3.6,
+              saturation: 1.32,
+              blackPoint: 0.11,
+              whitePoint: 1.12,
+              faceFillAlpha: 0.0,
+              luminanceRollOff: 0.40,
+              rimFrostMin: 0.28,
+              interiorFrostMax: 0.88,
+              refractionScale: 1.0,
+              fallbackSurfaceAlpha: 0.72,
+            )
+          : const GlasmioMaterialRecipe(
+              blurSigma: 3.6,
+              saturation: 1.22,
+              blackPoint: 0.24,
+              whitePoint: 1.03,
+              faceFillAlpha: 0.16,
+              luminanceRollOff: 0.0,
+              rimFrostMin: 0.30,
+              interiorFrostMax: 0.88,
+              refractionScale: 1.0,
+              fallbackSurfaceAlpha: 0.78,
+            ),
+      GlasmioMaterialPreset.regularMedium => dark
+          ? const GlasmioMaterialRecipe(
+              blurSigma: 6.0,
+              saturation: 1.30,
+              blackPoint: 0.12,
+              whitePoint: 1.12,
+              faceFillAlpha: 0.0,
+              luminanceRollOff: 0.55,
+              rimFrostMin: 0.36,
+              interiorFrostMax: 0.92,
+              refractionScale: 0.92,
+              fallbackSurfaceAlpha: 0.82,
+            )
+          : const GlasmioMaterialRecipe(
+              blurSigma: 6.0,
+              saturation: 1.20,
+              blackPoint: 0.28,
+              whitePoint: 1.03,
+              faceFillAlpha: 0.20,
+              luminanceRollOff: 0.0,
+              rimFrostMin: 0.36,
+              interiorFrostMax: 0.92,
+              refractionScale: 0.92,
+              fallbackSurfaceAlpha: 0.84,
+            ),
+      GlasmioMaterialPreset.regularLarge => dark
+          ? const GlasmioMaterialRecipe(
+              blurSigma: 8.0,
+              saturation: 1.28,
+              blackPoint: 0.125,
+              whitePoint: 1.125,
+              faceFillAlpha: 0.0,
+              luminanceRollOff: 0.65,
+              rimFrostMin: 0.46,
+              interiorFrostMax: 0.96,
+              refractionScale: 0.82,
+              fallbackSurfaceAlpha: 0.88,
+            )
+          : const GlasmioMaterialRecipe(
+              blurSigma: 8.0,
+              saturation: 1.18,
+              blackPoint: 0.34,
+              whitePoint: 1.03,
+              faceFillAlpha: 0.24,
+              luminanceRollOff: 0.0,
+              rimFrostMin: 0.46,
+              interiorFrostMax: 0.96,
+              refractionScale: 0.82,
+              fallbackSurfaceAlpha: 0.88,
+            ),
+      GlasmioMaterialPreset.clear => dark
+          ? const GlasmioMaterialRecipe(
+              blurSigma: 1.2,
+              saturation: 1.10,
+              blackPoint: 0.10,
+              whitePoint: 1.08,
+              faceFillAlpha: 0.0,
+              luminanceRollOff: 0.0,
+              rimFrostMin: 0.10,
+              interiorFrostMax: 0.44,
+              refractionScale: 1.0,
+              fallbackSurfaceAlpha: 0.50,
+            )
+          : const GlasmioMaterialRecipe(
+              blurSigma: 1.2,
+              saturation: 1.08,
+              blackPoint: 0.10,
+              whitePoint: 1.06,
+              faceFillAlpha: 0.04,
+              luminanceRollOff: 0.0,
+              rimFrostMin: 0.10,
+              interiorFrostMax: 0.40,
+              refractionScale: 1.0,
+              fallbackSurfaceAlpha: 0.56,
+            ),
+    };
+  }
+}
+
+/// Glasmio continuous-curvature shape scale from GlasmioTheme.kt &
+/// docs/design-reference.md.
+abstract final class GlasmioShapes {
+  static const double extraSmallRadius = 8.0;
+  static const double smallRadius = 16.0;
+  static const double mediumRadius = 26.0;
+  static const double alertRadius = 34.0;
+  static const double menuRadius = 34.0;
+  static const double largeRadius = 38.0;
+  static const double extraLargeRadius = 44.0;
+
+  static RoundedSuperellipseBorder continuous(double radius) =>
+      RoundedSuperellipseBorder(
+        borderRadius: BorderRadius.all(Radius.circular(radius)),
+      );
+
+  static const RoundedSuperellipseBorder extraSmall = RoundedSuperellipseBorder(
+    borderRadius: BorderRadius.all(Radius.circular(extraSmallRadius)),
+  );
+  static const RoundedSuperellipseBorder small = RoundedSuperellipseBorder(
+    borderRadius: BorderRadius.all(Radius.circular(smallRadius)),
+  );
+  static const RoundedSuperellipseBorder medium = RoundedSuperellipseBorder(
+    borderRadius: BorderRadius.all(Radius.circular(mediumRadius)),
+  );
+  static const RoundedSuperellipseBorder alert = RoundedSuperellipseBorder(
+    borderRadius: BorderRadius.all(Radius.circular(alertRadius)),
+  );
+  static const RoundedSuperellipseBorder sheetTop = RoundedSuperellipseBorder(
+    borderRadius: BorderRadius.vertical(top: Radius.circular(largeRadius)),
+  );
+}
+
+/// Glasmio spacing & geometry tokens from GlasmioTheme.kt & docs/design-reference.md.
+abstract final class GlasmioSpacing {
+  static const double compact = 8.0;
+  static const double regular = 16.0;
+  static const double section = 32.0;
+
+  static const double headerButtonSize = 44.0;
+  static const double bottomBarHeight = 60.0;
+  static const double listRowMinHeight = 52.0;
+  static const double sectionTitleMinHeight = 39.0;
+  static const double switchTrackWidth = 63.0;
+  static const double switchTrackHeight = 28.0;
+  static const double switchKnobWidth = 37.0;
+  static const double switchKnobHeight = 24.0;
+  static const double alertWidth = 300.0;
+  static const double menuWidth = 238.0;
+}
+
+/// Glasmio semantic color tokens (GlassTokens.kt) exposed via Flutter [ThemeExtension].
+@immutable
+class GlasmioColors extends ThemeExtension<GlasmioColors> {
+  const GlasmioColors({
+    required this.isDark,
+    required this.accent,
+    required this.content,
+    required this.secondaryContent,
+    required this.tertiaryContent,
+    required this.groupedBackground,
+    required this.elevatedBackground,
+    required this.separator,
+    required this.subtleStroke,
+    required this.systemGreen,
+    required this.destructive,
+    required this.systemGray4,
+    required this.systemGray5,
+    required this.segmentedBackground,
+  });
+
+  factory GlasmioColors.fromBrightness({
+    required bool isDark,
+    required Color accent,
+  }) {
+    return GlasmioColors(
+      isDark: isDark,
+      accent: accent,
+      content: isDark ? Colors.white : Colors.black,
+      secondaryContent: isDark
+          ? const Color(0xB2EBEBF5)
+          : const Color(0x94000000),
+      tertiaryContent: isDark
+          ? const Color(0x4DEBEBF5)
+          : const Color(0x4D3C3C43),
+      groupedBackground: isDark ? Colors.black : const Color(0xFFF2F2F6),
+      elevatedBackground: isDark ? const Color(0xFF1C1C1E) : Colors.white,
+      separator: isDark ? const Color(0x2BFFFFFF) : const Color(0xFFE6E6E6),
+      subtleStroke: isDark ? const Color(0x2BFFFFFF) : const Color(0xA3FFFFFF),
+      // docs/design-reference.md: iOS system green independent of host accent.
+      systemGreen: isDark ? const Color(0xFF30D158) : const Color(0xFF34C759),
+      destructive: isDark ? const Color(0xFFFF4245) : const Color(0xFFFF383C),
+      systemGray4: isDark ? const Color(0xFF3A3A3C) : const Color(0xFFD1D1D6),
+      systemGray5: isDark ? const Color(0xFF2C2C2E) : const Color(0xFFE5E5EA),
+      segmentedBackground: isDark
+          ? const Color(0x1FFFFFFF)
+          : const Color(0x1F767680),
+    );
+  }
+
+  final bool isDark;
+  final Color accent;
+  final Color content;
+  final Color secondaryContent;
+  final Color tertiaryContent;
+  final Color groupedBackground;
+  final Color elevatedBackground;
+  final Color separator;
+  final Color subtleStroke;
+  final Color systemGreen;
+  final Color destructive;
+  final Color systemGray4;
+  final Color systemGray5;
+  final Color segmentedBackground;
+
+  static GlasmioColors of(BuildContext context) {
+    final ext = Theme.of(context).extension<GlasmioColors>();
+    if (ext != null) return ext;
+    final scheme = ColorScheme.of(context);
+    return GlasmioColors.fromBrightness(
+      isDark: scheme.brightness == Brightness.dark,
+      accent: scheme.primary,
+    );
+  }
+
+  @override
+  GlasmioColors copyWith({
+    bool? isDark,
+    Color? accent,
+    Color? content,
+    Color? secondaryContent,
+    Color? tertiaryContent,
+    Color? groupedBackground,
+    Color? elevatedBackground,
+    Color? separator,
+    Color? subtleStroke,
+    Color? systemGreen,
+    Color? destructive,
+    Color? systemGray4,
+    Color? systemGray5,
+    Color? segmentedBackground,
+  }) {
+    return GlasmioColors(
+      isDark: isDark ?? this.isDark,
+      accent: accent ?? this.accent,
+      content: content ?? this.content,
+      secondaryContent: secondaryContent ?? this.secondaryContent,
+      tertiaryContent: tertiaryContent ?? this.tertiaryContent,
+      groupedBackground: groupedBackground ?? this.groupedBackground,
+      elevatedBackground: elevatedBackground ?? this.elevatedBackground,
+      separator: separator ?? this.separator,
+      subtleStroke: subtleStroke ?? this.subtleStroke,
+      systemGreen: systemGreen ?? this.systemGreen,
+      destructive: destructive ?? this.destructive,
+      systemGray4: systemGray4 ?? this.systemGray4,
+      systemGray5: systemGray5 ?? this.systemGray5,
+      segmentedBackground: segmentedBackground ?? this.segmentedBackground,
+    );
+  }
+
+  @override
+  GlasmioColors lerp(ThemeExtension<GlasmioColors>? other, double t) {
+    if (other is! GlasmioColors) return this;
+    return GlasmioColors(
+      isDark: t < 0.5 ? isDark : other.isDark,
+      accent: Color.lerp(accent, other.accent, t) ?? accent,
+      content: Color.lerp(content, other.content, t) ?? content,
+      secondaryContent:
+          Color.lerp(secondaryContent, other.secondaryContent, t) ??
+          secondaryContent,
+      tertiaryContent:
+          Color.lerp(tertiaryContent, other.tertiaryContent, t) ??
+          tertiaryContent,
+      groupedBackground:
+          Color.lerp(groupedBackground, other.groupedBackground, t) ??
+          groupedBackground,
+      elevatedBackground:
+          Color.lerp(elevatedBackground, other.elevatedBackground, t) ??
+          elevatedBackground,
+      separator: Color.lerp(separator, other.separator, t) ?? separator,
+      subtleStroke:
+          Color.lerp(subtleStroke, other.subtleStroke, t) ?? subtleStroke,
+      systemGreen: Color.lerp(systemGreen, other.systemGreen, t) ?? systemGreen,
+      destructive: Color.lerp(destructive, other.destructive, t) ?? destructive,
+      systemGray4: Color.lerp(systemGray4, other.systemGray4, t) ?? systemGray4,
+      systemGray5: Color.lerp(systemGray5, other.systemGray5, t) ?? systemGray5,
+      segmentedBackground:
+          Color.lerp(segmentedBackground, other.segmentedBackground, t) ??
+          segmentedBackground,
+    );
+  }
+}

@@ -1,0 +1,382 @@
+import 'dart:async';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart'
+    show MatrixUtils, OffsetLayer, RenderBox, RenderProxyBox;
+import 'package:material_ui/material_ui.dart';
+
+/// Loads and caches the shared Glasmio GLSL fragment programs once app-wide.
+class GlasmioShaderRegistry {
+  GlasmioShaderRegistry._();
+
+  static const String _barAsset = 'shaders/liquid_glass_bar.frag';
+  static const String _lensAsset = 'shaders/liquid_glass_lens.frag';
+
+  static ui.FragmentProgram? _barProgram;
+  static ui.FragmentProgram? _lensProgram;
+  static bool _loading = false;
+
+  static final ValueNotifier<int> readyVersion = ValueNotifier<int>(0);
+
+  static ui.FragmentProgram? get barProgram => _barProgram;
+  static ui.FragmentProgram? get lensProgram => _lensProgram;
+  static bool get isReady => _barProgram != null && _lensProgram != null;
+
+  static void ensureLoaded() {
+    if (_loading || isReady) return;
+    _loading = true;
+    unawaited(_loadInternal());
+  }
+
+  static Future<void> _loadInternal() async {
+    try {
+      final results = await Future.wait<ui.FragmentProgram>([
+        ui.FragmentProgram.fromAsset(_barAsset),
+        ui.FragmentProgram.fromAsset(_lensAsset),
+      ]);
+      _barProgram = results[0];
+      _lensProgram = results[1];
+      readyVersion.value++;
+    } catch (_) {
+      // Gracefully retain fallback frosted rendering if shader asset fails.
+    } finally {
+      _loading = false;
+    }
+  }
+}
+
+/// Paired crisp + frosted backdrop textures captured from one scene snapshot.
+class GlasmioDualBackdropImages {
+  const GlasmioDualBackdropImages({required this.sharp, required this.blurred});
+
+  final ui.Image sharp;
+  final ui.Image blurred;
+
+  void dispose() {
+    sharp.dispose();
+    blurred.dispose();
+  }
+}
+
+/// Coordinates a recorded backdrop source ([GlasmioBackdropSource]) with
+/// descendant foreground glass surfaces ([GlasmioSurface]).
+class GlasmioBackdropController {
+  _RenderGlasmioBackdropSource? _sourceRenderObject;
+  _GlasmioBackdropSourceLayer? _sourceLayer;
+
+  void _attach(
+    _RenderGlasmioBackdropSource renderObject,
+    _GlasmioBackdropSourceLayer layer,
+  ) {
+    _sourceRenderObject = renderObject;
+    _sourceLayer = layer;
+  }
+
+  void _detach(_RenderGlasmioBackdropSource renderObject) {
+    if (identical(_sourceRenderObject, renderObject)) {
+      _sourceRenderObject = null;
+      _sourceLayer = null;
+    }
+  }
+
+  int get contentRevision => _sourceLayer?.contentRevision ?? -1;
+
+  bool get isAvailable {
+    final ro = _sourceRenderObject;
+    final layer = _sourceLayer;
+    return ro != null &&
+        layer != null &&
+        ro.attached &&
+        ro.hasSize &&
+        layer.attached &&
+        layer.hasContent;
+  }
+
+  Rect? rectInBackdrop(RenderBox consumer, Size localSize) {
+    final source = _sourceRenderObject;
+    if (source == null ||
+        !source.attached ||
+        !source.hasSize ||
+        !consumer.attached ||
+        !consumer.hasSize) {
+      return null;
+    }
+    try {
+      final transform = consumer.getTransformTo(source);
+      return MatrixUtils.transformRect(transform, Offset.zero & localSize);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Size get backdropSize => _sourceRenderObject?.size ?? Size.zero;
+
+  GlasmioDualBackdropImages? captureDualBackdrop({
+    required Rect logicalRect,
+    required double sampleScale,
+    required double blurSigmaLogical,
+    required Color surfaceColor,
+  }) {
+    final layer = _sourceLayer;
+    if (layer == null || !layer.attached || !layer.hasContent) return null;
+    return layer.captureDualBackdrop(
+      logicalRect: logicalRect,
+      sampleScale: sampleScale,
+      blurSigmaLogical: blurSigmaLogical,
+      surfaceColor: surfaceColor,
+    );
+  }
+}
+
+/// Provides a [GlasmioBackdropController] to descendant glass surfaces
+/// (mirrors Glasmio's `LocalGlassBackdrop`).
+class GlasmioBackdropScope extends InheritedWidget {
+  const GlasmioBackdropScope({
+    super.key,
+    required this.controller,
+    required super.child,
+  });
+
+  final GlasmioBackdropController controller;
+
+  static GlasmioBackdropController? maybeOf(BuildContext context) {
+    return context
+        .dependOnInheritedWidgetOfExactType<GlasmioBackdropScope>()
+        ?.controller;
+  }
+
+  @override
+  bool updateShouldNotify(GlasmioBackdropScope oldWidget) =>
+      !identical(controller, oldWidget.controller);
+}
+
+/// Explicit two-slot host from docs/backdrop.md:
+/// - [sampledContent] records page/background content.
+/// - [overlayContent] draws glass surfaces above that recorded source.
+class GlasmioBackdropHost extends StatefulWidget {
+  const GlasmioBackdropHost({
+    super.key,
+    required this.sampledContent,
+    required this.overlayContent,
+  });
+
+  final Widget sampledContent;
+  final Widget overlayContent;
+
+  @override
+  State<GlasmioBackdropHost> createState() => _GlasmioBackdropHostState();
+}
+
+class _GlasmioBackdropHostState extends State<GlasmioBackdropHost> {
+  final _controller = GlasmioBackdropController();
+
+  @override
+  Widget build(BuildContext context) {
+    return GlasmioBackdropScope(
+      controller: _controller,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          GlasmioBackdropSource(
+            controller: _controller,
+            child: widget.sampledContent,
+          ),
+          widget.overlayContent,
+        ],
+      ),
+    );
+  }
+}
+
+/// Marks a subtree as the live recorded backdrop source for sibling/overlay
+/// glass surfaces. Must NOT contain the glass surfaces that sample it.
+class GlasmioBackdropSource extends SingleChildRenderObjectWidget {
+  const GlasmioBackdropSource({
+    super.key,
+    required this.controller,
+    required super.child,
+  });
+
+  final GlasmioBackdropController controller;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) {
+    return _RenderGlasmioBackdropSource(controller: controller);
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderGlasmioBackdropSource renderObject,
+  ) {
+    renderObject.controller = controller;
+  }
+}
+
+class _RenderGlasmioBackdropSource extends RenderProxyBox {
+  _RenderGlasmioBackdropSource({required GlasmioBackdropController controller})
+    : _controller = controller;
+
+  GlasmioBackdropController _controller;
+  set controller(GlasmioBackdropController value) {
+    if (identical(_controller, value)) return;
+    _controller._detach(this);
+    _controller = value;
+    final currentLayer = layer;
+    if (attached && currentLayer is _GlasmioBackdropSourceLayer) {
+      _controller._attach(this, currentLayer);
+    }
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => true;
+
+  @override
+  bool get isRepaintBoundary => true;
+
+  @override
+  OffsetLayer updateCompositedLayer({
+    required covariant _GlasmioBackdropSourceLayer? oldLayer,
+  }) {
+    final nextLayer = oldLayer ?? _GlasmioBackdropSourceLayer();
+    _controller._attach(this, nextLayer);
+    return nextLayer;
+  }
+
+  @override
+  void detach() {
+    _controller._detach(this);
+    super.detach();
+  }
+}
+
+class _GlasmioBackdropSourceLayer extends OffsetLayer {
+  int _contentRevision = 0;
+  int get contentRevision => _contentRevision;
+
+  bool get hasContent => firstChild != null;
+
+  @override
+  void addToScene(ui.SceneBuilder builder) {
+    engineLayer = builder.pushOffset(
+      offset.dx,
+      offset.dy,
+      oldLayer: engineLayer as ui.OffsetEngineLayer?,
+    );
+    addChildrenToScene(builder);
+    builder.pop();
+    _contentRevision++;
+  }
+
+  GlasmioDualBackdropImages? captureDualBackdrop({
+    required Rect logicalRect,
+    required double sampleScale,
+    required double blurSigmaLogical,
+    required Color surfaceColor,
+  }) {
+    if (firstChild == null ||
+        logicalRect.width <= 1.0 ||
+        logicalRect.height <= 1.0) {
+      return null;
+    }
+
+    final int imgW = (logicalRect.width * sampleScale).ceil().clamp(1, 2048);
+    final int imgH = (logicalRect.height * sampleScale).ceil().clamp(1, 2048);
+
+    final snapBuilder = ui.SceneBuilder();
+    final transform = Float64List(16)
+      ..[0] = sampleScale
+      ..[5] = sampleScale
+      ..[10] = 1.0
+      ..[12] = -logicalRect.left * sampleScale
+      ..[13] = -logicalRect.top * sampleScale
+      ..[15] = 1.0;
+
+    snapBuilder.pushTransform(transform);
+    addChildrenToScene(snapBuilder);
+    snapBuilder.pop();
+
+    final ui.Scene scene = snapBuilder.build();
+    ui.Image? rawImage;
+    try {
+      rawImage = scene.toImageSync(imgW, imgH);
+    } catch (_) {
+      return null;
+    } finally {
+      scene.dispose();
+    }
+
+    final bounds = Rect.fromLTWH(0, 0, imgW.toDouble(), imgH.toDouble());
+    final double sigma = (blurSigmaLogical * sampleScale).clamp(0.5, 32.0);
+
+    ui.Image? sharpImage;
+    ui.Image? blurredImage;
+    try {
+      final sharpRec = ui.PictureRecorder();
+      Canvas(sharpRec)
+        ..drawRect(bounds, Paint()..color = surfaceColor)
+        ..drawImage(rawImage, Offset.zero, Paint());
+      final ui.Picture sharpPic = sharpRec.endRecording();
+      try {
+        sharpImage = sharpPic.toImageSync(imgW, imgH);
+      } finally {
+        sharpPic.dispose();
+      }
+
+      final blurRec = ui.PictureRecorder();
+      Canvas(blurRec)
+        ..drawRect(bounds, Paint()..color = surfaceColor)
+        ..drawImage(
+          rawImage,
+          Offset.zero,
+          Paint()
+            ..filterQuality = FilterQuality.low
+            ..imageFilter = ui.ImageFilter.blur(
+              sigmaX: sigma,
+              sigmaY: sigma,
+              tileMode: ui.TileMode.clamp,
+            ),
+        );
+      final ui.Picture blurPic = blurRec.endRecording();
+      try {
+        blurredImage = blurPic.toImageSync(imgW, imgH);
+      } finally {
+        blurPic.dispose();
+      }
+
+      return GlasmioDualBackdropImages(
+        sharp: sharpImage,
+        blurred: blurredImage,
+      );
+    } catch (_) {
+      sharpImage?.dispose();
+      blurredImage?.dispose();
+      return null;
+    } finally {
+      rawImage.dispose();
+    }
+  }
+}
+
+/// Space a scrolling page reserves at its start for an overlaid glass header.
+class GlasmioHeaderInset extends InheritedWidget {
+  const GlasmioHeaderInset({
+    super.key,
+    required this.height,
+    required super.child,
+  });
+
+  final double height;
+
+  static double of(BuildContext context) {
+    return context
+            .dependOnInheritedWidgetOfExactType<GlasmioHeaderInset>()
+            ?.height ??
+        0.0;
+  }
+
+  @override
+  bool updateShouldNotify(GlasmioHeaderInset oldWidget) =>
+      height != oldWidget.height;
+}

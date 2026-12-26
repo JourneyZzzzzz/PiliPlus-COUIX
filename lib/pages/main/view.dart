@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/floating_navigation_bar.dart';
 import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
-import 'package:PiliPlus/common/widgets/glasmio_liquid_glass.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/main_layout.dart';
 import 'package:PiliPlus/common/widgets/route_aware_mixin.dart';
@@ -33,7 +33,7 @@ class MainApp extends StatefulWidget {
 class _MainAppState extends PopScopeState<MainApp>
     with RouteAware, RouteAwareMixin, WidgetsBindingObserver {
   final _mainController = Get.put(MainController());
-  final _glassBackdropController = GlassBackdropController();
+  final _glassBackdropController = GlasmioBackdropController();
   late EdgeInsets _padding;
   late ColorScheme _colorScheme;
   Brightness? _brightness;
@@ -319,19 +319,29 @@ class _MainAppState extends PopScopeState<MainApp>
 
   @override
   Widget build(BuildContext context) {
+    final pages = _mainController.navigationBars
+        .map(
+          (i) => i == NavigationBarType.home
+              ? i.page
+              : Padding(
+                  padding: EdgeInsets.only(top: _padding.top),
+                  child: i.page,
+                ),
+        )
+        .toList();
     Widget child;
     if (_mainController.mainTabBarView) {
       child = TabBarView(
         controller: _mainController.controller,
         physics: const NeverScrollableScrollPhysics(),
         scrollDirection: _mainController.useBottomNav ? .horizontal : .vertical,
-        children: _mainController.navigationBars.map((i) => i.page).toList(),
+        children: pages,
       );
     } else {
       child = PageView(
         controller: _mainController.controller,
         physics: const NeverScrollableScrollPhysics(),
-        children: _mainController.navigationBars.map((i) => i.page).toList(),
+        children: pages,
       );
     }
 
@@ -347,7 +357,7 @@ class _MainAppState extends PopScopeState<MainApp>
           child: bottomNav,
         );
       }
-      padding = _padding.copyWith(bottom: 0);
+      padding = _padding.copyWith(top: 0, bottom: 0);
     } else {
       sideBar = DecoratedBox(
         decoration: BoxDecoration(
@@ -362,13 +372,14 @@ class _MainAppState extends PopScopeState<MainApp>
       padding = .only(top: _padding.top, right: _padding.right);
     }
 
-    child = GlassBackdropScope(
+    child = GlasmioBackdropScope(
       controller: _glassBackdropController,
       child: Material(
+        color: GlasmioColors.of(context).groupedBackground,
         child: MainLayout(
           sideBar: sideBar,
           bottomNav: bottomNav,
-          body: GlassBackdropSource(
+          body: GlasmioBackdropSource(
             controller: _glassBackdropController,
             child: Padding(padding: padding, child: child),
           ),

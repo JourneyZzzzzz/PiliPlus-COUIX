@@ -3,6 +3,7 @@ import 'package:PiliPlus/common/widgets/icon/custom_icons.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/http/login.dart';
 import 'package:PiliPlus/models/common/setting_type.dart';
 import 'package:PiliPlus/pages/about/view.dart';
@@ -157,48 +158,68 @@ class _SettingPageState extends State<SettingPage> {
   }
 
   Widget _buildList() {
+    final glasmio = GlasmioColors.of(context);
     final titleStyle = theme.textTheme.titleMedium!;
     final subTitleStyle = theme.textTheme.labelMedium!.copyWith(
-      color: theme.colorScheme.outline,
+      color: glasmio.secondaryContent,
     );
+    final Widget chevron = Icon(
+      Icons.chevron_right_rounded,
+      size: 20,
+      color: glasmio.tertiaryContent,
+    );
+
+    ListTile buildSettingTile(_SettingsModel item) => ListTile(
+      tileColor: _getTileColor(item.type),
+      onTap: () => _toPage(item.type),
+      leading: item.icon,
+      title: Text(item.type.title, style: titleStyle),
+      subtitle: item.subtitle == null
+          ? null
+          : Text(item.subtitle!, style: subTitleStyle),
+      trailing: _isPortrait ? chevron : null,
+    );
+
     return CustomScrollView(
       slivers: [
         SliverList.list(
           children: [
             _buildSearchItem(theme),
-            ..._items
-                .take(_items.length - 1)
-                .map(
-                  (item) => ListTile(
-                    tileColor: _getTileColor(item.type),
-                    onTap: () => _toPage(item.type),
-                    leading: item.icon,
-                    title: Text(item.type.title, style: titleStyle),
-                    subtitle: item.subtitle == null
-                        ? null
-                        : Text(item.subtitle!, style: subTitleStyle),
-                  ),
+            GlasmioGroupedCard(
+              dividerIndent: 54,
+              children: _items.take(_items.length - 1).map(buildSettingTile).toList(),
+            ),
+            const SizedBox(height: 8),
+            GlasmioGroupedCard(
+              dividerIndent: 54,
+              children: [
+                ListTile(
+                  onTap: () => LoginPageController.switchAccountDialog(context),
+                  leading: const Icon(Icons.switch_account_outlined),
+                  title: Text('切换账号', style: titleStyle),
+                  trailing: _isPortrait ? chevron : null,
                 ),
-            ListTile(
-              onTap: () => LoginPageController.switchAccountDialog(context),
-              leading: const Icon(Icons.switch_account_outlined),
-              title: Text('切换账号', style: titleStyle),
+                Obx(
+                  () => _noAccount.value
+                      ? const SizedBox.shrink()
+                      : ListTile(
+                          leading: Icon(
+                            Icons.logout_outlined,
+                            color: glasmio.destructive,
+                          ),
+                          onTap: () => _logoutDialog(context),
+                          title: Text(
+                            '退出登录',
+                            style: titleStyle.copyWith(
+                              color: glasmio.destructive,
+                            ),
+                          ),
+                        ),
+                ),
+                buildSettingTile(_items.last),
+              ],
             ),
-            Obx(
-              () => _noAccount.value
-                  ? const SizedBox.shrink()
-                  : ListTile(
-                      leading: const Icon(Icons.logout_outlined),
-                      onTap: () => _logoutDialog(context),
-                      title: Text('退出登录', style: titleStyle),
-                    ),
-            ),
-            ListTile(
-              tileColor: _getTileColor(_items.last.type),
-              onTap: () => _toPage(_items.last.type),
-              leading: _items.last.icon,
-              title: Text(_items.last.type.title, style: titleStyle),
-            ),
+            const SizedBox(height: 16),
           ],
         ),
         const ViewSliverSafeArea.bottom(),

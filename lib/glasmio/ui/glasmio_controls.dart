@@ -1,0 +1,460 @@
+import 'package:PiliPlus/glasmio/core/glasmio_motion.dart';
+import 'package:PiliPlus/glasmio/core/glasmio_tokens.dart';
+import 'package:PiliPlus/glasmio/glass/glasmio_surface.dart';
+import 'package:PiliPlus/utils/feed_back.dart' show enableFeedback;
+import 'package:flutter/scheduler.dart' show Ticker;
+import 'package:flutter/services.dart' show HapticFeedback;
+import 'package:material_ui/material_ui.dart';
+
+/// iOS 27 `GlasmioSwitch` following docs/design-reference.md:
+/// - Track: 63 x 28 dp (measured UIKit runtime geometry)
+/// - Resting knob: 37 x 24 dp capsule; stretches horizontally on press/drag
+/// - On tint: iOS system green (#34C759 light / #30D158 dark) by default
+/// - Disabled opacity: 0.5 applied to the whole control
+class GlasmioSwitch extends StatefulWidget {
+  const GlasmioSwitch({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.onTintColor,
+  });
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final Color? onTintColor;
+
+  @override
+  State<GlasmioSwitch> createState() => _GlasmioSwitchState();
+}
+
+class _GlasmioSwitchState extends State<GlasmioSwitch>
+    with SingleTickerProviderStateMixin {
+  late final Ticker _ticker;
+  Duration _lastTick = Duration.zero;
+  late final GlasmioSpring1D _thumbSpring;
+  final GlasmioSpring1D _pressSpring = GlasmioSpring1D.fromResponse(
+    value: 0.0,
+    dampingRatio: 0.78,
+    response: 0.24,
+    tolerance: 0.002,
+  );
+
+  bool _dragging = false;
+  bool _pressed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _thumbSpring = GlasmioSpring1D.fromResponse(
+      value: widget.value ? 1.0 : 0.0,
+      dampingRatio: 0.80,
+      response: 0.28,
+      tolerance: 0.001,
+    );
+    _ticker = createTicker(_onTick);
+  }
+
+  @override
+  void didUpdateWidget(covariant GlasmioSwitch oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value != widget.value && !_dragging) {
+      _thumbSpring.target = widget.value ? 1.0 : 0.0;
+      _ensureTicking();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  void _ensureTicking() {
+    if (!_ticker.isActive) {
+      _lastTick = Duration.zero;
+      _ticker.start();
+    }
+  }
+
+  void _onTick(Duration elapsed) {
+    final double dt = _lastTick == Duration.zero
+        ? 1.0 / 60.0
+        : ((elapsed - _lastTick).inMicroseconds / 1000000.0).clamp(
+            0.001,
+            1.0 / 30.0,
+          );
+    _lastTick = elapsed;
+
+    final bool settledThumb = _thumbSpring.step(dt);
+    final bool settledPress = _pressSpring.step(dt);
+    if (mounted) setState(() {});
+    if (settledThumb && settledPress && !_pressed && !_dragging) {
+      _ticker.stop();
+    }
+  }
+
+  void _toggle() {
+    final cb = widget.onChanged;
+    if (cb == null) return;
+    if (enableFeedback) HapticFeedback.lightImpact();
+    cb(!widget.value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final glasmio = GlasmioColors.of(context);
+    final bool enabled = widget.onChanged != null;
+    final bool dark = glasmio.isDark;
+    final bool reduced = MediaQuery.disableAnimationsOf(context);
+
+    final double progress = reduced
+        ? (widget.value ? 1.0 : 0.0)
+        : _thumbSpring.value.clamp(0.0, 1.0);
+    final double press = reduced ? 0.0 : _pressSpring.value.clamp(0.0, 1.0);
+
+    const double trackW = GlasmioSpacing.switchTrackWidth;
+    const double trackH = GlasmioSpacing.switchTrackHeight;
+    const double baseKnobW = GlasmioSpacing.switchKnobWidth;
+    const double baseKnobH = GlasmioSpacing.switchKnobHeight;
+    const double inset = (trackH - baseKnobH) * 0.5;
+
+    final double knobW = baseKnobW + 6.0 * press;
+    final double knobH = baseKnobH + 3.0 * press;
+    final double travel = trackW - inset * 2.0 - knobW;
+    final double knobLeft = inset + travel * progress;
+    final double knobTop = (trackH - knobH) * 0.5;
+
+    final Color offTrack = dark
+        ? const Color(0x52787880)
+        : const Color(0x29787880);
+    final Color onTrack = widget.onTintColor ?? glasmio.systemGreen;
+    final Color trackColor = Color.lerp(offTrack, onTrack, progress)!;
+
+    // Pressed knob turns into crystal-clear liquid glass lens droplet.
+    final Color knobFill = Color.lerp(
+      Colors.white,
+      Colors.white.withValues(alpha: dark ? 0.42 : 0.58),
+      press,
+    )!;
+
+    Widget control = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: enabled
+          ? (_) {
+              _pressed = true;
+              _pressSpring.target = 1.0;
+              _ensureTicking();
+            }
+          : null,
+      onTapUp: enabled
+          ? (_) {
+              _pressed = false;
+              _pressSpring.target = 0.0;
+              _ensureTicking();
+              _toggle();
+            }
+          : null,
+      onTapCancel: enabled
+          ? () {
+              _pressed = false;
+              _pressSpring.target = 0.0;
+              _ensureTicking();
+            }
+          : null,
+      onHorizontalDragStart: enabled
+          ? (_) {
+              _dragging = true;
+              _pressed = true;
+              _pressSpring.target = 1.0;
+              _ensureTicking();
+            }
+          : null,
+      onHorizontalDragUpdate: enabled
+          ? (details) {
+              final double next =
+                  (_thumbSpring.target + details.delta.dx / (trackW - baseKnobW))
+                      .clamp(0.0, 1.0);
+              _thumbSpring.target = next;
+              _ensureTicking();
+            }
+          : null,
+      onHorizontalDragEnd: enabled
+          ? (_) {
+              final bool targetBool = _thumbSpring.target >= 0.5;
+              _dragging = false;
+              _pressed = false;
+              _pressSpring.target = 0.0;
+              _thumbSpring.target = targetBool ? 1.0 : 0.0;
+              _ensureTicking();
+              if (targetBool != widget.value) {
+                if (enableFeedback) HapticFeedback.lightImpact();
+                widget.onChanged?.call(targetBool);
+              }
+            }
+          : null,
+      child: SizedBox(
+        width: trackW,
+        height: trackH,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: trackColor,
+                  borderRadius: const BorderRadius.all(
+                    Radius.circular(trackH * 0.5),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: knobLeft,
+              top: knobTop,
+              width: knobW,
+              height: knobH,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: knobFill,
+                  borderRadius: BorderRadius.all(
+                    Radius.circular(knobH * 0.5),
+                  ),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.72 + 0.25 * press),
+                    width: 0.7 + 0.4 * press,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(
+                        alpha: dark ? 0.34 : 0.16,
+                      ),
+                      blurRadius: 6.0 + 4.0 * press,
+                      offset: Offset(0.0, 2.0 + 1.0 * press),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (!enabled) {
+      control = Opacity(opacity: 0.5, child: control);
+    }
+
+    return Semantics(
+      toggled: widget.value,
+      enabled: enabled,
+      child: control,
+    );
+  }
+}
+
+/// Floating Liquid Glass icon orb (`44x44` per docs/ios-header-motion.zh-CN.md)
+/// or pill button with press scale pulse.
+class GlasmioGlassButton extends StatefulWidget {
+  const GlasmioGlassButton({
+    super.key,
+    required this.onTap,
+    required this.child,
+    this.width,
+    this.height = GlasmioSpacing.headerButtonSize,
+    this.cornerRadius,
+    this.padding = const EdgeInsets.symmetric(horizontal: 14.0),
+    this.material = GlasmioMaterialPreset.regularSmall,
+    this.prominent = false,
+    this.prominentTint,
+    this.semanticLabel,
+  });
+
+  const GlasmioGlassButton.icon({
+    super.key,
+    required this.onTap,
+    required this.child,
+    double size = GlasmioSpacing.headerButtonSize,
+    this.material = GlasmioMaterialPreset.regularSmall,
+    this.prominent = false,
+    this.prominentTint,
+    this.semanticLabel,
+  }) : width = size,
+       height = size,
+       cornerRadius = size * 0.5,
+       padding = EdgeInsets.zero;
+
+  final VoidCallback? onTap;
+  final Widget child;
+  final double? width;
+  final double height;
+  final double? cornerRadius;
+  final EdgeInsetsGeometry padding;
+  final GlasmioMaterialPreset material;
+  final bool prominent;
+  final Color? prominentTint;
+  final String? semanticLabel;
+
+  @override
+  State<GlasmioGlassButton> createState() => _GlasmioGlassButtonState();
+}
+
+class _GlasmioGlassButtonState extends State<GlasmioGlassButton> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final glasmio = GlasmioColors.of(context);
+    final bool reduced = MediaQuery.disableAnimationsOf(context);
+    final double radius = widget.cornerRadius ?? widget.height * 0.5;
+    final Color? tint = widget.prominent
+        ? (widget.prominentTint ?? glasmio.accent)
+        : widget.prominentTint;
+
+    Widget content = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.all(Radius.circular(radius)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: glasmio.isDark ? 0.28 : 0.06),
+            blurRadius: 12.0,
+            spreadRadius: -2.0,
+            offset: const Offset(0.0, 3.0),
+          ),
+        ],
+      ),
+      child: GlasmioSurface(
+        cornerRadius: radius,
+        material: widget.material,
+        pressProgress: _pressed ? 1.0 : 0.0,
+        prominentTint: tint,
+        child: Padding(
+          padding: widget.padding,
+          child: Center(child: widget.child),
+        ),
+      ),
+    );
+
+    if (widget.width != null) {
+      content = SizedBox(
+        width: widget.width,
+        height: widget.height,
+        child: content,
+      );
+    } else {
+      content = SizedBox(height: widget.height, child: content);
+    }
+
+    content = AnimatedScale(
+      duration: reduced ? Duration.zero : const Duration(milliseconds: 140),
+      curve: Curves.easeOutCubic,
+      scale: _pressed && !reduced ? 1.07 : 1.0,
+      child: content,
+    );
+
+    return Semantics(
+      button: true,
+      label: widget.semanticLabel,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: widget.onTap != null
+            ? (_) => setState(() => _pressed = true)
+            : null,
+        onTapUp: widget.onTap != null
+            ? (_) {
+                setState(() => _pressed = false);
+                if (enableFeedback) HapticFeedback.selectionClick();
+                widget.onTap?.call();
+              }
+            : null,
+        onTapCancel: () {
+          if (_pressed) setState(() => _pressed = false);
+        },
+        child: content,
+      ),
+    );
+  }
+}
+
+/// iOS 27 grouped preference / list container (`GlasmioCard` / `GlasmioGroupedList`):
+/// 26dp continuous corners, elevated background on grouped canvas, 16dp inset separators.
+class GlasmioGroupedCard extends StatelessWidget {
+  const GlasmioGroupedCard({
+    super.key,
+    required this.children,
+    this.margin = const EdgeInsets.symmetric(horizontal: 16.0, vertical: 6.0),
+    this.dividerIndent = 16.0,
+    this.showDividers = true,
+  });
+
+  final List<Widget> children;
+  final EdgeInsetsGeometry margin;
+  final double dividerIndent;
+  final bool showDividers;
+
+  @override
+  Widget build(BuildContext context) {
+    final glasmio = GlasmioColors.of(context);
+    if (children.isEmpty) return const SizedBox.shrink();
+
+    final list = <Widget>[];
+    for (int i = 0; i < children.length; i++) {
+      list.add(children[i]);
+      if (showDividers && i < children.length - 1) {
+        list.add(
+          Divider(
+            height: 0.5,
+            thickness: 0.5,
+            indent: dividerIndent,
+            endIndent: 0.0,
+            color: glasmio.separator,
+          ),
+        );
+      }
+    }
+
+    return Padding(
+      padding: margin,
+      child: Material(
+        color: glasmio.elevatedBackground,
+        shape: GlasmioShapes.medium,
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: list,
+        ),
+      ),
+    );
+  }
+}
+
+/// iOS 27 section title (`docs/design-reference.md`: 39dp minHeight, 16dp inset, 9dp bottom).
+class GlasmioSectionTitle extends StatelessWidget {
+  const GlasmioSectionTitle(this.title, {super.key});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final glasmio = GlasmioColors.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(
+        minHeight: GlasmioSpacing.sectionTitleMinHeight,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(32.0, 12.0, 16.0, 9.0),
+        child: Align(
+          alignment: AlignmentDirectional.bottomStart,
+          child: Text(
+            title,
+            style: TextStyle(
+              fontSize: 13.0,
+              fontWeight: FontWeight.w500,
+              color: glasmio.secondaryContent,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,865 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:PiliPlus/glasmio/core/glasmio_tokens.dart';
+import 'package:PiliPlus/glasmio/glass/glasmio_backdrop.dart';
+import 'package:flutter/foundation.dart' show immutable;
+import 'package:flutter/rendering.dart' show OffsetLayer, RenderBox, RenderProxyBox;
+import 'package:material_ui/material_ui.dart';
+
+/// Live geometry & optical state of an active magnifying control lens
+/// (used by tab bars, segmented controls, and switches).
+@immutable
+class GlasmioLensState {
+  const GlasmioLensState({
+    required this.centerX,
+    required this.centerY,
+    required this.width,
+    required this.height,
+    required this.lift,
+    required this.velocity,
+  });
+
+  static const GlasmioLensState resting = GlasmioLensState(
+    centerX: 0,
+    centerY: 0,
+    width: 0,
+    height: 0,
+    lift: 0,
+    velocity: 0,
+  );
+
+  final double centerX;
+  final double centerY;
+  final double width;
+  final double height;
+  final double lift;
+  final double velocity;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is GlasmioLensState &&
+            other.centerX == centerX &&
+            other.centerY == centerY &&
+            other.width == width &&
+            other.height == height &&
+            other.lift == lift &&
+            other.velocity == velocity);
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(centerX, centerY, width, height, lift, velocity);
+}
+
+/// Universal Glasmio Liquid Glass surface.
+///
+/// - Inside a [GlasmioBackdropScope]: executes the unified dual-sampler GLSL
+///   refraction + QuartzCore AIR `maxLuma`/`faceMatrix` shader on the same frame
+///   with revision-cached backdrop captures.
+/// - Outside a [GlasmioBackdropScope] (e.g. separate Flutter modal routes such
+///   as AlertDialogs, PopupMenus, SmartDialog toasts, and BottomSheets): uses a
+///   calibrated `BackdropFilter` + continuous specular rim fallback matching
+///   the exact [material] recipe so modals automatically get Liquid Glass too.
+class GlasmioSurface extends StatefulWidget {
+  const GlasmioSurface({
+    super.key,
+    required this.cornerRadius,
+    required this.child,
+    this.material = GlasmioMaterialPreset.regularSmall,
+    this.lens = GlasmioLensState.resting,
+    this.pressProgress = 0.0,
+    this.prominentTint,
+    this.prominentOpacity = 0.78,
+    this.disableGlass = false,
+  });
+
+  final double cornerRadius;
+  final Widget child;
+  final GlasmioMaterialPreset material;
+  final GlasmioLensState lens;
+  final double pressProgress;
+  final Color? prominentTint;
+  final double prominentOpacity;
+  final bool disableGlass;
+
+  @override
+  State<GlasmioSurface> createState() => _GlasmioSurfaceState();
+}
+
+class _GlasmioSurfaceState extends State<GlasmioSurface> {
+  @override
+  void initState() {
+    super.initState();
+    GlasmioShaderRegistry.ensureLoaded();
+    GlasmioShaderRegistry.readyVersion.addListener(_onShadersReady);
+  }
+
+  @override
+  void dispose() {
+    GlasmioShaderRegistry.readyVersion.removeListener(_onShadersReady);
+    super.dispose();
+  }
+
+  void _onShadersReady() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = ColorScheme.of(context);
+    final glasmio = GlasmioColors.of(context);
+    final dark = scheme.brightness == Brightness.dark;
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final controller = GlasmioBackdropScope.maybeOf(context);
+    final recipe = GlasmioMaterialRecipe.resolve(widget.material, dark: dark);
+
+    // Separate modal windows / overlays without a parent GlasmioBackdropScope
+    // fall back cleanly to calibrated BackdropFilter + continuous specular rim.
+    if (controller == null) {
+      return _GlasmioModalBackdropFallback(
+        cornerRadius: widget.cornerRadius,
+        dark: dark,
+        recipe: recipe,
+        prominentTint: widget.prominentTint,
+        prominentOpacity: widget.prominentOpacity,
+        disableGlass: widget.disableGlass || reduced,
+        child: widget.child,
+      );
+    }
+
+    return _GlasmioSurfaceRenderWidget(
+      controller: controller,
+      cornerRadius: widget.cornerRadius,
+      dark: dark,
+      surfaceColor: glasmio.groupedBackground,
+      devicePixelRatio: dpr,
+      pressProgress: widget.pressProgress,
+      disableGlass: widget.disableGlass || reduced,
+      recipe: recipe,
+      prominentTint: widget.prominentTint,
+      prominentOpacity: widget.prominentOpacity,
+      lens: widget.lens,
+      shaderVersion: GlasmioShaderRegistry.readyVersion.value,
+      child: widget.child,
+    );
+  }
+}
+
+class _GlasmioModalBackdropFallback extends StatelessWidget {
+  const _GlasmioModalBackdropFallback({
+    required this.cornerRadius,
+    required this.dark,
+    required this.recipe,
+    required this.prominentTint,
+    required this.prominentOpacity,
+    required this.disableGlass,
+    required this.child,
+  });
+
+  final double cornerRadius;
+  final bool dark;
+  final GlasmioMaterialRecipe recipe;
+  final Color? prominentTint;
+  final double prominentOpacity;
+  final bool disableGlass;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = GlasmioShapes.continuous(cornerRadius);
+    final Color baseColor = prominentTint != null
+        ? prominentTint!.withValues(alpha: prominentOpacity)
+        : (dark
+              ? const Color(0xFF1C1C20)
+              : const Color(0xFFFDFDFF))
+            .withValues(alpha: disableGlass ? 0.96 : recipe.fallbackSurfaceAlpha);
+
+    final Widget surface = DecoratedBox(
+      decoration: ShapeDecoration(
+        color: baseColor,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.all(Radius.circular(cornerRadius)),
+          side: BorderSide(
+            color: dark
+                ? Colors.white.withValues(alpha: 0.16)
+                : Colors.white.withValues(alpha: 0.78),
+            width: 0.9,
+          ),
+        ),
+      ),
+      child: child,
+    );
+
+    if (disableGlass) {
+      return ClipPath(
+        clipper: ShapeBorderClipper(shape: shape),
+        child: surface,
+      );
+    }
+
+    final double sigma = (recipe.blurSigma * 2.2).clamp(6.0, 22.0);
+    return ClipPath(
+      clipper: ShapeBorderClipper(shape: shape),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(
+          sigmaX: sigma,
+          sigmaY: sigma,
+          tileMode: ui.TileMode.clamp,
+        ),
+        child: surface,
+      ),
+    );
+  }
+}
+
+class _GlasmioSurfaceRenderWidget extends SingleChildRenderObjectWidget {
+  const _GlasmioSurfaceRenderWidget({
+    required this.controller,
+    required this.cornerRadius,
+    required this.dark,
+    required this.surfaceColor,
+    required this.devicePixelRatio,
+    required this.pressProgress,
+    required this.disableGlass,
+    required this.recipe,
+    required this.prominentTint,
+    required this.prominentOpacity,
+    required this.lens,
+    required this.shaderVersion,
+    required super.child,
+  });
+
+  final GlasmioBackdropController controller;
+  final double cornerRadius;
+  final bool dark;
+  final Color surfaceColor;
+  final double devicePixelRatio;
+  final double pressProgress;
+  final bool disableGlass;
+  final GlasmioMaterialRecipe recipe;
+  final Color? prominentTint;
+  final double prominentOpacity;
+  final GlasmioLensState lens;
+  final int shaderVersion;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) {
+    return _RenderGlasmioSurface(
+      controller: controller,
+      cornerRadius: cornerRadius,
+      dark: dark,
+      surfaceColor: surfaceColor,
+      devicePixelRatio: devicePixelRatio,
+      pressProgress: pressProgress,
+      disableGlass: disableGlass,
+      recipe: recipe,
+      prominentTint: prominentTint,
+      prominentOpacity: prominentOpacity,
+      lens: lens,
+      shaderVersion: shaderVersion,
+    );
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderGlasmioSurface renderObject,
+  ) {
+    renderObject
+      ..controller = controller
+      ..cornerRadius = cornerRadius
+      ..dark = dark
+      ..surfaceColor = surfaceColor
+      ..devicePixelRatio = devicePixelRatio
+      ..pressProgress = pressProgress
+      ..disableGlass = disableGlass
+      ..recipe = recipe
+      ..prominentTint = prominentTint
+      ..prominentOpacity = prominentOpacity
+      ..lens = lens
+      ..shaderVersion = shaderVersion;
+  }
+}
+
+class _RenderGlasmioSurface extends RenderProxyBox {
+  _RenderGlasmioSurface({
+    required GlasmioBackdropController controller,
+    required double cornerRadius,
+    required bool dark,
+    required Color surfaceColor,
+    required double devicePixelRatio,
+    required double pressProgress,
+    required bool disableGlass,
+    required GlasmioMaterialRecipe recipe,
+    required Color? prominentTint,
+    required double prominentOpacity,
+    required GlasmioLensState lens,
+    required int shaderVersion,
+  }) : _controller = controller,
+       _cornerRadius = cornerRadius,
+       _dark = dark,
+       _surfaceColor = surfaceColor,
+       _devicePixelRatio = devicePixelRatio,
+       _pressProgress = pressProgress,
+       _disableGlass = disableGlass,
+       _recipe = recipe,
+       _prominentTint = prominentTint,
+       _prominentOpacity = prominentOpacity,
+       _lens = lens,
+       _shaderVersion = shaderVersion;
+
+  GlasmioBackdropController _controller;
+  set controller(GlasmioBackdropController value) {
+    if (identical(_controller, value)) return;
+    _controller = value;
+    markNeedsCompositedLayerUpdate();
+  }
+
+  double _cornerRadius;
+  set cornerRadius(double value) {
+    if (_cornerRadius == value) return;
+    _cornerRadius = value;
+    markNeedsCompositedLayerUpdate();
+  }
+
+  bool _dark;
+  set dark(bool value) {
+    if (_dark == value) return;
+    _dark = value;
+    markNeedsCompositedLayerUpdate();
+  }
+
+  Color _surfaceColor;
+  set surfaceColor(Color value) {
+    if (_surfaceColor == value) return;
+    _surfaceColor = value;
+    markNeedsCompositedLayerUpdate();
+  }
+
+  double _devicePixelRatio;
+  set devicePixelRatio(double value) {
+    if (_devicePixelRatio == value) return;
+    _devicePixelRatio = value;
+    markNeedsCompositedLayerUpdate();
+  }
+
+  double _pressProgress;
+  set pressProgress(double value) {
+    if (_pressProgress == value) return;
+    _pressProgress = value;
+    markNeedsCompositedLayerUpdate();
+  }
+
+  bool _disableGlass;
+  set disableGlass(bool value) {
+    if (_disableGlass == value) return;
+    _disableGlass = value;
+    markNeedsCompositedLayerUpdate();
+  }
+
+  GlasmioMaterialRecipe _recipe;
+  set recipe(GlasmioMaterialRecipe value) {
+    if (identical(_recipe, value)) return;
+    _recipe = value;
+    markNeedsCompositedLayerUpdate();
+  }
+
+  Color? _prominentTint;
+  set prominentTint(Color? value) {
+    if (_prominentTint == value) return;
+    _prominentTint = value;
+    markNeedsCompositedLayerUpdate();
+  }
+
+  double _prominentOpacity;
+  set prominentOpacity(double value) {
+    if (_prominentOpacity == value) return;
+    _prominentOpacity = value;
+    markNeedsCompositedLayerUpdate();
+  }
+
+  GlasmioLensState _lens;
+  set lens(GlasmioLensState value) {
+    if (_lens == value) return;
+    _lens = value;
+    markNeedsCompositedLayerUpdate();
+  }
+
+  int _shaderVersion;
+  set shaderVersion(int value) {
+    if (_shaderVersion == value) return;
+    _shaderVersion = value;
+    markNeedsCompositedLayerUpdate();
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => true;
+
+  @override
+  bool get isRepaintBoundary => true;
+
+  @override
+  OffsetLayer updateCompositedLayer({
+    required covariant _GlasmioSurfaceLayer? oldLayer,
+  }) {
+    final nextLayer = oldLayer ?? _GlasmioSurfaceLayer();
+    nextLayer
+      ..ownerRenderBox = this
+      ..controller = _controller
+      ..size = size
+      ..cornerRadius = _cornerRadius
+      ..dark = _dark
+      ..surfaceColor = _surfaceColor
+      ..devicePixelRatio = _devicePixelRatio
+      ..pressProgress = _pressProgress
+      ..disableGlass = _disableGlass
+      ..recipe = _recipe
+      ..prominentTint = _prominentTint
+      ..prominentOpacity = _prominentOpacity
+      ..lens = _lens
+      ..shaderVersion = _shaderVersion;
+    return nextLayer;
+  }
+}
+
+class _BackdropCaptureResult {
+  const _BackdropCaptureResult({
+    required this.images,
+    required this.captureOrigin,
+    required this.captureSize,
+  });
+
+  final GlasmioDualBackdropImages images;
+  final Offset captureOrigin;
+  final Size captureSize;
+}
+
+class _GlasmioSurfaceLayer extends OffsetLayer {
+  static const double _kBackdropPadding = 22.0;
+  static const double _kLensSnapshotPadding = 12.0;
+
+  RenderBox? _ownerRenderBox;
+  set ownerRenderBox(RenderBox? value) => _ownerRenderBox = value;
+
+  GlasmioBackdropController? _controller;
+  set controller(GlasmioBackdropController? value) {
+    if (identical(_controller, value)) return;
+    _controller = value;
+    _invalidateBackdropCache();
+    markNeedsAddToScene();
+  }
+
+  Size _size = Size.zero;
+  set size(Size value) {
+    if (_size == value) return;
+    _size = value;
+    _invalidateBackdropCache();
+    markNeedsAddToScene();
+  }
+
+  double _cornerRadius = 30.0;
+  set cornerRadius(double value) {
+    if (_cornerRadius == value) return;
+    _cornerRadius = value;
+    markNeedsAddToScene();
+  }
+
+  bool _dark = false;
+  set dark(bool value) {
+    if (_dark == value) return;
+    _dark = value;
+    _invalidateBackdropCache();
+    markNeedsAddToScene();
+  }
+
+  Color _surfaceColor = Colors.white;
+  set surfaceColor(Color value) {
+    if (_surfaceColor == value) return;
+    _surfaceColor = value;
+    _invalidateBackdropCache();
+    markNeedsAddToScene();
+  }
+
+  double _devicePixelRatio = 1.0;
+  set devicePixelRatio(double value) {
+    if (_devicePixelRatio == value) return;
+    _devicePixelRatio = value;
+    _invalidateBackdropCache();
+    markNeedsAddToScene();
+  }
+
+  double _pressProgress = 0.0;
+  set pressProgress(double value) {
+    if (_pressProgress == value) return;
+    _pressProgress = value;
+    markNeedsAddToScene();
+  }
+
+  bool _disableGlass = false;
+  set disableGlass(bool value) {
+    if (_disableGlass == value) return;
+    _disableGlass = value;
+    if (value) _invalidateBackdropCache();
+    markNeedsAddToScene();
+  }
+
+  GlasmioMaterialRecipe _recipe = GlasmioMaterialRecipe.resolve(
+    GlasmioMaterialPreset.regularSmall,
+    dark: false,
+  );
+  set recipe(GlasmioMaterialRecipe value) {
+    if (identical(_recipe, value)) return;
+    if (_recipe.blurSigma != value.blurSigma) {
+      _invalidateBackdropCache();
+    }
+    _recipe = value;
+    markNeedsAddToScene();
+  }
+
+  Color? _prominentTint;
+  set prominentTint(Color? value) {
+    if (_prominentTint == value) return;
+    _prominentTint = value;
+    markNeedsAddToScene();
+  }
+
+  double _prominentOpacity = 0.78;
+  set prominentOpacity(double value) {
+    if (_prominentOpacity == value) return;
+    _prominentOpacity = value;
+    markNeedsAddToScene();
+  }
+
+  GlasmioLensState _lens = GlasmioLensState.resting;
+  set lens(GlasmioLensState value) {
+    if (_lens == value) return;
+    _lens = value;
+    markNeedsAddToScene();
+  }
+
+  int _shaderVersion = 0;
+  set shaderVersion(int value) {
+    if (_shaderVersion == value) return;
+    _shaderVersion = value;
+    markNeedsAddToScene();
+  }
+
+  GlasmioDualBackdropImages? _cachedBackdropImages;
+  int _cachedRevision = -1;
+  Rect? _cachedCaptureRect;
+  Offset _cachedCaptureOrigin = Offset.zero;
+
+  ui.Picture? _lastBarPicture;
+  ui.Picture? _lastLensPicture;
+
+  @override
+  bool get alwaysNeedsAddToScene => !_disableGlass;
+
+  void _invalidateBackdropCache() {
+    _cachedBackdropImages?.dispose();
+    _cachedBackdropImages = null;
+    _cachedRevision = -1;
+    _cachedCaptureRect = null;
+  }
+
+  @override
+  void dispose() {
+    _invalidateBackdropCache();
+    _lastBarPicture?.dispose();
+    _lastBarPicture = null;
+    _lastLensPicture?.dispose();
+    _lastLensPicture = null;
+    _ownerRenderBox = null;
+    super.dispose();
+  }
+
+  @override
+  void addToScene(ui.SceneBuilder builder) {
+    engineLayer = builder.pushOffset(
+      offset.dx,
+      offset.dy,
+      oldLayer: engineLayer as ui.OffsetEngineLayer?,
+    );
+
+    final bool validSize = _size.width > 1.0 && _size.height > 1.0;
+    final ui.FragmentProgram? barProgram = GlasmioShaderRegistry.barProgram;
+    final ui.FragmentProgram? lensProgram = GlasmioShaderRegistry.lensProgram;
+
+    ui.Picture? barPicture;
+    if (validSize) {
+      if (!_disableGlass && barProgram != null) {
+        final capture = _resolveBackdropCapture();
+        if (capture != null) {
+          barPicture = _recordGlassPicture(barProgram, capture);
+        }
+      }
+      barPicture ??= _recordFallbackPicture();
+      _lastBarPicture?.dispose();
+      _lastBarPicture = barPicture;
+      builder.addPicture(Offset.zero, barPicture);
+    }
+
+    addChildrenToScene(builder);
+
+    if (validSize &&
+        !_disableGlass &&
+        lensProgram != null &&
+        _lens.lift > 0.005 &&
+        _lens.width > 2.0 &&
+        _lens.height > 2.0) {
+      final ui.Image? barSnapshot = _captureContentForLens(barPicture);
+      if (barSnapshot != null) {
+        try {
+          final ui.Picture lensPicture = _recordLensPicture(
+            lensProgram,
+            barSnapshot,
+          );
+          _lastLensPicture?.dispose();
+          _lastLensPicture = lensPicture;
+          builder.addPicture(Offset.zero, lensPicture);
+        } finally {
+          barSnapshot.dispose();
+        }
+      }
+    } else {
+      _lastLensPicture?.dispose();
+      _lastLensPicture = null;
+    }
+
+    builder.pop();
+  }
+
+  _BackdropCaptureResult? _resolveBackdropCapture() {
+    final controller = _controller;
+    final owner = _ownerRenderBox;
+    if (controller == null || owner == null || !controller.isAvailable) {
+      return null;
+    }
+
+    final Rect? surfaceRect = controller.rectInBackdrop(owner, _size);
+    if (surfaceRect == null || surfaceRect.isEmpty) return null;
+
+    final Size hostSize = controller.backdropSize;
+    if (hostSize.width <= 1.0 || hostSize.height <= 1.0) return null;
+
+    if (!surfaceRect.overlaps(Offset.zero & hostSize)) {
+      return null;
+    }
+
+    final Rect desired = surfaceRect.inflate(_kBackdropPadding);
+    final Rect captureRect = Rect.fromLTRB(
+      desired.left.clamp(0.0, hostSize.width),
+      desired.top.clamp(0.0, hostSize.height),
+      desired.right.clamp(0.0, hostSize.width),
+      desired.bottom.clamp(0.0, hostSize.height),
+    );
+    if (captureRect.width <= 1.0 || captureRect.height <= 1.0) return null;
+
+    final int revision = controller.contentRevision;
+    final Offset captureOrigin = surfaceRect.topLeft - captureRect.topLeft;
+
+    final bool cacheHit =
+        _cachedBackdropImages != null &&
+        _cachedRevision == revision &&
+        _cachedCaptureRect != null &&
+        (_cachedCaptureRect!.left - captureRect.left).abs() < 0.25 &&
+        (_cachedCaptureRect!.top - captureRect.top).abs() < 0.25 &&
+        (_cachedCaptureRect!.width - captureRect.width).abs() < 0.25 &&
+        (_cachedCaptureRect!.height - captureRect.height).abs() < 0.25;
+
+    if (cacheHit) {
+      return _BackdropCaptureResult(
+        images: _cachedBackdropImages!,
+        captureOrigin: _cachedCaptureOrigin,
+        captureSize: _cachedCaptureRect!.size,
+      );
+    }
+
+    final double sampleScale = (_devicePixelRatio * 0.65).clamp(1.0, 1.75);
+    final GlasmioDualBackdropImages? captured = controller.captureDualBackdrop(
+      logicalRect: captureRect,
+      sampleScale: sampleScale,
+      blurSigmaLogical: _recipe.blurSigma,
+      surfaceColor: _surfaceColor,
+    );
+    if (captured == null) return null;
+
+    _cachedBackdropImages?.dispose();
+    _cachedBackdropImages = captured;
+    _cachedRevision = revision;
+    _cachedCaptureRect = captureRect;
+    _cachedCaptureOrigin = captureOrigin;
+
+    return _BackdropCaptureResult(
+      images: captured,
+      captureOrigin: captureOrigin,
+      captureSize: captureRect.size,
+    );
+  }
+
+  ui.Picture _recordGlassPicture(
+    ui.FragmentProgram program,
+    _BackdropCaptureResult capture,
+  ) {
+    final tint = _prominentTint;
+    final ui.FragmentShader shader = program.fragmentShader()
+      // Slot 0, 1: uSize
+      ..setFloat(0, _size.width)
+      ..setFloat(1, _size.height)
+      // Slot 2, 3: uCaptureOrigin
+      ..setFloat(2, capture.captureOrigin.dx)
+      ..setFloat(3, capture.captureOrigin.dy)
+      // Slot 4, 5: uCaptureSize
+      ..setFloat(4, capture.captureSize.width)
+      ..setFloat(5, capture.captureSize.height)
+      // Slot 6: uCornerRadius
+      ..setFloat(6, _cornerRadius)
+      // Slot 7: uDark
+      ..setFloat(7, _dark ? 1.0 : 0.0)
+      // Slot 8: uPressProgress
+      ..setFloat(8, _pressProgress.clamp(0.0, 1.0))
+      // Slot 9: uDpr
+      ..setFloat(9, _devicePixelRatio)
+      // Slot 10..13: uMaterialParams (sat, blackPt, whitePt, faceFillAlpha)
+      ..setFloat(10, _recipe.saturation)
+      ..setFloat(11, _recipe.blackPoint)
+      ..setFloat(12, _recipe.whitePoint)
+      ..setFloat(13, _recipe.faceFillAlpha)
+      // Slot 14..17: uOpticalParams (lumRollOff, rimFrostMin, intFrostMax, refractScale)
+      ..setFloat(14, _recipe.luminanceRollOff)
+      ..setFloat(15, _recipe.rimFrostMin)
+      ..setFloat(16, _recipe.interiorFrostMax)
+      ..setFloat(17, _recipe.refractionScale)
+      // Slot 18..21: uTintColor (r, g, b, opacity)
+      ..setFloat(18, tint != null ? tint.r : 0.0)
+      ..setFloat(19, tint != null ? tint.g : 0.0)
+      ..setFloat(20, tint != null ? tint.b : 0.0)
+      ..setFloat(21, tint != null ? _prominentOpacity.clamp(0.0, 1.0) : 0.0)
+      // Samplers
+      ..setImageSampler(0, capture.images.sharp)
+      ..setImageSampler(1, capture.images.blurred);
+
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawRect(
+      Offset.zero & _size,
+      Paint()..shader = shader,
+    );
+    return recorder.endRecording();
+  }
+
+  ui.Picture _recordFallbackPicture() {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    final rect = Offset.zero & _size;
+    final rrect = RRect.fromRectAndRadius(rect, Radius.circular(_cornerRadius));
+    final fillColor = _prominentTint != null
+        ? _prominentTint!.withValues(alpha: _prominentOpacity)
+        : (_dark ? const Color(0xD81C1C22) : const Color(0xE8F7F8FA));
+    canvas
+      ..drawRRect(rrect, Paint()..color = fillColor)
+      ..drawRRect(
+        rrect.deflate(0.5),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.0
+          ..color = Colors.white.withValues(alpha: _dark ? 0.22 : 0.85),
+      );
+    return recorder.endRecording();
+  }
+
+  ui.Image? _captureContentForLens(ui.Picture? barGlassPicture) {
+    const double pad = _kLensSnapshotPadding;
+    final double scale = _devicePixelRatio.clamp(1.0, 2.0);
+    final double snapW = _size.width + pad * 2.0;
+    final double snapH = _size.height + pad * 2.0;
+    final int imgW = (snapW * scale).ceil().clamp(1, 2048);
+    final int imgH = (snapH * scale).ceil().clamp(1, 2048);
+
+    ui.Picture? backdropFillPicture;
+    final cachedBg = _cachedBackdropImages?.sharp;
+    final cachedRect = _cachedCaptureRect;
+    if (cachedBg != null && cachedRect != null) {
+      final bgRecorder = ui.PictureRecorder();
+      Canvas(bgRecorder).drawImageRect(
+        cachedBg,
+        Rect.fromLTWH(
+          0,
+          0,
+          cachedBg.width.toDouble(),
+          cachedBg.height.toDouble(),
+        ),
+        Rect.fromLTWH(
+          -_cachedCaptureOrigin.dx,
+          -_cachedCaptureOrigin.dy,
+          cachedRect.width,
+          cachedRect.height,
+        ),
+        Paint()..filterQuality = FilterQuality.low,
+      );
+      backdropFillPicture = bgRecorder.endRecording();
+    }
+
+    final snapBuilder = ui.SceneBuilder();
+    final transform = Float64List(16)
+      ..[0] = scale
+      ..[5] = scale
+      ..[10] = 1.0
+      ..[12] = pad * scale
+      ..[13] = pad * scale
+      ..[15] = 1.0;
+
+    snapBuilder.pushTransform(transform);
+    if (backdropFillPicture != null) {
+      snapBuilder.addPicture(Offset.zero, backdropFillPicture);
+    }
+    if (barGlassPicture != null) {
+      snapBuilder.addPicture(Offset.zero, barGlassPicture);
+    }
+    addChildrenToScene(snapBuilder);
+    snapBuilder.pop();
+
+    final ui.Scene scene = snapBuilder.build();
+    try {
+      return scene.toImageSync(imgW, imgH);
+    } catch (_) {
+      return null;
+    } finally {
+      scene.dispose();
+      backdropFillPicture?.dispose();
+    }
+  }
+
+  ui.Picture _recordLensPicture(
+    ui.FragmentProgram program,
+    ui.Image barSnapshot,
+  ) {
+    const double pad = _kLensSnapshotPadding;
+    final double snapW = _size.width + pad * 2.0;
+    final double snapH = _size.height + pad * 2.0;
+
+    final ui.FragmentShader shader = program.fragmentShader()
+      ..setFloat(0, -pad)
+      ..setFloat(1, -pad)
+      ..setFloat(2, snapW)
+      ..setFloat(3, snapH)
+      ..setFloat(4, _lens.centerX)
+      ..setFloat(5, _lens.centerY)
+      ..setFloat(6, _lens.width)
+      ..setFloat(7, _lens.height)
+      ..setFloat(8, _lens.lift.clamp(0.0, 1.0))
+      ..setFloat(9, _dark ? 1.0 : 0.0)
+      ..setFloat(10, _devicePixelRatio)
+      ..setFloat(11, _lens.velocity.clamp(-1.0, 1.0))
+      ..setImageSampler(0, barSnapshot);
+
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawRect(
+      Rect.fromLTWH(-pad, -pad, snapW, snapH),
+      Paint()..shader = shader,
+    );
+    return recorder.endRecording();
+  }
+}

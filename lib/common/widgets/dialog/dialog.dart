@@ -1,3 +1,4 @@
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,28 +9,45 @@ Future<bool> showConfirmDialog({
   // @Deprecated('use `bool result = await showConfirmDialog()` instead')
   VoidCallback? onConfirm,
 }) async {
-  return await showDialog<bool>(
+  return await showGlasmioDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
-          title: title,
-          content: content,
-          actions: [
-            TextButton(
-              onPressed: Get.back,
-              child: Text(
-                '取消',
-                style: TextStyle(color: ColorScheme.of(context).outline),
+        builder: (dialogContext) {
+          final glasmio = GlasmioColors.of(dialogContext);
+          return GlasmioAlertPanel(
+            title: title,
+            content: content,
+            actions: [
+              GlasmioGlassButton(
+                height: 44,
+                onTap: () => Get.back(result: false),
+                child: Text(
+                  '取消',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                    color: glasmio.content,
+                  ),
+                ),
               ),
-            ),
-            TextButton(
-              onPressed: () {
-                Get.back(result: true);
-                onConfirm?.call();
-              },
-              child: const Text('确认'),
-            ),
-          ],
-        ),
+              GlasmioGlassButton(
+                height: 44,
+                prominent: true,
+                onTap: () {
+                  Get.back(result: true);
+                  onConfirm?.call();
+                },
+                child: const Text(
+                  '确认',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ) ??
       false;
 }
@@ -46,10 +64,10 @@ Widget _statusItem({
       padding: const EdgeInsets.only(left: 10),
       child: Text(
         '标记为 $text',
-        style: const TextStyle(fontSize: 14),
+        style: const TextStyle(fontSize: 15),
       ),
     ),
-    trailing: !enabled ? const Icon(size: 22, Icons.check) : null,
+    trailing: !enabled ? const Icon(size: 20, Icons.check_rounded) : null,
     onTap: onTap,
   );
 }
@@ -60,41 +78,53 @@ void showPgcFollowDialog({
   required int followStatus,
   required ValueChanged<int> onUpdateStatus,
 }) {
-  showDialog(
+  showGlasmioDialog<void>(
     context: context,
-    builder: (context) => SimpleDialog(
-      clipBehavior: Clip.hardEdge,
-      contentPadding: const EdgeInsets.symmetric(vertical: 12),
-      children: [
-        ...const [
-          (followStatus: 3, title: '看过'),
-          (followStatus: 2, title: '在看'),
-          (followStatus: 1, title: '想看'),
-        ].map(
-          (item) => _statusItem(
-            enabled: followStatus != item.followStatus,
-            text: item.title,
-            onTap: () {
-              Get.back();
-              onUpdateStatus(item.followStatus);
-            },
+    builder: (dialogContext) => GlasmioSurface(
+      cornerRadius: GlasmioShapes.alertRadius,
+      material: GlasmioMaterialPreset.regularMedium,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ...const [
+                (followStatus: 3, title: '看过'),
+                (followStatus: 2, title: '在看'),
+                (followStatus: 1, title: '想看'),
+              ].map(
+                (item) => _statusItem(
+                  enabled: followStatus != item.followStatus,
+                  text: item.title,
+                  onTap: () {
+                    Get.back();
+                    onUpdateStatus(item.followStatus);
+                  },
+                ),
+              ),
+              ListTile(
+                dense: true,
+                title: Padding(
+                  padding: const EdgeInsets.only(left: 10),
+                  child: Text(
+                    '取消$type',
+                    style: TextStyle(
+                      fontSize: 15,
+                      color: GlasmioColors.of(dialogContext).destructive,
+                    ),
+                  ),
+                ),
+                onTap: () {
+                  Get.back();
+                  onUpdateStatus(-1);
+                },
+              ),
+            ],
           ),
         ),
-        ListTile(
-          dense: true,
-          title: Padding(
-            padding: const EdgeInsets.only(left: 10),
-            child: Text(
-              '取消$type',
-              style: const TextStyle(fontSize: 14),
-            ),
-          ),
-          onTap: () {
-            Get.back();
-            onUpdateStatus(-1);
-          },
-        ),
-      ],
+      ),
     ),
   );
 }

@@ -2,6 +2,7 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/custom_height_widget.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart' show tabBarView;
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/pages/common/common_page.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
@@ -24,6 +25,7 @@ class _HomePageState extends CommonPageState<HomePage>
   late ColorScheme _colorScheme;
   final _homeController = Get.putOrFind(HomeController.new);
   final _mainController = Get.find<MainController>();
+  late List<Widget> _tabPages;
 
   @override
   bool get needsCorrection => _homeController.hideTopBar;
@@ -32,71 +34,170 @@ class _HomePageState extends CommonPageState<HomePage>
   bool get wantKeepAlive => true;
 
   @override
+  void initState() {
+    super.initState();
+    _tabPages = _homeController.tabs.map((e) => e.page).toList();
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _colorScheme = ColorScheme.of(context);
   }
 
+  Widget _buildTabBar(GlasmioColors glasmio) {
+    if (_homeController.tabs.length <= 1) {
+      return const SizedBox(height: 6);
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 4),
+      child: SizedBox(
+        height: 38,
+        width: double.infinity,
+        child: TabBar(
+          controller: _homeController.tabController,
+          tabs: _homeController.tabs
+              .map(
+                (e) => Tab(
+                  height: 34,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Text(e.label),
+                  ),
+                ),
+              )
+              .toList(),
+          isScrollable: true,
+          dividerColor: Colors.transparent,
+          dividerHeight: 0,
+          labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+          indicatorPadding: const EdgeInsets.symmetric(vertical: 2),
+          indicator: BoxDecoration(
+            color: glasmio.isDark
+                ? Colors.white.withValues(alpha: 0.16)
+                : Colors.black.withValues(alpha: 0.08),
+            borderRadius: const BorderRadius.all(Radius.circular(18)),
+          ),
+          labelColor: glasmio.content,
+          unselectedLabelColor: glasmio.secondaryContent,
+          labelStyle: const TextStyle(
+            fontSize: 14.5,
+            fontWeight: FontWeight.w600,
+          ),
+          unselectedLabelStyle: const TextStyle(
+            fontSize: 14.5,
+            fontWeight: FontWeight.w500,
+          ),
+          splashBorderRadius: const BorderRadius.all(Radius.circular(18)),
+          tabAlignment: TabAlignment.center,
+          onTap: (_) {
+            feedBack();
+            if (!_homeController.tabController.indexIsChanging) {
+              _homeController.animateToTop();
+            }
+          },
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    Widget tabBar;
-    if (_homeController.tabs.length > 1) {
-      tabBar = Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: SizedBox(
-          height: 42,
-          width: double.infinity,
-          child: TabBar(
-            controller: _homeController.tabController,
-            tabs: _homeController.tabs.map((e) => Tab(text: e.label)).toList(),
-            isScrollable: true,
-            dividerColor: Colors.transparent,
-            dividerHeight: 0,
-            splashBorderRadius: Style.mdRadius,
-            tabAlignment: TabAlignment.center,
-            onTap: (_) {
-              feedBack();
-              if (!_homeController.tabController.indexIsChanging) {
-                _homeController.animateToTop();
-              }
-            },
+    final glasmio = GlasmioColors.of(context);
+    final topInset = MediaQuery.viewPaddingOf(context).top;
+    final tabBar = _buildTabBar(glasmio);
+    final body = onBuild(
+      tabBarView(
+        controller: _homeController.tabController,
+        children: _tabPages,
+      ),
+    );
+
+    final hasToolbar =
+        !_mainController.useSideBar && MediaQuery.isPortraitOf(context);
+    final toolbar = hasToolbar ? customAppBar() : null;
+    final tabBarHeight = _homeController.tabs.length > 1 ? 48.0 : 6.0;
+    final baseHeaderHeight = topInset + tabBarHeight;
+    final staticHeaderHeight =
+        baseHeaderHeight + (hasToolbar ? Style.topBarHeight : 0.0);
+
+    final insetBody = GlasmioHeaderInset(
+      height: staticHeaderHeight,
+      child: body,
+    );
+
+    final Widget sampledFeed;
+    if (hasToolbar && _homeController.hideTopBar) {
+      if (_mainController.barOffset case final offset?) {
+        sampledFeed = Obx(
+          () => GlasmioProgressiveTopBlur(
+            blurHeight:
+                baseHeaderHeight +
+                (Style.topBarHeight - offset.value).clamp(
+                  0.0,
+                  Style.topBarHeight,
+                ),
+            child: insetBody,
           ),
-        ),
-      );
-      if (_homeController.hideTopBar &&
-          _mainController.barHideType == .instant) {
-        tabBar = Material(
-          color: _colorScheme.surface,
-          child: tabBar,
+        );
+      } else if (_homeController.showTopBar case final visible?) {
+        sampledFeed = Obx(
+          () => TweenAnimationBuilder<double>(
+            tween: Tween<double>(
+              end: visible.value
+                  ? baseHeaderHeight + Style.topBarHeight
+                  : baseHeaderHeight,
+            ),
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOutCubic,
+            child: insetBody,
+            builder: (context, h, child) => GlasmioProgressiveTopBlur(
+              blurHeight: h,
+              child: child!,
+            ),
+          ),
+        );
+      } else {
+        sampledFeed = GlasmioProgressiveTopBlur(
+          blurHeight: staticHeaderHeight,
+          child: insetBody,
         );
       }
     } else {
-      tabBar = const SizedBox(height: 6);
+      sampledFeed = GlasmioProgressiveTopBlur(
+        blurHeight: staticHeaderHeight,
+        child: insetBody,
+      );
     }
-    return Column(
-      children: [
-        if (!_mainController.useSideBar && MediaQuery.isPortraitOf(context))
-          customAppBar(),
-        tabBar,
-        Expanded(
-          child: onBuild(
-            tabBarView(
-              controller: _homeController.tabController,
-              children: _homeController.tabs.map((e) => e.page).toList(),
-            ),
+
+    // Two-slot GlasmioBackdropHost (docs/backdrop.md):
+    // sampledContent = live scrolling feed + progressive top blur;
+    // overlayContent = floating Liquid Glass search pill, 44x44 orbs & tabs.
+    return GlasmioBackdropHost(
+      sampledContent: sampledFeed,
+      overlayContent: Align(
+        alignment: Alignment.topCenter,
+        child: Padding(
+          padding: EdgeInsets.only(top: topInset),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ?toolbar,
+              tabBar,
+            ],
           ),
         ),
-      ],
+      ),
     );
   }
 
   Widget customAppBar() {
-    const padding = EdgeInsets.fromLTRB(14, 6, 14, 0);
+    const padding = EdgeInsets.fromLTRB(16, 6, 16, 0);
     final child = Row(
       children: [
         searchBar(),
-        const SizedBox(width: 4),
+        const SizedBox(width: 8),
         msgBadge(_mainController),
         const SizedBox(width: 8),
         userAvatar(colorScheme: _colorScheme, mainController: _mainController),
@@ -123,10 +224,10 @@ class _HomePageState extends CommonPageState<HomePage>
           final showSearchBar = showTopBar.value;
           return AnimatedOpacity(
             opacity: showSearchBar ? 1 : 0,
-            duration: const Duration(milliseconds: 300),
+            duration: const Duration(milliseconds: 280),
             child: AnimatedContainer(
               curve: Curves.easeInOutCubicEmphasized,
-              duration: const Duration(milliseconds: 500),
+              duration: const Duration(milliseconds: 420),
               height: showSearchBar ? Style.topBarHeight : 0,
               padding: padding,
               child: child,
@@ -143,47 +244,41 @@ class _HomePageState extends CommonPageState<HomePage>
   }
 
   Widget searchBar() {
-    const borderRadius = BorderRadius.all(Radius.circular(25));
+    final glasmio = GlasmioColors.of(context);
     return Expanded(
-      child: SizedBox(
-        height: 44,
-        child: Material(
-          borderRadius: borderRadius,
-          color: _colorScheme.onSecondaryContainer.withValues(alpha: 0.05),
-          child: InkWell(
-            borderRadius: borderRadius,
-            splashColor: _colorScheme.primaryContainer.withValues(
-              alpha: 0.3,
+      child: GlasmioGlassButton(
+        height: GlasmioSpacing.headerButtonSize,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        semanticLabel: '搜索',
+        onTap: () => Get.toNamed(
+          '/search',
+          parameters: _homeController.enableSearchWord
+              ? {'hintText': _homeController.defaultSearch.value}
+              : null,
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.search_rounded,
+              size: 20,
+              color: glasmio.secondaryContent,
+              semanticLabel: '搜索',
             ),
-            onTap: () => Get.toNamed(
-              '/search',
-              parameters: _homeController.enableSearchWord
-                  ? {'hintText': _homeController.defaultSearch.value}
-                  : null,
-            ),
-            child: Row(
-              children: [
-                const SizedBox(width: 14),
-                Icon(
-                  Icons.search_outlined,
-                  color: _colorScheme.onSecondaryContainer,
-                  semanticLabel: '搜索',
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Obx(
-                    () => Text(
-                      _homeController.defaultSearch.value,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: _colorScheme.outline),
-                    ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Obx(
+                () => Text(
+                  _homeController.defaultSearch.value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    color: glasmio.secondaryContent,
                   ),
                 ),
-                const SizedBox(width: 5),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -195,71 +290,58 @@ Widget userAvatar({
   required MainController mainController,
 }) {
   return Semantics(
-    label: "我的",
+    label: '我的',
     child: Obx(
       () {
         if (mainController.accountService.isLogin.value) {
-          return Stack(
-            clipBehavior: .none,
-            children: [
-              NetworkImgLayer(
-                type: .avatar,
-                width: 34,
-                height: 34,
-                src: mainController.accountService.face.value,
-              ),
-              Positioned.fill(
-                child: Material(
-                  type: .transparency,
-                  child: InkWell(
-                    onTap: mainController.toMinePage,
-                    splashColor: colorScheme.primaryContainer.withValues(
-                      alpha: 0.3,
-                    ),
-                    customBorder: const CircleBorder(),
+          return GlasmioGlassButton.icon(
+            size: GlasmioSpacing.headerButtonSize,
+            semanticLabel: '我的',
+            onTap: mainController.toMinePage,
+            child: Stack(
+              clipBehavior: .none,
+              alignment: Alignment.center,
+              children: [
+                NetworkImgLayer(
+                  type: .avatar,
+                  width: 34,
+                  height: 34,
+                  src: mainController.accountService.face.value,
+                ),
+                Positioned(
+                  right: -2,
+                  bottom: -2,
+                  child: Obx(
+                    () => MineController.anonymity.value
+                        ? IgnorePointer(
+                            child: Container(
+                              padding: const .all(2),
+                              decoration: BoxDecoration(
+                                shape: .circle,
+                                color: colorScheme.secondaryContainer,
+                              ),
+                              child: Icon(
+                                size: 12,
+                                MdiIcons.incognito,
+                                color: colorScheme.onSecondaryContainer,
+                              ),
+                            ),
+                          )
+                        : const SizedBox.shrink(),
                   ),
                 ),
-              ),
-              Positioned(
-                right: -4,
-                bottom: -4,
-                child: Obx(
-                  () => MineController.anonymity.value
-                      ? IgnorePointer(
-                          child: Container(
-                            padding: const .all(2),
-                            decoration: BoxDecoration(
-                              shape: .circle,
-                              color: colorScheme.secondaryContainer,
-                            ),
-                            child: Icon(
-                              size: 14,
-                              MdiIcons.incognito,
-                              color: colorScheme.onSecondaryContainer,
-                            ),
-                          ),
-                        )
-                      : const SizedBox.shrink(),
-                ),
-              ),
-            ],
+              ],
+            ),
           );
         }
-        return SizedBox(
-          width: 38,
-          height: 38,
-          child: IconButton(
-            tooltip: '点击登录',
-            style: IconButton.styleFrom(
-              padding: .zero,
-              backgroundColor: colorScheme.onInverseSurface,
-            ),
-            onPressed: mainController.toMinePage,
-            icon: Icon(
-              Icons.person_rounded,
-              size: 22,
-              color: colorScheme.primary,
-            ),
+        return GlasmioGlassButton.icon(
+          size: GlasmioSpacing.headerButtonSize,
+          semanticLabel: '点击登录',
+          onTap: mainController.toMinePage,
+          child: Icon(
+            Icons.person_rounded,
+            size: 22,
+            color: colorScheme.primary,
           ),
         );
       },
@@ -273,22 +355,23 @@ Widget msgBadge(MainController mainController) {
       if (mainController.accountService.isLogin.value) {
         final count = mainController.msgUnReadCount.value;
         final isNumBadge = mainController.msgBadgeMode == .number;
-        return IconButton(
-          tooltip: '消息',
-          onPressed: () {
+        return GlasmioGlassButton.icon(
+          size: GlasmioSpacing.headerButtonSize,
+          semanticLabel: '消息',
+          onTap: () {
             mainController
               ..clearUnreadMsg()
               ..lastCheckUnreadAt = DateTime.now().millisecondsSinceEpoch;
             Get.toNamed('/whisper');
           },
-          icon: Badge(
+          child: Badge(
             isLabelVisible:
                 mainController.msgBadgeMode != .hidden && count != null,
             alignment: isNumBadge
                 ? const Alignment(0.0, -0.85)
                 : const Alignment(1.0, -0.85),
             label: isNumBadge && count != null ? Text(count) : null,
-            child: const Icon(Icons.notifications_none),
+            child: const Icon(Icons.notifications_none_rounded, size: 22),
           ),
         );
       }
