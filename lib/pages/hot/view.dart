@@ -60,6 +60,15 @@ class _HotPageState extends State<HotPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final Size screenSize = MediaQuery.sizeOf(context);
+    final EdgeInsets viewPad = MediaQuery.viewPaddingOf(context);
+    final bool useTopPadNav =
+        GlasmioAdaptivePolicy.useTopCenterPadNav(screenSize);
+    final double extraPad =
+        (GlasmioAdaptivePolicy.horizontalInset(screenSize) - 14.0).clamp(
+          0.0,
+          20.0,
+        );
     return refreshIndicator(
       key: controller.refreshKey,
       onRefresh: controller.onRefresh,
@@ -68,12 +77,17 @@ class _HotPageState extends State<HotPage>
         controller: controller.scrollController,
         slivers: [
           SliverToBoxAdapter(
-            child: SizedBox(height: GlasmioHeaderInset.of(context)),
+            child: SizedBox(height: GlasmioHeaderInset.of(context) + 8.0),
           ),
           if (Pref.showHotRcmd)
             SliverToBoxAdapter(
               child: Padding(
-                padding: const .only(left: 12, top: 12, right: 12),
+                padding: EdgeInsets.fromLTRB(
+                  viewPad.left + extraPad + 12.0,
+                  8.0,
+                  viewPad.right + extraPad + 12.0,
+                  4.0,
+                ),
                 child: Row(
                   mainAxisAlignment: .spaceEvenly,
                   children: [
@@ -116,7 +130,12 @@ class _HotPageState extends State<HotPage>
               ),
             ),
           SliverPadding(
-            padding: const EdgeInsets.only(top: 7, bottom: 100),
+            padding: EdgeInsets.fromLTRB(
+              viewPad.left + extraPad,
+              8.0,
+              viewPad.right + extraPad,
+              (useTopPadNav ? 36.0 : 100.0) + viewPad.bottom,
+            ),
             sliver: Obx(
               () => _buildBody(controller.loadingState.value),
             ),

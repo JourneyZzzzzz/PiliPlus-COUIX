@@ -22,6 +22,7 @@ Widget content(
   required DynamicItemModel item,
   required bool isSave,
   required bool isDetail,
+  bool isCompactCard = false,
 }) {
   TextSpan? richNodes = richNode(
     context,
@@ -32,9 +33,23 @@ Widget content(
     item: item,
   );
   final moduleDynamic = item.modules.moduleDynamic;
-  final pics = moduleDynamic?.major?.opus?.pics;
+  final major = moduleDynamic?.major;
+  final pics = major?.opus?.pics;
   final text =
-      moduleDynamic?.desc?.text ?? moduleDynamic?.major?.opus?.summary?.text;
+      moduleDynamic?.desc?.text ?? major?.opus?.summary?.text;
+  final bool hasMedia =
+      (pics != null && pics.isNotEmpty) ||
+      major?.archive != null ||
+      major?.ugcSeason != null ||
+      major?.pgc != null ||
+      major?.live != null ||
+      major?.liveRcmd != null ||
+      major?.courses != null ||
+      major?.medialist != null ||
+      item.orig != null;
+  final int? compactMaxLines = isSave
+      ? null
+      : (isCompactCard && hasMedia ? 2 : 6);
   return Padding(
     padding: floor == 1
         ? const EdgeInsets.fromLTRB(12, 0, 12, 6)
@@ -98,7 +113,7 @@ Widget content(
                       ? const TextStyle(fontSize: 15)
                       : const TextStyle(fontSize: 14),
                   richNodes,
-                  maxLines: isSave ? null : 6,
+                  maxLines: compactMaxLines,
                   onShowMore: () => PageUtils.pushDynDetail(item, isPush: true),
                   primary: theme.colorScheme.primary,
                 ),

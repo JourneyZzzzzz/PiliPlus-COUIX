@@ -9,6 +9,7 @@ import 'package:PiliPlus/models/common/mine_tab_type.dart';
 import 'package:PiliPlus/models/common/theme/theme_type.dart';
 import 'package:PiliPlus/models/user/info.dart';
 import 'package:PiliPlus/models/user/stat.dart';
+import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
 import 'package:PiliPlus/models_new/fav/fav_folder/data.dart';
 import 'package:PiliPlus/models_new/fav/fav_folder/list.dart';
 import 'package:PiliPlus/models_new/history/data.dart';
@@ -19,6 +20,7 @@ import 'package:PiliPlus/models_new/sub/sub/data.dart';
 import 'package:PiliPlus/models_new/sub/sub/list.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:PiliPlus/services/account_service.dart';
+import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
@@ -86,30 +88,42 @@ class MineController extends GetxController with AccountMixin {
   ];
 
   late final Set<MineTabType> mineTabs;
-  FavCtr? favCtr;
-  HistoryCtr? historyCtr;
-  LaterCtr? laterCtr;
-  SubCtr? subCtr;
+  late final FavCtr favCtr = FavCtr();
+  late final HistoryCtr historyCtr = HistoryCtr();
+  late final LaterCtr laterCtr = LaterCtr();
+  late final SubCtr subCtr = SubCtr();
+
+  final RxList<BiliDownloadEntryInfo> downloads = <BiliDownloadEntryInfo>[].obs;
+  final RxBool downloadsLoaded = false.obs;
+  DownloadService? _downloadService;
 
   Iterable<MineRefreshMixin> tabCtr() sync* {
-    if (favCtr != null) yield favCtr!;
-    if (historyCtr != null) yield historyCtr!;
-    if (laterCtr != null) yield laterCtr!;
-    if (subCtr != null) yield subCtr!;
+    yield historyCtr;
+    yield favCtr;
+    yield laterCtr;
+    yield subCtr;
   }
 
   void _initTabs() {
-    mineTabs = Pref.mineTabs;
-    for (final tab in mineTabs) {
-      switch (tab) {
-        case .favorite:
-          favCtr = FavCtr();
-        case .history:
-          historyCtr = HistoryCtr();
-        case .later:
-          laterCtr = LaterCtr();
-        case .sub:
-          subCtr = SubCtr();
+    mineTabs = MineTabType.values.toSet();
+  }
+
+  Future<void> _loadDownloads() async {
+    final service = _downloadService;
+    if (service == null) {
+      downloadsLoaded.value = true;
+      return;
+    }
+    try {
+      await service.waitForInitialization;
+      if (isClosed) return;
+      downloads.assignAll(
+        service.downloadList.where((e) => e.isCompleted).take(16),
+      );
+    } catch (_) {
+    } finally {
+      if (!isClosed) {
+        downloadsLoaded.value = true;
       }
     }
   }
@@ -118,12 +132,26 @@ class MineController extends GetxController with AccountMixin {
   void onInit() {
     super.onInit();
     _initTabs();
+    if (Get.isRegistered<DownloadService>()) {
+      _downloadService = Get.find<DownloadService>();
+      _downloadService!.flagNotifier.add(_loadDownloads);
+    }
+    _loadDownloads();
     final userInfoCache = Pref.userInfoCache;
     if (userInfoCache != null) {
       userInfo.value = userInfoCache;
       queryUserInfo();
       tabCtr().forEach((ctr) => ctr.queryData());
+    } else if (isLogin) {
+      queryUserInfo();
+      tabCtr().forEach((ctr) => ctr.queryData());
     }
+  }
+
+  @override
+  void onClose() {
+    _downloadService?.flagNotifier.remove(_loadDownloads);
+    super.onClose();
   }
 
   bool get isLogin => accountService.isLogin.value;
@@ -298,15 +326,14 @@ class MineController extends GetxController with AccountMixin {
   }
 
   Future<void> onRefresh({bool isManual = true}) {
-    if (!accountService.isLogin.value) {
-      return Future.syncValue(null);
+    final List<Future<void>> tasks = [_loadDownloads()];
+    if (accountService.isLogin.value) {
+      if (isManual) {
+        tasks.add(queryUserInfo());
+      }
+      tasks.addAll(tabCtr().map((ctr) => ctr.onRefresh(isManual: isManual)));
     }
-    if (isManual) {
-      queryUserInfo();
-    }
-    return Future.wait(
-      tabCtr().map((ctr) => ctr.onRefresh(isManual: isManual)),
-    );
+    return Future.wait(tasks);
   }
 
   @override
@@ -323,7 +350,7 @@ class MineController extends GetxController with AccountMixin {
   }
 }
 
-const _ps = 20;
+const _ps = 12;
 
 mixin MineRefreshMixin<R, T> on CommonListController<R, T> {
   int? count;

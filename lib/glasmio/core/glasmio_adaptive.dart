@@ -74,19 +74,25 @@ abstract final class GlasmioAdaptivePolicy {
     return cols;
   }
 
-  /// Multi-column Dynamics waterfall count:
+  /// Whether Master-Detail split views (such as Settings) should display
+  /// a persistent primary menu sidebar on the left and the active secondary
+  /// detail page on the right.
+  static bool shouldUseMasterDetail(Size size) =>
+      size.width >= 760.0 && size.height >= 480.0;
+
+  /// Clamped sidebar width for Master-Detail split views (iPadOS standard).
+  static double masterDetailSidebarWidth(double totalWidth) =>
+      (totalWidth * 0.34).roundToDouble().clamp(300.0, 380.0);
+
+  /// Multi-column Dynamics grid count:
   /// - Portrait compact phone (< 600dp): 1 column
   /// - Compact landscape / Fold portrait (600..839dp): 2 columns
-  /// - Landscape / Fold unfolded (840..1179dp): 3 columns (4 on unfolded Fold)
-  /// - Wide tablet (>= 1180dp): 4 columns
+  /// - Wide tablet / Fold unfolded (>= 840dp): 3 columns (spacious cards)
   static int dynamicWaterfallColumns(Size size) {
     final double w = math.max(size.width, 0.0);
     if (w < 600.0) return 1;
     if (w < 840.0) return 2;
-    if (w < 1180.0) {
-      return isUnfoldedInnerDisplay(size) && isLandscape(size) ? 4 : 3;
-    }
-    return 4;
+    return 3;
   }
 
   /// Centers forms, grouped Mine/Settings cards, and single-column lists at a

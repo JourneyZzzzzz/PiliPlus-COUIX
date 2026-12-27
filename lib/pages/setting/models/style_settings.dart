@@ -17,7 +17,6 @@ import 'package:PiliPlus/models/common/dynamic/dynamic_badge_mode.dart';
 import 'package:PiliPlus/models/common/dynamic/up_panel_position.dart';
 import 'package:PiliPlus/models/common/home_tab_type.dart';
 import 'package:PiliPlus/models/common/member/tab_type.dart';
-import 'package:PiliPlus/models/common/mine_tab_type.dart';
 import 'package:PiliPlus/models/common/msg/msg_unread_type.dart';
 import 'package:PiliPlus/models/common/nav_bar_config.dart';
 import 'package:PiliPlus/models/common/theme/theme_type.dart';
@@ -27,7 +26,6 @@ import 'package:PiliPlus/pages/setting/models/model.dart';
 import 'package:PiliPlus/pages/setting/slide_color_picker.dart';
 import 'package:PiliPlus/pages/setting/widgets/dual_slider_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/multi_select_dialog.dart';
-import 'package:PiliPlus/pages/setting/widgets/ordered_multi_select_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/slider_dialog.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
@@ -74,22 +72,6 @@ List<SettingsModel> get styleSettings => [
     defaultVal: GlobalData().horizontalScreen,
     onChanged: _onHorizontalScreenChanged,
   ),
-  const SwitchModel(
-    title: '改用侧边栏',
-    subtitle: '开启后底栏与顶栏被替换，且相关设置失效',
-    leading: Icon(Icons.chrome_reader_mode_outlined),
-    setKey: SettingBoxKey.useSideBar,
-    defaultVal: false,
-    needReboot: true,
-  ),
-  const SwitchModel(
-    title: '隐藏侧边栏文字',
-    subtitle: '仅显示图标，减少侧边栏占用宽度',
-    leading: Icon(Icons.label_off_outlined),
-    setKey: SettingBoxKey.hideSideBarLabel,
-    defaultVal: false,
-    needReboot: true,
-  ),
   NormalModel(
     title: 'App字体设置',
     subtitle: '点击设置',
@@ -122,28 +104,6 @@ List<SettingsModel> get styleSettings => [
     leading: const Icon(Icons.animation),
     getSubtitle: () => '当前：${Pref.pageTransition.name}',
     onTap: _showTransitionDialog,
-  ),
-  const SwitchModel(
-    title: '优化平板导航栏',
-    leading: Icon(Icons.auto_fix_high),
-    setKey: SettingBoxKey.optTabletNav,
-    defaultVal: true,
-    needReboot: true,
-  ),
-  const SwitchModel(
-    title: 'MD3样式底栏',
-    subtitle: 'Material You设计规范底栏，关闭可变窄',
-    leading: Icon(Icons.design_services_outlined),
-    setKey: SettingBoxKey.enableMYBar,
-    defaultVal: true,
-    needReboot: true,
-  ),
-  const SwitchModel(
-    title: '悬浮底栏',
-    leading: Icon(MdiIcons.soundbar),
-    setKey: SettingBoxKey.floatingNavBar,
-    defaultVal: false,
-    needReboot: true,
   ),
   SwitchModel(
     title: '显示粉丝勋章',
@@ -360,13 +320,6 @@ List<SettingsModel> get styleSettings => [
       }
     },
   ),
-  NormalModel(
-    onTap: _showMineTabsDialog,
-    title: '我的页卡片',
-    leading: const Icon(Icons.person_outline),
-    getSubtitle: () =>
-        '当前显示：${Pref.mineTabs.map((item) => item.label).join('、')}',
-  ),
   PopupModel(
     leading: const Icon(Icons.home_outlined),
     title: '默认启动页',
@@ -389,7 +342,9 @@ List<SettingsModel> get styleSettings => [
       '/barSetting',
       arguments: {
         'key': SettingBoxKey.tabBarSort,
-        'defaultBars': HomeTabType.values,
+        'defaultBars': HomeTabType.values
+            .where((t) => t != HomeTabType.bangumi && t != HomeTabType.cinema)
+            .toList(),
         'title': '首页标签页',
       },
     ),
@@ -884,28 +839,6 @@ void _onHorizontalScreenChanged(bool value) {
     fullMode();
   } else {
     portraitUpMode();
-  }
-}
-
-Future<void> _showMineTabsDialog(
-  BuildContext context,
-  VoidCallback setState,
-) async {
-  final res = await showDialog<List<MineTabType>>(
-    context: context,
-    builder: (context) => OrderedMultiSelectDialog<MineTabType>(
-      title: const Text('我的页卡片'),
-      initValues: Pref.mineTabs,
-      values: {for (final i in MineTabType.values) i: i.label},
-    ),
-  );
-  if (res != null) {
-    await GStorage.setting.put(
-      SettingBoxKey.mineTabs,
-      res.map((item) => item.index).toList(),
-    );
-    SmartDialog.showToast('重启生效');
-    setState();
   }
 }
 

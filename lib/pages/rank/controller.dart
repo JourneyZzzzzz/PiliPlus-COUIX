@@ -8,11 +8,16 @@ import 'package:material_ui/material_ui.dart';
 
 class RankController extends GetxController
     with GetSingleTickerProviderStateMixin, ScrollOrRefreshMixin {
+  // Exclude PGC-only season ranks (bangumi/guochuang/pgc) for a pure UGC feed.
+  static final List<RankType> enabledTypes = RankType.values
+      .where((e) => e.seasonType == null)
+      .toList(growable: false);
+
   RxInt tabIndex = 0.obs;
   late TabController tabController;
 
   ZoneController get controller {
-    final item = RankType.values[tabController.index];
+    final item = enabledTypes[tabController.index];
     return Get.find<ZoneController>(tag: '${item.rid}${item.seasonType}');
   }
 
@@ -22,7 +27,7 @@ class RankController extends GetxController
   @override
   void onInit() {
     super.onInit();
-    tabController = TabController(length: RankType.values.length, vsync: this);
+    tabController = TabController(length: enabledTypes.length, vsync: this);
   }
 
   @override

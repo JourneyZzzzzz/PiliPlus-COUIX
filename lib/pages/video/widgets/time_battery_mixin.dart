@@ -82,7 +82,7 @@ mixin TimeBatteryMixin<T extends StatefulWidget> on State<T> {
   bool get horizontalScreen;
 
   Timer? _clockTimer;
-  late final _now = RxString('');
+  late final _now = RxString(_format.format(DateTime.now()));
   static final _format = DateFormat('HH:mm');
 
   @override
@@ -119,8 +119,20 @@ mixin TimeBatteryMixin<T extends StatefulWidget> on State<T> {
 
   bool _showCurrTime = false;
   void showCurrTimeIfNeeded(bool isFullScreen) {
-    _showCurrTime = !isPortrait && (isFullScreen || !horizontalScreen);
-    if (!_showCurrTime) _stopClockTimer();
+    final next = !isPortrait && (isFullScreen || !horizontalScreen);
+    _showCurrTime = next;
+    if (!next) {
+      _stopClockTimer();
+    } else {
+      // Populate immediately so the first fullscreen frame never renders an
+      // empty glass circle while waiting for the periodic clock timer.
+      _now.value = _format.format(DateTime.now());
+      if (plPlayerController.showControls.rawValue &&
+          !plPlayerController.controlsLock.rawValue) {
+        _startClockTimer();
+        _getBatteryLevelIfNeeded();
+      }
+    }
   }
 
   late final _battery = Battery();
@@ -144,15 +156,21 @@ mixin TimeBatteryMixin<T extends StatefulWidget> on State<T> {
   Widget _batteryBuilder() {
     final batteryLevel = _batteryLevel.value;
     if (batteryLevel == null) return const SizedBox.shrink();
-    return Text(
-      '$batteryLevel%',
-      style: const TextStyle(color: Colors.white, fontSize: 13),
+    return Padding(
+      padding: const EdgeInsets.only(right: 8.0),
+      child: Text(
+        '$batteryLevel%',
+        style: const TextStyle(color: Colors.white, fontSize: 13),
+      ),
     );
   }
 
   Widget _timeBuilder() {
+    final text = _now.value.isNotEmpty
+        ? _now.value
+        : _format.format(DateTime.now());
     return Text(
-      _now.value,
+      text,
       style: const TextStyle(color: Colors.white, fontSize: 13),
     );
   }
@@ -161,7 +179,6 @@ mixin TimeBatteryMixin<T extends StatefulWidget> on State<T> {
     if (_showCurrTime) {
       if (_showBatteryLevel) {
         yield Obx(_batteryBuilder);
-        yield const SizedBox(width: 10);
       }
       yield Obx(_timeBuilder);
     }
