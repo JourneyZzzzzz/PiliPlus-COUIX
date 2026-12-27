@@ -248,6 +248,37 @@ class _MainAppState extends PopScopeState<MainApp>
     return bottomNav;
   }
 
+  Widget? _buildFloatingNavBar({required bool topMode}) {
+    if (_mainController.navigationBars.length <= 1) return null;
+    return Obx(() {
+      final bool collapsed = !topMode &&
+          _mainController.hideBottomBar &&
+          ((_mainController.barOffset?.value ?? 0.0) > 18.0 ||
+              (_mainController.showBottomBar?.value == false));
+      return FloatingNavigationBar(
+        topMode: topMode,
+        onDestinationSelected: _mainController.setIndex,
+        onSearchTap: () => Get.toNamed('/search'),
+        collapsed: collapsed,
+        onExpandTap: () {
+          _mainController
+            ..barOffset?.value = 0.0
+            ..showBottomBar?.value = true;
+        },
+        selectedIndex: _mainController.selectedIndex.value,
+        destinations: _mainController.navigationBars
+            .map(
+              (e) => FloatingNavigationDestination(
+                label: e.label,
+                icon: _buildIcon(type: e),
+                selectedIcon: _buildIcon(type: e, selected: true),
+              ),
+            )
+            .toList(),
+      );
+    });
+  }
+
   Widget? get _floatingSideRail {
     if (_mainController.navigationBars.length <= 1) return null;
     return Obx(
@@ -367,9 +398,13 @@ class _MainAppState extends PopScopeState<MainApp>
       );
     }
 
+    final Size screenSize = MediaQuery.sizeOf(context);
+    final bool useTopPadNav =
+        GlasmioAdaptivePolicy.useTopCenterPadNav(screenSize);
+
     Widget? sideBar;
     Widget? bottomNav;
-    bool alignBottomNavEnd = false;
+    MainNavDockPosition navDockPosition = MainNavDockPosition.bottomCenter;
     final EdgeInsets padding;
     if (_mainController.useSideBar) {
       sideBar = DecoratedBox(
@@ -383,6 +418,12 @@ class _MainAppState extends PopScopeState<MainApp>
         child: _sideBar(),
       );
       padding = .only(top: _padding.top, right: _padding.right);
+    } else if (useTopPadNav) {
+      // Wide Pad (>= 900x600): full interactive drag-scrub Liquid Glass pill
+      // centered in the top bar (zero overlap on 4-5 column grids).
+      bottomNav = _buildFloatingNavBar(topMode: true);
+      navDockPosition = MainNavDockPosition.topCenter;
+      padding = EdgeInsets.zero;
     } else if (_mainController.isPortrait) {
       bottomNav = _bottomNav;
       if (bottomNav != null) {
@@ -392,12 +433,13 @@ class _MainAppState extends PopScopeState<MainApp>
           child: bottomNav,
         );
       }
+      navDockPosition = MainNavDockPosition.bottomCenter;
       padding = EdgeInsets.zero;
     } else {
-      // Landscape / unfolded Fold: float right-edge vertical Liquid Glass rail
-      // over the full-bleed multi-column feed (matching cilicili's layout).
+      // Phone & compact Fold landscape: trailing vertical Liquid Glass rail
+      // with full vertical drag-scrub, magnifying droplet, and spring bounce.
       bottomNav = _floatingSideRail;
-      alignBottomNavEnd = true;
+      navDockPosition = MainNavDockPosition.bottomEnd;
       padding = EdgeInsets.zero;
     }
 
@@ -408,7 +450,7 @@ class _MainAppState extends PopScopeState<MainApp>
         child: MainLayout(
           sideBar: sideBar,
           bottomNav: bottomNav,
-          alignBottomNavEnd: alignBottomNavEnd,
+          navDockPosition: navDockPosition,
           body: GlasmioBackdropSource(
             controller: _glassBackdropController,
             child: Padding(padding: padding, child: child),

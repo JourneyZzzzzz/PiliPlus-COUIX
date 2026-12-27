@@ -23,6 +23,12 @@ abstract final class GlasmioAdaptivePolicy {
 
   static bool isLandscape(Size size) => size.width > size.height;
 
+  /// Wide Pad/tablet landscape (>= 900x600) docks the full interactive Liquid
+  /// Glass navigation capsule at the top-center (matching cilicili's iPad bar)
+  /// so all 4-5 card columns remain completely unobstructed.
+  static bool useTopCenterPadNav(Size size) =>
+      size.width >= 900.0 && size.height >= 600.0;
+
   /// Detects unfolded foldable inner displays (near-square large aspect ratio).
   static bool isUnfoldedInnerDisplay(Size size) {
     final double minSide = math.min(size.width, size.height);
