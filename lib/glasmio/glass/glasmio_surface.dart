@@ -624,9 +624,14 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
 
   GlasmioDualBackdropImages? _cachedBackdropImages;
   int _cachedRevision = -1;
+  int _lastCaptureUs = 0;
   Rect? _cachedCaptureRect;
   Offset _cachedCaptureOrigin = Offset.zero;
   Offset _cachedSurfaceScale = const Offset(1.0, 1.0);
+
+  // Cap live glass backdrop recapture at 60Hz during 120Hz scrolling so
+  // scrolling remains silky smooth while refraction stays live.
+  static const int _kMinRecaptureIntervalUs = 16000;
 
   ui.Picture? _lastBarPicture;
   ui.Picture? _lastLensPicture;
@@ -747,9 +752,8 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
       ),
     );
 
-    final bool cacheHit =
+    final bool geometryMatch =
         _cachedBackdropImages != null &&
-        _cachedRevision == revision &&
         _cachedCaptureRect != null &&
         (_cachedCaptureRect!.left - captureRect.left).abs() < 0.25 &&
         (_cachedCaptureRect!.top - captureRect.top).abs() < 0.25 &&
@@ -757,6 +761,12 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
         (_cachedCaptureRect!.height - captureRect.height).abs() < 0.25 &&
         (_cachedSurfaceScale.dx - surfaceScale.dx).abs() < 0.002 &&
         (_cachedSurfaceScale.dy - surfaceScale.dy).abs() < 0.002;
+
+    final int nowUs = DateTime.now().microsecondsSinceEpoch;
+    final bool cacheHit =
+        geometryMatch &&
+        (_cachedRevision == revision ||
+            (nowUs - _lastCaptureUs) < _kMinRecaptureIntervalUs);
 
     if (cacheHit) {
       return _BackdropCaptureResult(
@@ -767,11 +777,11 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
       );
     }
 
-    // High-clarity small controls keep crisp text legibility through thin glass;
-    // heavier blurred menus stay lightweight at 0.5x DPR.
+    // Balanced optical sampling scale: crisp refraction without over-sampling
+    // multi-hundred-pixel textures on 3x-4x DPR tablets every scroll frame.
     final double sampleScale = _recipe.mainBlurSigma <= 1.5
-        ? (_devicePixelRatio * 0.68).clamp(1.6, 2.6)
-        : (_devicePixelRatio * 0.50).clamp(1.2, 1.85);
+        ? (_devicePixelRatio * 0.48).clamp(1.0, 1.55)
+        : (_devicePixelRatio * 0.38).clamp(0.85, 1.25);
     final GlasmioDualBackdropImages? captured = controller.captureDualBackdrop(
       logicalRect: captureRect,
       sampleScale: sampleScale,
@@ -784,6 +794,7 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
     _cachedBackdropImages?.dispose();
     _cachedBackdropImages = captured;
     _cachedRevision = revision;
+    _lastCaptureUs = nowUs;
     _cachedCaptureRect = captureRect;
     _cachedCaptureOrigin = captureOrigin;
     _cachedSurfaceScale = surfaceScale;

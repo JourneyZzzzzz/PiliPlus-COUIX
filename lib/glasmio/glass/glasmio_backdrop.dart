@@ -6,6 +6,21 @@ import 'package:flutter/rendering.dart'
     show MatrixUtils, OffsetLayer, RenderBox, RenderProxyBox;
 import 'package:material_ui/material_ui.dart';
 
+/// Re-entrancy guard tracking active offscreen backdrop snapshots so child
+/// compositing effects (such as [GlasmioProgressiveTopBlur]) never recursively
+/// re-rasterize themselves during sibling or ancestor glass captures.
+abstract final class GlasmioBackdropCaptureGuard {
+  static int _depth = 0;
+
+  static bool get isCapturing => _depth > 0;
+
+  static void enter() => _depth++;
+
+  static void exit() {
+    if (_depth > 0) _depth--;
+  }
+}
+
 /// Loads and caches the shared Glasmio GLSL fragment programs once app-wide.
 class GlasmioShaderRegistry {
   GlasmioShaderRegistry._();
@@ -333,6 +348,7 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
       return null;
     }
     _isCapturing = true;
+    GlasmioBackdropCaptureGuard.enter();
     try {
       return _captureDualBackdropInner(
         logicalRect: logicalRect,
@@ -342,6 +358,7 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
         surfaceColor: surfaceColor,
       );
     } finally {
+      GlasmioBackdropCaptureGuard.exit();
       _isCapturing = false;
     }
   }
@@ -425,23 +442,30 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
         );
       }
 
+      // Wide ambient fill blur (8-10pt) carries only low-frequency color;
+      // rasterize at half linear resolution (4x fewer pixels) for free speed.
+      final int fillW = (imgW * 0.5).ceil().clamp(1, 512);
+      final int fillH = (imgH * 0.5).ceil().clamp(1, 512);
+      final double fillHalfSigma = (fillSigma * 0.5).clamp(0.35, 28.0);
+      final fillBounds = Rect.fromLTWH(0, 0, fillW.toDouble(), fillH.toDouble());
       final fillRec = ui.PictureRecorder();
       Canvas(fillRec)
-        ..drawRect(bounds, Paint()..color = surfaceColor)
-        ..drawImage(
+        ..drawRect(fillBounds, Paint()..color = surfaceColor)
+        ..drawImageRect(
           rawImage,
-          Offset.zero,
+          bounds,
+          fillBounds,
           Paint()
-            ..filterQuality = FilterQuality.medium
+            ..filterQuality = FilterQuality.low
             ..imageFilter = ui.ImageFilter.blur(
-              sigmaX: fillSigma,
-              sigmaY: fillSigma,
+              sigmaX: fillHalfSigma,
+              sigmaY: fillHalfSigma,
               tileMode: ui.TileMode.clamp,
             ),
         );
       final ui.Picture fillPic = fillRec.endRecording();
       try {
-        fillImage = fillPic.toImageSync(imgW, imgH);
+        fillImage = fillPic.toImageSync(fillW, fillH);
       } finally {
         fillPic.dispose();
       }
@@ -473,6 +497,7 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
       return null;
     }
     _isCapturing = true;
+    GlasmioBackdropCaptureGuard.enter();
     try {
       return _captureRawBackdropInner(
         logicalRect: logicalRect,
@@ -480,6 +505,7 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
         surfaceColor: surfaceColor,
       );
     } finally {
+      GlasmioBackdropCaptureGuard.exit();
       _isCapturing = false;
     }
   }

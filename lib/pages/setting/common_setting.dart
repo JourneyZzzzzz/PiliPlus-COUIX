@@ -85,6 +85,7 @@ class _CommonSettingState extends State<CommonSetting> {
       },
       child: CustomScrollView(
         key: ValueKey(widget.settingType),
+        cacheExtent: 480.0,
         slivers: [
           SliverToBoxAdapter(
             child: SizedBox(height: totalHeaderHeight + 8.0),
@@ -92,19 +93,47 @@ class _CommonSettingState extends State<CommonSetting> {
           ViewSliverSafeArea.bottom(
             left: showAppBar,
             right: showAppBar,
-            sliver: SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  extraMargin,
-                  0,
-                  extraMargin,
-                  24,
-                ),
-                child: GlasmioGroupedCard(
-                  children: [
-                    for (final item in settings) item.widget,
-                  ],
-                ),
+            sliver: SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                extraMargin + 16.0,
+                6.0,
+                extraMargin + 16.0,
+                28.0,
+              ),
+              sliver: SliverList.builder(
+                itemCount: settings.length,
+                itemBuilder: (context, index) {
+                  final bool isFirst = index == 0;
+                  final bool isLast = index == settings.length - 1;
+                  final BorderRadius radius = BorderRadius.vertical(
+                    top: isFirst
+                        ? const Radius.circular(GlasmioShapes.mediumRadius)
+                        : Radius.zero,
+                    bottom: isLast
+                        ? const Radius.circular(GlasmioShapes.mediumRadius)
+                        : Radius.zero,
+                  );
+                  return Material(
+                    color: glasmio.elevatedBackground,
+                    borderRadius: radius,
+                    clipBehavior: isFirst || isLast ? Clip.antiAlias : Clip.none,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        settings[index].widget,
+                        if (!isLast)
+                          Divider(
+                            height: 0.5,
+                            thickness: 0.5,
+                            indent: 16.0,
+                            endIndent: 0.0,
+                            color: glasmio.separator,
+                          ),
+                      ],
+                    ),
+                  );
+                },
               ),
             ),
           ),
