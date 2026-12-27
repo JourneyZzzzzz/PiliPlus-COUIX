@@ -377,6 +377,7 @@ class GlasmioPopUpMenu extends StatefulWidget {
     required this.onDismiss,
     this.anchorTop = 0.0,
     this.anchorLeft = 16.0,
+    this.anchorRight,
     this.width = 204.0,
     this.itemHeight = 44.0,
     this.onProgressChanged,
@@ -388,6 +389,7 @@ class GlasmioPopUpMenu extends StatefulWidget {
   final VoidCallback onDismiss;
   final double anchorTop;
   final double anchorLeft;
+  final double? anchorRight;
   final double width;
   final double itemHeight;
   final ValueChanged<double>? onProgressChanged;
@@ -609,13 +611,16 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
           ),
         Positioned(
           top: widget.anchorTop,
-          left: widget.anchorLeft,
+          left: widget.anchorRight == null ? widget.anchorLeft : null,
+          right: widget.anchorRight,
           child: IgnorePointer(
             ignoring: !widget.visible,
             child: Opacity(
               opacity: opacity,
               child: Transform.scale(
-                alignment: Alignment.topLeft,
+                alignment: widget.anchorRight != null
+                    ? Alignment.topRight
+                    : Alignment.topLeft,
                 scale: scale,
                 child: DecoratedBox(
                   decoration: BoxDecoration(

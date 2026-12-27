@@ -10,6 +10,7 @@ import 'package:PiliPlus/pages/dynamics_create/view.dart';
 import 'package:PiliPlus/pages/dynamics_tab/view.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart' hide DraggableScrollableSheet;
 
@@ -26,6 +27,12 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
   UpPanelPosition get upPanelPosition => _dynamicsController.upPanelPosition;
   late final MainController _mainController = Get.find<MainController>();
   final ValueNotifier<double> _compactProgress = ValueNotifier<double>(0.0);
+  bool _feedMenuOpen = false;
+
+  void _setFeedMenuOpen(bool open) {
+    if (_feedMenuOpen == open) return;
+    setState(() => _feedMenuOpen = open);
+  }
 
   @override
   bool get wantKeepAlive => true;
@@ -53,43 +60,63 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
       child: GlasmioSurface(
         cornerRadius: 22.0,
         material: GlasmioMaterialPreset.regularSmall,
+        pressProgress: _feedMenuOpen ? 0.7 : 0.0,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4.0),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                iconSize: 21,
-                padding: const EdgeInsets.all(6),
-                constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
-                style: const ButtonStyle(tapTargetSize: .shrinkWrap),
-                tooltip: '全部动态 / 刷新',
-                onPressed: () {
-                  if (_dynamicsController.currentMid != -1) {
-                    _dynamicsController.onSelectUp(-1);
-                  } else {
-                    _dynamicsController.animateToTop();
-                  }
-                },
-                icon: Icon(
-                  Icons.format_list_bulleted_rounded,
-                  color: glasmio.content,
+          child: Obx(() {
+            final current = _dynamicsController.feedType.value;
+            final bool videoOnly =
+                !_dynamicsController.isUpMode.value &&
+                current == DynamicsTabType.video;
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  iconSize: 21,
+                  padding: const EdgeInsets.all(6),
+                  constraints: const BoxConstraints(
+                    minWidth: 38,
+                    minHeight: 38,
+                  ),
+                  style: const ButtonStyle(tapTargetSize: .shrinkWrap),
+                  tooltip: '动态内容筛选',
+                  onPressed: () => _setFeedMenuOpen(!_feedMenuOpen),
+                  icon: Icon(
+                    Icons.format_list_bulleted_rounded,
+                    color: _feedMenuOpen ||
+                            (!_dynamicsController.isUpMode.value &&
+                                current != DynamicsTabType.all)
+                        ? glasmio.accent
+                        : glasmio.content,
+                  ),
                 ),
-              ),
-              IconButton(
-                iconSize: 22,
-                padding: const EdgeInsets.all(6),
-                constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
-                style: const ButtonStyle(tapTargetSize: .shrinkWrap),
-                tooltip: '发布动态',
-                onPressed: () => CreateDynPanel.onCreateDyn(context),
-                icon: Icon(
-                  Icons.filter_list_rounded,
-                  color: glasmio.content,
+                IconButton(
+                  iconSize: 22,
+                  padding: const EdgeInsets.all(6),
+                  constraints: const BoxConstraints(
+                    minWidth: 38,
+                    minHeight: 38,
+                  ),
+                  style: const ButtonStyle(tapTargetSize: .shrinkWrap),
+                  tooltip: videoOnly ? '切换回全部动态' : '仅看视频投稿',
+                  onPressed: () {
+                    _setFeedMenuOpen(false);
+                    if (videoOnly) {
+                      _dynamicsController.setFeedType(DynamicsTabType.all);
+                      SmartDialog.showToast('已切换：全部动态');
+                    } else {
+                      _dynamicsController.setFeedType(DynamicsTabType.video);
+                      SmartDialog.showToast('已切换：仅看视频');
+                    }
+                  },
+                  icon: Icon(
+                    Icons.filter_list_rounded,
+                    color: videoOnly ? glasmio.accent : glasmio.content,
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            );
+          }),
         ),
       ),
     ),
@@ -276,17 +303,26 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
     Widget? leading;
     Widget actions;
 
-    // Single lightweight feed (All dynamics / selected UP) without the legacy
-    // 5-tab top bar — faster switching, lower memory, cleaner iOS 26/27 layout.
-    Widget child = Obx(
-      () => IndexedStack(
-        index: _dynamicsController.isUpMode.value ? 1 : 0,
+    // Lightweight feed switching (All / Video / Article / Selected UP) driven
+    // by the top-right Liquid Glass dual-icon capsule.
+    Widget child = Obx(() {
+      final int idx = _dynamicsController.isUpMode.value
+          ? 3
+          : switch (_dynamicsController.feedType.value) {
+              DynamicsTabType.video => 1,
+              DynamicsTabType.article => 2,
+              _ => 0,
+            };
+      return IndexedStack(
+        index: idx,
         children: const [
           DynamicsTabPage(dynamicsType: DynamicsTabType.all),
+          DynamicsTabPage(dynamicsType: DynamicsTabType.video),
+          DynamicsTabPage(dynamicsType: DynamicsTabType.article),
           DynamicsTabPage(dynamicsType: DynamicsTabType.up),
         ],
-      ),
-    );
+      );
+    });
 
     final bool topHandlesInset = upPanelPosition == .top;
 
@@ -346,6 +382,11 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
           child: NotificationListener<ScrollNotification>(
             onNotification: (notification) {
               if (notification.metrics.axis == Axis.vertical) {
+                if (_feedMenuOpen && notification is ScrollUpdateNotification) {
+                  if ((notification.scrollDelta ?? 0.0).abs() > 2.0) {
+                    _setFeedMenuOpen(false);
+                  }
+                }
                 final double next = (notification.metrics.pixels / 36.0).clamp(
                   0.0,
                   1.0,
@@ -362,31 +403,94 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
             ),
           ),
         ),
-        overlayContent: Positioned(
-          top: topInset + 6.0,
-          left: 16.0,
-          right: 16.0,
-          child: SizedBox(
-            height: GlasmioSpacing.headerButtonSize,
-            child: Row(
-              spacing: 10.0,
-              children: [
-                ?leading,
-                Expanded(
-                  child: ValueListenableBuilder<double>(
-                    valueListenable: _compactProgress,
-                    builder: (context, progress, _) => GlasmioLargeTitleHeader(
-                      title: '动态',
-                      compactProgress: progress,
-                      onTitleTap: _dynamicsController.animateToTop,
-                      hideTrailingWhenCompact: false,
-                      trailing: actions,
+        overlayContent: Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned(
+              top: topInset + 6.0,
+              left: 16.0,
+              right: 16.0,
+              child: SizedBox(
+                height: GlasmioSpacing.headerButtonSize,
+                child: Row(
+                  spacing: 10.0,
+                  children: [
+                    ?leading,
+                    Expanded(
+                      child: ValueListenableBuilder<double>(
+                        valueListenable: _compactProgress,
+                        builder: (context, progress, _) => Obx(() {
+                          final String titleText =
+                              !_dynamicsController.isUpMode.value &&
+                                  _dynamicsController.feedType.value ==
+                                      DynamicsTabType.video
+                              ? '视频动态'
+                              : !_dynamicsController.isUpMode.value &&
+                                    _dynamicsController.feedType.value ==
+                                        DynamicsTabType.article
+                              ? '专栏动态'
+                              : '动态';
+                          return GlasmioLargeTitleHeader(
+                            title: titleText,
+                            compactProgress: progress,
+                            onTitleTap: _dynamicsController.animateToTop,
+                            hideTrailingWhenCompact: false,
+                            trailing: actions,
+                          );
+                        }),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
+            Obx(() {
+              final current = _dynamicsController.feedType.value;
+              final bool isUp = _dynamicsController.isUpMode.value;
+              return GlasmioPopUpMenu(
+                visible: _feedMenuOpen,
+                anchorTop: topInset + 54.0,
+                anchorRight: 16.0,
+                width: 192.0,
+                itemHeight: 44.0,
+                items: [
+                  GlasmioPopUpMenuItem(
+                    label: '全部动态',
+                    icon: Icons.dynamic_feed_rounded,
+                    selected: !isUp && current == DynamicsTabType.all,
+                  ),
+                  GlasmioPopUpMenuItem(
+                    label: '投稿视频',
+                    icon: Icons.play_circle_outline_rounded,
+                    selected: !isUp && current == DynamicsTabType.video,
+                  ),
+                  GlasmioPopUpMenuItem(
+                    label: '专栏文章',
+                    icon: Icons.article_outlined,
+                    selected: !isUp && current == DynamicsTabType.article,
+                  ),
+                  const GlasmioPopUpMenuItem(
+                    label: '发布动态',
+                    icon: Icons.edit_outlined,
+                  ),
+                ],
+                onSelected: (index) {
+                  _setFeedMenuOpen(false);
+                  switch (index) {
+                    case 0:
+                      _dynamicsController.setFeedType(DynamicsTabType.all);
+                    case 1:
+                      _dynamicsController.setFeedType(DynamicsTabType.video);
+                    case 2:
+                      _dynamicsController.setFeedType(DynamicsTabType.article);
+                    case 3:
+                      CreateDynPanel.onCreateDyn(context);
+                  }
+                },
+                onDismiss: () => _setFeedMenuOpen(false),
+              );
+            }),
+          ],
         ),
       ),
     );

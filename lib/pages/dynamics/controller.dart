@@ -18,6 +18,7 @@ class DynamicsController
     extends CommonDataController<FollowUpModel, FollowUpModel>
     with AccountMixin {
   final RxBool isUpMode = false.obs;
+  final Rx<DynamicsTabType> feedType = DynamicsTabType.all.obs;
 
   final Set<int> tempBannedList = <int>{};
 
@@ -37,10 +38,18 @@ class DynamicsController
   DynamicsTabController? get controller {
     try {
       return Get.find<DynamicsTabController>(
-        tag: (isUpMode.value ? DynamicsTabType.up : DynamicsTabType.all).name,
+        tag: (isUpMode.value ? DynamicsTabType.up : feedType.value).name,
       );
     } catch (_) {
       return null;
+    }
+  }
+
+  void setFeedType(DynamicsTabType type) {
+    feedType.value = type;
+    if (isUpMode.value || currentMid != -1) {
+      currentMid = -1;
+      isUpMode.value = false;
     }
   }
 
@@ -138,6 +147,7 @@ class DynamicsController
   @override
   void onClose() {
     isUpMode.close();
+    feedType.close();
     super.onClose();
   }
 
