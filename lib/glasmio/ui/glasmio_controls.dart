@@ -952,15 +952,21 @@ class GlasmioFloatingSegmentedDock extends StatelessWidget {
 
 /// Resolution-independent native iOS 12-petal activity indicator replacing
 /// Material 3 Expressive morphing blobs and `CircularProgressIndicator`.
+///
+/// When [progress] is `null`, spins continuously clockwise.
+/// When [progress] is in `0.0..1.0`, pauses animation and reveals petals
+/// progressively clockwise (matching iOS `CupertinoActivityIndicator.partiallyRevealed`).
 class GlasmioActivityIndicator extends StatefulWidget {
   const GlasmioActivityIndicator({
     super.key,
     this.radius = 12.0,
     this.color,
+    this.progress,
   });
 
   final double radius;
   final Color? color;
+  final double? progress;
 
   @override
   State<GlasmioActivityIndicator> createState() =>
@@ -972,7 +978,25 @@ class _GlasmioActivityIndicatorState extends State<GlasmioActivityIndicator>
   late final AnimationController _controller = AnimationController(
     duration: const Duration(milliseconds: 900),
     vsync: this,
-  )..repeat();
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.progress == null) {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  void didUpdateWidget(GlasmioActivityIndicator oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.progress == null && !_controller.isAnimating) {
+      _controller.repeat();
+    } else if (widget.progress != null && _controller.isAnimating) {
+      _controller.stop();
+    }
+  }
 
   @override
   void dispose() {
@@ -993,6 +1017,7 @@ class _GlasmioActivityIndicatorState extends State<GlasmioActivityIndicator>
           position: _controller,
           color: tickColor,
           radius: widget.radius,
+          progress: widget.progress,
         ),
       ),
     );
@@ -1004,7 +1029,8 @@ class _GlasmioActivityPainter extends CustomPainter {
     required this.position,
     required this.color,
     required this.radius,
-  }) : super(repaint: position);
+    required this.progress,
+  }) : super(repaint: progress == null ? position : null);
 
   static const int _tickCount = 12;
   static const List<int> _alphaValues = <int>[
@@ -1025,11 +1051,11 @@ class _GlasmioActivityPainter extends CustomPainter {
   final Animation<double> position;
   final Color color;
   final double radius;
+  final double? progress;
 
   @override
   void paint(Canvas canvas, Size size) {
     final Paint paint = Paint()..style = PaintingStyle.fill;
-    final int activeTick = (position.value * _tickCount).floor();
     final double tickWidth = radius * 0.19;
     final double tickLength = radius * 0.52;
     final double innerRadius = radius - tickLength;
@@ -1046,11 +1072,33 @@ class _GlasmioActivityPainter extends CustomPainter {
       ..save()
       ..translate(size.width * 0.5, size.height * 0.5);
 
-    for (int i = 0; i < _tickCount; i++) {
-      final int t = (i - activeTick) % _tickCount;
-      paint.color = color.withAlpha(_alphaValues[t]);
-      canvas.drawRRect(tickRRect, paint);
-      canvas.rotate(2.0 * math.pi / _tickCount);
+    final double? p = progress;
+    if (p != null) {
+      final double clamped = p.clamp(0.0, 1.0);
+      final double visibleTicks = clamped * _tickCount;
+      final int fullTicks = visibleTicks.floor();
+      final double partialAlpha = visibleTicks - fullTicks;
+      for (int i = 0; i < _tickCount; i++) {
+        double alphaFactor = 0.0;
+        if (i < fullTicks) {
+          alphaFactor = 1.0;
+        } else if (i == fullTicks && partialAlpha > 0.01) {
+          alphaFactor = partialAlpha;
+        }
+        if (alphaFactor > 0.01) {
+          paint.color = color.withAlpha((195 * alphaFactor).round());
+          canvas.drawRRect(tickRRect, paint);
+        }
+        canvas.rotate(2.0 * math.pi / _tickCount);
+      }
+    } else {
+      final int activeTick = (position.value * _tickCount).floor();
+      for (int i = 0; i < _tickCount; i++) {
+        final int t = (i - activeTick) % _tickCount;
+        paint.color = color.withAlpha(_alphaValues[t]);
+        canvas.drawRRect(tickRRect, paint);
+        canvas.rotate(2.0 * math.pi / _tickCount);
+      }
     }
 
     canvas.restore();
@@ -1058,5 +1106,7 @@ class _GlasmioActivityPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_GlasmioActivityPainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.radius != radius;
+      oldDelegate.color != color ||
+      oldDelegate.radius != radius ||
+      oldDelegate.progress != progress;
 }
