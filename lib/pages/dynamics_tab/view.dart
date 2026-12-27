@@ -12,7 +12,6 @@ import 'package:PiliPlus/pages/dynamics_tab/controller.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/waterfall.dart';
-import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -115,22 +114,19 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
       Success(:final response) =>
         response != null && response.isNotEmpty
             ? useMultiColumn
-                  ? SliverMasonryGrid(
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
-                      gridDelegate: adaptiveCols > 1
-                          ? SliverSimpleGridDelegateWithFixedColumns(
-                              crossAxisCount: adaptiveCols,
-                            )
-                          : dynGridDelegate,
-                      delegate: SliverChildBuilderDelegate(
-                        (context, index) => _itemBuilder(
-                          response,
-                          index,
-                          isMultiColumn: true,
-                        ),
-                        childCount: response.length,
+                  ? SliverGrid.builder(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: adaptiveCols > 1 ? adaptiveCols : 2,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 12,
+                        mainAxisExtent: 344.0,
                       ),
+                      itemBuilder: (context, index) => _itemBuilder(
+                        response,
+                        index,
+                        isMultiColumn: true,
+                      ),
+                      itemCount: response.length,
                     )
                   : SliverList.builder(
                       itemBuilder: (context, index) =>

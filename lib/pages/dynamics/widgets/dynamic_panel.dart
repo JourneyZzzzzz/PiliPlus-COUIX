@@ -63,6 +63,89 @@ class DynamicPanel extends StatelessWidget {
 
     void showMore() => _imageSaveDialog(context, authorWidget.morePanel);
 
+    final bool tiledCard = isMultiColumn && !isDetail && !isSave;
+
+    final Widget bodyColumn = tiledCard
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+                child: authorWidget,
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  physics: const NeverScrollableScrollPhysics(),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (item.modules.moduleDispute case final moduleDispute?)
+                        _buildDispute(theme, moduleDispute),
+                      ...dynContent(
+                        context,
+                        theme: theme,
+                        isSave: isSave,
+                        isDetail: isDetail,
+                        item: item,
+                        floor: 1,
+                      ),
+                      if (item.modules.moduleInteraction case ModuleInteraction(
+                        :final items,
+                      ))
+                        if (items != null && items.isNotEmpty)
+                          dynInteraction(
+                            theme: theme,
+                            items: items,
+                          ),
+                    ],
+                  ),
+                ),
+              ),
+              ActionPanel(item: item),
+            ],
+          )
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                child: authorWidget,
+              ),
+              if (item.modules.moduleDispute case final moduleDispute?)
+                _buildDispute(theme, moduleDispute),
+              ...dynContent(
+                context,
+                theme: theme,
+                isSave: isSave,
+                isDetail: isDetail,
+                item: item,
+                floor: 1,
+              ),
+              const SizedBox(height: 2),
+              if (!isDetail) ...[
+                if (item.modules.moduleInteraction case ModuleInteraction(
+                  :final items,
+                ))
+                  if (items != null && items.isNotEmpty)
+                    dynInteraction(
+                      theme: theme,
+                      items: items,
+                    ),
+                ActionPanel(item: item),
+                if (item.modules.moduleFold case final moduleFold?) ...[
+                  Divider(
+                    height: 1,
+                    color: theme.dividerColor.withValues(alpha: 0.1),
+                  ),
+                  _buildFoldItem(theme, moduleFold),
+                ],
+              ] else if (!isSave)
+                const SizedBox(height: 12),
+            ],
+          );
+
     final child = Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -82,46 +165,7 @@ class DynamicPanel extends StatelessWidget {
             : () => PageUtils.pushDynDetail(item),
         onLongPress: showMore,
         onSecondaryTap: PlatformUtils.isMobile ? null : showMore,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-              child: authorWidget,
-            ),
-            if (item.modules.moduleDispute case final moduleDispute?)
-              _buildDispute(theme, moduleDispute),
-            ...dynContent(
-              context,
-              theme: theme,
-              isSave: isSave,
-              isDetail: isDetail,
-              item: item,
-              floor: 1,
-            ),
-            const SizedBox(height: 2),
-            if (!isDetail) ...[
-              if (item.modules.moduleInteraction case ModuleInteraction(
-                :final items,
-              ))
-                if (items != null && items.isNotEmpty)
-                  dynInteraction(
-                    theme: theme,
-                    items: items,
-                  ),
-              ActionPanel(item: item),
-              if (item.modules.moduleFold case final moduleFold?) ...[
-                Divider(
-                  height: 1,
-                  color: theme.dividerColor.withValues(alpha: 0.1),
-                ),
-                _buildFoldItem(theme, moduleFold),
-              ],
-            ] else if (!isSave)
-              const SizedBox(height: 12),
-          ],
-        ),
+        child: bodyColumn,
       ),
     );
     if (isSave || (isDetail && !isDetailPortraitW)) {

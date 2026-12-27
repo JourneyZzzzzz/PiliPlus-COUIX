@@ -2172,67 +2172,66 @@ class HeaderControlState extends State<HeaderControl>
         (MediaQuery.sizeOf(context).width * 0.52).clamp(180.0, 440.0);
     final statusWidgets = timeBatteryWidgets.toList();
 
-    return SafeArea(
-      bottom: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            if (introController.videoDetail.value.title != null)
-              GlasmioMediaTitlePill(
-                height: 40.0,
-                maxWidth: maxTitleW,
-                onTap: () =>
-                    plPlayerController.onPopInvokedWithResult(false, null),
-                leading: const Icon(
-                  Icons.arrow_back_ios_new_rounded,
-                  size: 15,
-                  color: Colors.white,
-                ),
-                child: Obx(_titleBuilder),
-              )
-            else
-              GlasmioMediaOrb(
-                size: 40.0,
-                tooltip: '返回',
-                onTap: () =>
-                    plPlayerController.onPopInvokedWithResult(false, null),
-                icon: const Icon(
-                  Icons.arrow_back_ios_new_rounded,
-                  size: 16,
-                  color: Colors.white,
-                ),
+    // AppBarAni already handles real cutout safe-area & removeSafeArea;
+    // do not wrap a second SafeArea here or top-right controls get pushed inward.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          if (introController.videoDetail.value.title != null)
+            GlasmioMediaTitlePill(
+              height: 40.0,
+              maxWidth: maxTitleW,
+              onTap: () =>
+                  plPlayerController.onPopInvokedWithResult(false, null),
+              leading: const Icon(
+                Icons.arrow_back_ios_new_rounded,
+                size: 15,
+                color: Colors.white,
               ),
-            const Spacer(),
-            if (!isFileSource) ...[
-              GlasmioMediaOrb(
-                size: 40.0,
-                tooltip: '投屏',
-                onTap: videoDetailCtr.onCast,
-                icon: const Icon(
-                  Icons.cast_rounded,
-                  size: 19.5,
-                  color: Colors.white,
-                ),
+              child: Obx(_titleBuilder),
+            )
+          else
+            GlasmioMediaOrb(
+              size: 40.0,
+              tooltip: '返回',
+              onTap: () =>
+                  plPlayerController.onPopInvokedWithResult(false, null),
+              icon: const Icon(
+                Icons.arrow_back_ios_new_rounded,
+                size: 16,
+                color: Colors.white,
               ),
-              if (statusWidgets.isNotEmpty) const SizedBox(width: 10),
-            ],
-            if (statusWidgets.isNotEmpty)
-              GlasmioMediaGlass(
-                cornerRadius: 18.0,
-                blurSigma: 18.0,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10.0,
-                  vertical: 7.0,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: statusWidgets,
-                ),
+            ),
+          const Spacer(),
+          if (!isFileSource) ...[
+            GlasmioMediaOrb(
+              size: 40.0,
+              tooltip: '投屏',
+              onTap: videoDetailCtr.onCast,
+              icon: const Icon(
+                Icons.cast_rounded,
+                size: 19.5,
+                color: Colors.white,
               ),
+            ),
+            if (statusWidgets.isNotEmpty) const SizedBox(width: 10),
           ],
-        ),
+          if (statusWidgets.isNotEmpty)
+            GlasmioMediaGlass(
+              cornerRadius: 18.0,
+              blurSigma: 18.0,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10.0,
+                vertical: 7.0,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: statusWidgets,
+              ),
+            ),
+        ],
       ),
     );
   }
