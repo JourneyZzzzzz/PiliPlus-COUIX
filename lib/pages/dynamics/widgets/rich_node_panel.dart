@@ -52,13 +52,19 @@ TextSpan? richNode(
         if (richTextNodes == null || richTextNodes.isEmpty) {
           return TextSpan(
             text: title,
-            style: const TextStyle(fontWeight: FontWeight.bold),
+            style: const TextStyle(
+              fontWeight: FontWeight.w500,
+              height: 1.38,
+            ),
           );
         } else {
           spanChildren.add(
             TextSpan(
               text: '$title\n',
-              style: const TextStyle(fontWeight: FontWeight.bold),
+              style: const TextStyle(
+                fontWeight: FontWeight.w500,
+                height: 1.38,
+              ),
             ),
           );
         }
