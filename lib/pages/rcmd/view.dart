@@ -32,28 +32,56 @@ class _RcmdPageState extends State<RcmdPage>
   Widget build(BuildContext context) {
     super.build(context);
     final colorScheme = ColorScheme.of(context);
-    final child = Container(
-      clipBehavior: .hardEdge,
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: const BoxDecoration(borderRadius: Style.mdRadius),
-      child: refreshIndicator(
-        key: controller.refreshKey,
-        onRefresh: controller.onRefresh,
-        child: CustomScrollView(
-          controller: controller.scrollController,
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            SliverPadding(
-              padding: EdgeInsets.only(
-                top: GlasmioHeaderInset.of(context) + Style.cardSpace,
-                bottom: 100,
-              ),
-              sliver: Obx(
-                () => _buildBody(colorScheme, controller.loadingState.value),
+    final Size screenSize = MediaQuery.sizeOf(context);
+    final EdgeInsets viewPad = MediaQuery.viewPaddingOf(context);
+    final bool isLandscape = GlasmioAdaptivePolicy.isLandscape(screenSize);
+    final double hInset = GlasmioAdaptivePolicy.horizontalInset(screenSize);
+    final double availWidth =
+        (screenSize.width - viewPad.left - viewPad.right).clamp(280.0, 4096.0);
+    final double sidePad = GlasmioAdaptivePolicy.readableHorizontalMargin(
+      availWidth,
+      baseInset: hInset,
+      maxContentWidth: GlasmioAdaptivePolicy.multiColumnFeedMaxWidth,
+    );
+    final double gridWidth =
+        (availWidth - sidePad * 2.0).clamp(240.0, 2000.0);
+    final int cols = GlasmioAdaptivePolicy.feedGridColumns(
+      Size(availWidth, screenSize.height),
+    );
+    const double crossSpacing = 12.0;
+    final double targetMaxExtent =
+        (gridWidth / (cols - 0.5) - crossSpacing).clamp(130.0, 420.0);
+    final gridDelegate = SliverGridDelegateWithExtentAndRatio(
+      mainAxisSpacing: 14,
+      crossAxisSpacing: crossSpacing,
+      maxCrossAxisExtent: targetMaxExtent,
+      childAspectRatio: Style.aspectRatio,
+      mainAxisExtent: MediaQuery.textScalerOf(context).scale(68),
+    );
+
+    final child = refreshIndicator(
+      key: controller.refreshKey,
+      onRefresh: controller.onRefresh,
+      child: CustomScrollView(
+        controller: controller.scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.only(
+              top: GlasmioHeaderInset.of(context) + Style.cardSpace,
+              left: viewPad.left + sidePad,
+              right: viewPad.right + sidePad,
+              bottom: (isLandscape ? 32.0 : 100.0) + viewPad.bottom,
+            ),
+            sliver: Obx(
+              () => _buildBody(
+                colorScheme,
+                controller.loadingState.value,
+                gridDelegate,
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
     if (PlatformUtils.isDesktop && Pref.showRefreshFAB) {
@@ -77,20 +105,13 @@ class _RcmdPageState extends State<RcmdPage>
     return child;
   }
 
-  late final gridDelegate = SliverGridDelegateWithExtentAndRatio(
-    mainAxisSpacing: 14,
-    crossAxisSpacing: 12,
-    maxCrossAxisExtent: Pref.recommendCardWidth,
-    childAspectRatio: Style.aspectRatio,
-    mainAxisExtent: MediaQuery.textScalerOf(context).scale(68),
-  );
-
   Widget _buildBody(
     ColorScheme colorScheme,
     LoadingState<List<dynamic>?> loadingState,
+    SliverGridDelegateWithExtentAndRatio gridDelegate,
   ) {
     return switch (loadingState) {
-      Loading() => _buildSkeleton,
+      Loading() => _buildSkeleton(gridDelegate),
       Success(:final response) =>
         response != null && response.isNotEmpty
             ? SliverGrid.builder(
@@ -157,11 +178,12 @@ class _RcmdPageState extends State<RcmdPage>
     };
   }
 
-  Widget get _buildSkeleton => SliverGrid(
-    gridDelegate: gridDelegate,
-    delegate: const SliverSingleChildDelegate(
-      count: 10,
-      child: VideoCardVSkeleton(),
-    ),
-  );
+  Widget _buildSkeleton(SliverGridDelegateWithExtentAndRatio gridDelegate) =>
+      SliverGrid(
+        gridDelegate: gridDelegate,
+        delegate: const SliverSingleChildDelegate(
+          count: 10,
+          child: VideoCardVSkeleton(),
+        ),
+      );
 }

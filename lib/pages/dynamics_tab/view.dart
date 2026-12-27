@@ -50,6 +50,21 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final Size screenSize = MediaQuery.sizeOf(context);
+    final EdgeInsets viewPad = MediaQuery.viewPaddingOf(context);
+    final bool isLandscape = GlasmioAdaptivePolicy.isLandscape(screenSize);
+    final int adaptiveCols = GlasmioAdaptivePolicy.dynamicWaterfallColumns(
+      Size(
+        (screenSize.width - viewPad.left - viewPad.right).clamp(280.0, 4096.0),
+        screenSize.height,
+      ),
+    );
+    final bool useMultiColumn =
+        adaptiveCols > 1 || GlobalData().dynamicsWaterfallFlow;
+    final double hPad = useMultiColumn
+        ? GlasmioAdaptivePolicy.horizontalInset(screenSize) * 0.5
+        : 0.0;
+
     return refreshIndicator(
       key: controller.refreshKey,
       onRefresh: onRefresh,
@@ -60,26 +75,51 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
           SliverPadding(
             padding: EdgeInsets.only(
               top: GlasmioHeaderInset.of(context),
-              bottom: 100,
+              left: viewPad.left + hPad,
+              right: viewPad.right + hPad,
+              bottom: (isLandscape ? 36.0 : 100.0) + viewPad.bottom,
             ),
-            sliver: buildPage(
-              Obx(() => _buildBody(controller.loadingState.value)),
-            ),
+            sliver: useMultiColumn
+                ? Obx(
+                    () => _buildBody(
+                      controller.loadingState.value,
+                      adaptiveCols: adaptiveCols,
+                      useMultiColumn: true,
+                    ),
+                  )
+                : buildPage(
+                    Obx(
+                      () => _buildBody(
+                        controller.loadingState.value,
+                        adaptiveCols: 1,
+                        useMultiColumn: false,
+                      ),
+                    ),
+                  ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildBody(LoadingState<List<DynamicItemModel>?> loadingState) {
+  Widget _buildBody(
+    LoadingState<List<DynamicItemModel>?> loadingState, {
+    required int adaptiveCols,
+    required bool useMultiColumn,
+  }) {
     return switch (loadingState) {
       Loading() => dynSkeleton,
       Success(:final response) =>
         response != null && response.isNotEmpty
-            ? GlobalData().dynamicsWaterfallFlow
+            ? useMultiColumn
                   ? SliverMasonryGrid(
-                      crossAxisSpacing: 4,
-                      gridDelegate: dynGridDelegate,
+                      crossAxisSpacing: 8,
+                      mainAxisSpacing: 4,
+                      gridDelegate: adaptiveCols > 1
+                          ? SliverSimpleGridDelegateWithFixedColumns(
+                              crossAxisCount: adaptiveCols,
+                            )
+                          : dynGridDelegate,
                       delegate: SliverChildBuilderDelegate(
                         (context, index) => _itemBuilder(response, index),
                         childCount: response.length,

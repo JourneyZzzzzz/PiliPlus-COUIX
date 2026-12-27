@@ -75,9 +75,23 @@ class _MediaPageState extends CommonPageState<MinePage>
   Widget build(BuildContext context) {
     super.build(context);
     final glasmio = GlasmioColors.of(context);
+    final Size screenSize = MediaQuery.sizeOf(context);
+    final EdgeInsets viewPad = MediaQuery.viewPaddingOf(context);
     final double topInset = MediaQuery.paddingOf(context).top;
     const double headerHeight = 56.0;
     final double totalHeaderHeight = topInset + headerHeight;
+    final double availW =
+        (screenSize.width - viewPad.left - viewPad.right).clamp(280.0, 4096.0);
+    // Center grouped Mine cards at 680dp max width on landscape / tablet.
+    final double extraMargin =
+        (GlasmioAdaptivePolicy.readableHorizontalMargin(
+                  availW,
+                  baseInset: 16.0,
+                ) -
+                16.0)
+            .clamp(0.0, 600.0);
+    final double listLeftPad = viewPad.left + extraMargin;
+    final double listRightPad = viewPad.right + extraMargin;
 
     final Widget scrollContent = Material(
       type: MaterialType.transparency,
@@ -95,7 +109,11 @@ class _MediaPageState extends CommonPageState<MinePage>
         },
         child: onBuild(
           ListView(
-            padding: EdgeInsets.only(top: totalHeaderHeight + 2.0),
+            padding: EdgeInsets.only(
+              top: totalHeaderHeight + 2.0,
+              left: listLeftPad,
+              right: listRightPad,
+            ),
             physics: const AlwaysScrollableScrollPhysics(),
             children: [
               // Top stadium search pill (matches iOS 26/27 Mine/Settings layout)
@@ -382,8 +400,8 @@ class _MediaPageState extends CommonPageState<MinePage>
         ),
         overlayContent: Positioned(
           top: topInset + 6.0,
-          left: 16.0,
-          right: 16.0,
+          left: listLeftPad + 16.0,
+          right: listRightPad + 16.0,
           child: SizedBox(
             height: GlasmioSpacing.headerButtonSize,
             child: widget.showBackBtn

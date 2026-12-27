@@ -19,8 +19,8 @@
 
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/slotted_helper.dart';
+import 'package:PiliPlus/glasmio/core/glasmio_adaptive.dart';
 import 'package:PiliPlus/pages/video/widgets/video_layout_constraints.dart';
-import 'package:flutter/foundation.dart' show clampDouble;
 import 'package:flutter/rendering.dart'
     show BoxHitTestResult, RenderObjectVisitor;
 import 'package:flutter/widgets.dart';
@@ -179,14 +179,16 @@ class _RenderVideoLayout extends RenderBox
       playerHeight = maxHeight;
       rightWidth = 0.0;
     } else {
-      playerWidth =
-          clampDouble(maxHeight / maxWidth * 1.08, 0.5, 0.7) * maxWidth;
-      rightWidth = maxWidth - playerWidth;
-      if (maxWidth >= 720) {
-        rightWidth = clampDouble(rightWidth, 360, 425);
-        playerWidth = maxWidth - rightWidth;
-      }
-      playerHeight = (playerWidth - padding.left) / Style.aspectRatio16x9;
+      final split = GlasmioAdaptivePolicy.videoSplitWidths(maxWidth);
+      playerWidth = split.playerWidth;
+      rightWidth = split.rightWidth;
+      final double availableHeight =
+          (maxHeight - appBarSize.height).clamp(160.0, maxHeight);
+      final double maxPlayerHeight =
+          availableHeight * (maxHeight < 460.0 ? 0.62 : 0.68);
+      final double naturalHeight =
+          (playerWidth - padding.left) / Style.aspectRatio16x9;
+      playerHeight = naturalHeight.clamp(150.0, maxPlayerHeight);
     }
 
     final player = this.player;

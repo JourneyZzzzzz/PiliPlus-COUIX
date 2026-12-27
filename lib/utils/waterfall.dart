@@ -107,3 +107,23 @@ class SliverSimpleGridDelegateWithMaxCrossAxisExtent_
     return flag;
   }
 }
+
+class SliverSimpleGridDelegateWithFixedColumns
+    extends SliverSimpleGridDelegate {
+  const SliverSimpleGridDelegateWithFixedColumns({
+    required this.crossAxisCount,
+  }) : assert(crossAxisCount > 0);
+
+  final int crossAxisCount;
+
+  @override
+  int getCrossAxisCount(
+    SliverConstraints constraints,
+    double crossAxisSpacing,
+  ) => crossAxisCount;
+
+  @override
+  bool shouldRelayout(
+    SliverSimpleGridDelegateWithFixedColumns oldDelegate,
+  ) => crossAxisCount != oldDelegate.crossAxisCount;
+}

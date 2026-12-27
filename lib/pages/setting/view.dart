@@ -157,8 +157,8 @@ class _SettingPageState extends State<SettingPage> {
         ),
         overlayContent: Positioned(
           top: topInset + 6.0,
-          left: 16.0,
-          right: 16.0,
+          left: MediaQuery.viewPaddingOf(context).left + 16.0,
+          right: MediaQuery.viewPaddingOf(context).right + 16.0,
           child: SizedBox(
             height: GlasmioSpacing.headerButtonSize,
             child: Row(
