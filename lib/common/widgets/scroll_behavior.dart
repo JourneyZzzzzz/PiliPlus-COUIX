@@ -1,5 +1,6 @@
 import 'dart:io' show Platform;
 
+import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 
@@ -11,6 +12,33 @@ const Set<PointerDeviceKind> desktopDragDevices = {
   .invertedStylus,
   .unknown,
 };
+
+/// iOS-native elastic bounce physics with zero Android Material stretch/glow.
+class GlasmioScrollBehavior extends MaterialScrollBehavior {
+  const GlasmioScrollBehavior();
+
+  @override
+  Widget buildScrollbar(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => child;
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => child;
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      const BouncingScrollPhysics();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices =>
+      PlatformUtils.isDesktop ? desktopDragDevices : super.dragDevices;
+}
 
 class CustomScrollBehavior extends MaterialScrollBehavior {
   const CustomScrollBehavior();

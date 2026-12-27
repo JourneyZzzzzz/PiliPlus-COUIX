@@ -84,9 +84,9 @@ class LoadingWidget extends StatelessWidget {
             spacing: 16,
             mainAxisSize: MainAxisSize.min,
             children: [
-              CircularProgressIndicator(
-                strokeWidth: 2.8,
-                valueColor: AlwaysStoppedAnimation(glasmio.secondaryContent),
+              GlasmioActivityIndicator(
+                radius: 13.0,
+                color: glasmio.secondaryContent,
               ),
               Text(
                 msg,
