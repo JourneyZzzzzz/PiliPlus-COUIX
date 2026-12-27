@@ -129,16 +129,19 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        AndroidHelper.setCurrentActivity(this)
+        Xiaomi18FoldHelper.setCurrentActivity(this)
         super.onCreate(savedInstanceState)
         Xiaomi18FoldHelper.applyCutoutMode(this)
-        displayManager = getSystemService(DisplayManager::class.java)?.also {
-            it.registerDisplayListener(displayListener, mainHandler)
+        try {
+            displayManager = getSystemService(DisplayManager::class.java)?.also {
+                it.registerDisplayListener(displayListener, mainHandler)
+            }
+        } catch (_: Throwable) {
         }
     }
 
     override fun onResume() {
-        AndroidHelper.setCurrentActivity(this)
+        Xiaomi18FoldHelper.setCurrentActivity(this)
         super.onResume()
         resyncFoldableState(forceRefreshRate = false)
     }
@@ -146,13 +149,14 @@ class MainActivity : AudioServiceActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
+            Xiaomi18FoldHelper.setCurrentActivity(this)
             Xiaomi18FoldHelper.applyCutoutMode(this)
             resyncFoldableState(forceRefreshRate = false)
         }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
-        AndroidHelper.setCurrentActivity(this)
+        Xiaomi18FoldHelper.setCurrentActivity(this)
         super.onConfigurationChanged(newConfig)
         resyncFoldableState(forceRefreshRate = true)
         scheduleDelayedResync()
@@ -160,11 +164,14 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(delayedResyncRunnable)
-        displayManager?.unregisterDisplayListener(displayListener)
+        try {
+            displayManager?.unregisterDisplayListener(displayListener)
+        } catch (_: Throwable) {
+        }
         displayManager = null
         eventSink = null
-        if (AndroidHelper.getCurrentActivity() === this) {
-            AndroidHelper.setCurrentActivity(null)
+        if (Xiaomi18FoldHelper.getCurrentActivity() === this) {
+            Xiaomi18FoldHelper.setCurrentActivity(null)
         }
         super.onDestroy()
     }
@@ -205,11 +212,17 @@ class MainActivity : AudioServiceActivity() {
             videoFps = videoFps,
             force = forceRefreshRate,
         )
-        window?.decorView?.requestApplyInsets()
+        try {
+            window?.decorView?.requestApplyInsets()
+        } catch (_: Throwable) {
+        }
         if (AndroidHelper.isFoldable) {
             AndroidHelper.ToDart.onConfigurationChanged?.run()
         }
-        eventSink?.success(foldHelper.buildMetricsMap(this))
+        try {
+            eventSink?.success(foldHelper.buildMetricsMap(this))
+        } catch (_: Throwable) {
+        }
     }
 
     private fun applyFoldableOrientation() {

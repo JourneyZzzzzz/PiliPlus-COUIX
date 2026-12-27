@@ -7,6 +7,7 @@ import android.os.Build
 import android.view.Display
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
+import java.lang.ref.WeakReference
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -27,21 +28,36 @@ class Xiaomi18FoldHelper {
         const val LHASA_OUTER_LONG_PX = 1712
         const val LHASA_OUTER_SHORT_PX = 1168
 
+        @Volatile
+        private var currentActivityRef: WeakReference<Activity> = WeakReference(null)
+
+        @JvmStatic
+        fun setCurrentActivity(activity: Activity?) {
+            currentActivityRef = WeakReference(activity)
+        }
+
+        @JvmStatic
+        fun getCurrentActivity(): Activity? = currentActivityRef.get()
+
+        @JvmStatic
         fun isLhasa(): Boolean = Build.DEVICE.equals(LHASA_DEVICE, ignoreCase = true)
 
         fun applyCutoutMode(activity: Activity) {
-            val window = activity.window ?: return
-            val attrs = window.attributes
-            val desired = when {
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
-                    LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ->
-                    LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                else -> return
-            }
-            if (attrs.layoutInDisplayCutoutMode != desired) {
-                attrs.layoutInDisplayCutoutMode = desired
-                window.attributes = attrs
+            try {
+                val window = activity.window ?: return
+                val attrs = window.attributes
+                val desired = when {
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
+                        LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ->
+                        LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    else -> return
+                }
+                if (attrs.layoutInDisplayCutoutMode != desired) {
+                    attrs.layoutInDisplayCutoutMode = desired
+                    window.attributes = attrs
+                }
+            } catch (_: Throwable) {
             }
         }
     }

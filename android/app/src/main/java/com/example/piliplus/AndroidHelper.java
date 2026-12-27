@@ -37,7 +37,6 @@ import androidx.annotation.RequiresApi;
 
 import com.github.dart_lang.jni_flutter.JniFlutterPlugin;
 
-import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -50,29 +49,33 @@ public final class AndroidHelper {
 
     public static volatile boolean isPipMode = false;
 
-    private static volatile WeakReference<Activity> sCurrentActivity = new WeakReference<>(null);
-
     static {
-        PackageManager pm = getContext().getPackageManager();
-        isFoldable = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+        Context ctx = getContext();
+        PackageManager pm = ctx != null ? ctx.getPackageManager() : null;
+        isFoldable = (pm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
                 && pm.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE))
                 || "lhasa".equalsIgnoreCase(Build.DEVICE);
-        isPipAvailable = pm.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
+        isPipAvailable = pm != null && pm.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
     }
 
     private AndroidHelper() {
     }
 
     public static void setCurrentActivity(Activity activity) {
-        sCurrentActivity = new WeakReference<>(activity);
+        Xiaomi18FoldHelper.setCurrentActivity(activity);
     }
 
     public static Activity getCurrentActivity() {
-        return sCurrentActivity.get();
+        return Xiaomi18FoldHelper.getCurrentActivity();
     }
 
     private static Context getContext() {
-        return JniFlutterPlugin.getApplicationContext();
+        Context ctx = JniFlutterPlugin.getApplicationContext();
+        if (ctx != null) {
+            return ctx;
+        }
+        Activity activity = Xiaomi18FoldHelper.getCurrentActivity();
+        return activity != null ? activity.getApplicationContext() : null;
     }
 
     public static int sdkInt() {
@@ -234,11 +237,15 @@ public final class AndroidHelper {
     }
 
     public static int[] maxScreenSize() {
-        Activity activity = sCurrentActivity.get();
+        Activity activity = Xiaomi18FoldHelper.getCurrentActivity();
         Context context = (activity != null && !activity.isDestroyed()) ? activity : getContext();
+        if (context == null) {
+            return null;
+        }
         WindowManager wm = context.getSystemService(WindowManager.class);
         if (wm == null) {
-            wm = getContext().getSystemService(WindowManager.class);
+            Context appCtx = getContext();
+            wm = appCtx != null ? appCtx.getSystemService(WindowManager.class) : null;
         }
         if (wm == null) {
             return null;
