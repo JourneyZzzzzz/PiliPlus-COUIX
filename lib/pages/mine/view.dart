@@ -315,8 +315,8 @@ class _MediaPageState extends CommonPageState<MinePage>
                             child: Text(
                               '无痕模式',
                               style: TextStyle(
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w500,
+                                fontSize: 15.0,
+                                fontWeight: FontWeight.w400,
                                 color: glasmio.content,
                               ),
                             ),
@@ -404,7 +404,7 @@ class _MediaPageState extends CommonPageState<MinePage>
                         '我的',
                         style: TextStyle(
                           fontSize: 22,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           color: glasmio.content,
                         ),
                       ),
@@ -475,8 +475,8 @@ class _MediaPageState extends CommonPageState<MinePage>
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 17.0,
-                              fontWeight: FontWeight.w600,
+                              fontSize: 16.5,
+                              fontWeight: FontWeight.w500,
                               color: glasmio.content,
                             ),
                           ),
@@ -525,7 +525,7 @@ class _MediaPageState extends CommonPageState<MinePage>
                           'UID / 切换',
                           style: TextStyle(
                             fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                             color: glasmio.content,
                           ),
                         ),
@@ -589,8 +589,8 @@ class _MediaPageState extends CommonPageState<MinePage>
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w500,
+                      fontSize: 15.0,
+                      fontWeight: FontWeight.w400,
                       color: glasmio.content,
                     ),
                   ),

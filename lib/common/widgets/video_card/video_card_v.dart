@@ -145,8 +145,9 @@ class VideoCardV extends StatelessWidget {
                 overflow: .ellipsis,
                 style: TextStyle(
                   fontSize: 13.5,
-                  fontWeight: FontWeight.w500,
-                  height: 1.32,
+                  fontWeight: FontWeight.w400,
+                  height: 1.38,
+                  letterSpacing: 0.1,
                   color: glasmio.content,
                 ),
               ),
@@ -161,17 +162,17 @@ class VideoCardV extends StatelessWidget {
                   decoration: BoxDecoration(
                     borderRadius: const BorderRadius.all(Radius.circular(3.5)),
                     border: Border.all(
-                      color: glasmio.tertiaryContent.withValues(alpha: 0.7),
-                      width: 0.8,
+                      color: glasmio.tertiaryContent.withValues(alpha: 0.55),
+                      width: 0.6,
                     ),
                   ),
                   child: Text(
                     'UP',
                     style: TextStyle(
                       fontSize: 8.5,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w500,
                       height: 1.05,
-                      color: glasmio.secondaryContent,
+                      color: glasmio.tertiaryContent,
                     ),
                   ),
                 ),
