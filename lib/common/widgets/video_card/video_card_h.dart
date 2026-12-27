@@ -136,9 +136,10 @@ class VideoCardH extends StatelessWidget {
                         (e) => TextSpan(
                           text: e.text,
                           style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w500,
-                            height: 1.32,
+                            fontSize: 14.0,
+                            fontWeight: FontWeight.w400,
+                            height: 1.38,
+                            letterSpacing: 0.1,
                             color: e.isEm
                                 ? glasmio.accent
                                 : glasmio.content,
@@ -153,9 +154,10 @@ class VideoCardH extends StatelessWidget {
                 videoItem.title,
                 textAlign: .start,
                 style: TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w500,
-                  height: 1.32,
+                  fontSize: 14.0,
+                  fontWeight: FontWeight.w400,
+                  height: 1.38,
+                  letterSpacing: 0.1,
                   color: glasmio.content,
                 ),
                 maxLines: 2,

@@ -440,9 +440,10 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
         return SelectionText.rich(
           textSpan,
           style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            height: 1.32,
+            fontSize: 17.5,
+            fontWeight: FontWeight.w600,
+            height: 1.36,
+            letterSpacing: 0.05,
           ),
         );
       }
@@ -451,9 +452,10 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
         maxLines: isExpand ? null : 2,
         overflow: isExpand ? null : .ellipsis,
         style: const TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.w700,
-          height: 1.32,
+          fontSize: 17.5,
+          fontWeight: FontWeight.w600,
+          height: 1.36,
+          letterSpacing: 0.05,
         ),
       );
     }
@@ -573,8 +575,8 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
                 child: Text(
                   badge,
                   style: TextStyle(
-                    fontSize: 11.0,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w500,
                     color: active ? glasmio.accent : glasmio.content,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),

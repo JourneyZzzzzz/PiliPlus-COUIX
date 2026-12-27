@@ -259,13 +259,14 @@ class GlasmioColors extends ThemeExtension<GlasmioColors> {
     return GlasmioColors(
       isDark: isDark,
       accent: accent,
-      content: isDark ? Colors.white : Colors.black,
+      // Softened iOS ink: avoids harsh #000000 heaviness on Android CJK fonts.
+      content: isDark ? const Color(0xF2FFFFFF) : const Color(0xFF1C1C1E),
       secondaryContent: isDark
-          ? const Color(0xB2EBEBF5)
-          : const Color(0x94000000),
+          ? const Color(0x9EEBEBF5)
+          : const Color(0x8A1C1C1E),
       tertiaryContent: isDark
-          ? const Color(0x4DEBEBF5)
-          : const Color(0x4D3C3C43),
+          ? const Color(0x52EBEBF5)
+          : const Color(0x5C3C3C43),
       groupedBackground: isDark ? Colors.black : const Color(0xFFF2F2F6),
       elevatedBackground: isDark ? const Color(0xFF1C1C1E) : Colors.white,
       separator: isDark ? const Color(0x2BFFFFFF) : const Color(0xFFE6E6E6),

@@ -577,10 +577,10 @@ class GlasmioLargeTitleHeader extends StatelessWidget {
             Text(
               title,
               style: TextStyle(
-                fontSize: 28.0,
+                fontSize: 27.0,
                 height: 1.08,
-                letterSpacing: -0.4,
-                fontWeight: FontWeight.w700,
+                letterSpacing: -0.3,
+                fontWeight: FontWeight.w600,
                 color: glasmio.content,
               ),
             ),
@@ -628,8 +628,8 @@ class GlasmioLargeTitleHeader extends StatelessWidget {
                   Text(
                     title,
                     style: TextStyle(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w600,
+                      fontSize: 15.0,
+                      fontWeight: FontWeight.w500,
                       color: glasmio.content,
                     ),
                   ),
@@ -750,7 +750,7 @@ class GlasmioSectionTitle extends StatelessWidget {
             title,
             style: TextStyle(
               fontSize: 13.0,
-              fontWeight: FontWeight.w500,
+              fontWeight: FontWeight.w400,
               color: glasmio.secondaryContent,
             ),
           ),
@@ -900,10 +900,10 @@ class GlasmioFloatingSegmentedDock extends StatelessWidget {
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(
-                                                  fontSize: 15.0,
+                                                  fontSize: 14.5,
                                                   fontWeight: i == visualIdx
-                                                      ? FontWeight.w600
-                                                      : FontWeight.w500,
+                                                      ? FontWeight.w500
+                                                      : FontWeight.w400,
                                                   color: i == visualIdx
                                                       ? glasmio.content
                                                       : glasmio.content

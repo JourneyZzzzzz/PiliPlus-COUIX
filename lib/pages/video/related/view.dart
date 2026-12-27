@@ -48,8 +48,8 @@ class _RelatedVideoPanelState extends State<RelatedVideoPanel> with GridMixin {
                 Text(
                   '相关推荐',
                   style: TextStyle(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 15.0,
+                    fontWeight: FontWeight.w600,
                     color: glasmio.content,
                   ),
                 ),

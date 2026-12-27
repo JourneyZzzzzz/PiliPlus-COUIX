@@ -66,6 +66,8 @@ abstract final class ThemeUtils {
     final resolvedScheme = colorScheme.copyWith(
       primary: accentPink,
       onPrimary: Colors.white,
+      onSurface: glasmio.content,
+      onSurfaceVariant: glasmio.secondaryContent,
       surfaceTint: Colors.transparent,
       surface: glasmio.groupedBackground,
       surfaceContainerLowest: glasmio.elevatedBackground,
@@ -131,9 +133,9 @@ abstract final class ThemeUtils {
           systemStatusBarContrastEnforced: false,
         ),
         titleTextStyle: TextStyle(
-          fontSize: 18,
+          fontSize: 17.5,
           fontWeight: fontWeight == FontWeight.normal
-              ? FontWeight.w700
+              ? FontWeight.w600
               : fontWeight,
           fontFamily: fontFamily,
           color: glasmio.content,
@@ -156,12 +158,12 @@ abstract final class ThemeUtils {
         unselectedLabelColor: glasmio.secondaryContent,
         labelStyle: TextStyle(
           fontSize: 14.5,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w500,
           fontFamily: fontFamily,
         ),
         unselectedLabelStyle: TextStyle(
           fontSize: 14.5,
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w400,
           fontFamily: fontFamily,
         ),
         indicatorSize: TabBarIndicatorSize.tab,

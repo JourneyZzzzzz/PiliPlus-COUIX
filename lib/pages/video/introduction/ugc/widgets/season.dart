@@ -116,7 +116,7 @@ class _SeasonPanelState extends State<SeasonPanel> {
                     '合集 · ${_ugcSeason.title}',
                     style: TextStyle(
                       fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                       color: glasmio.content,
                     ),
                     maxLines: 1,
@@ -140,7 +140,7 @@ class _SeasonPanelState extends State<SeasonPanel> {
                       '${_seasonIndex + 1}/$total',
                       style: TextStyle(
                         fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                         color: glasmio.secondaryContent,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
