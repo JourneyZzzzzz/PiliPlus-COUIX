@@ -113,7 +113,7 @@ class _MediaPageState extends CommonPageState<MinePage>
           return false;
         },
         child: GlasmioHeaderInset(
-          inset: totalHeaderHeight + 8.0,
+          height: totalHeaderHeight + 8.0,
           child: refreshIndicator(
             onRefresh: controller.onRefresh,
             child: onBuild(
@@ -317,7 +317,7 @@ class _MediaPageState extends CommonPageState<MinePage>
                             color: glasmio.content,
                           ),
                         ),
-                        if (unread.isNotEmpty)
+                        if (unread != null && unread.isNotEmpty)
                           Positioned(
                             top: 8.0,
                             right: 9.0,
