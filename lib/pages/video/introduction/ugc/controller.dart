@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart' show ReloadMixin;
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/init.dart';
@@ -346,18 +347,151 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
     final playedTimePos = videoDetailCtr.playedTimePos(addIndex);
     final videoUrl =
         '${HttpString.baseUrl}/video/$bvid/${addIndex ? '?p=${partIndex + 1}' : ''}';
-    showDialog(
+    showGlasmioSheet(
       context: context,
-      builder: (_) => SimpleDialog(
-        clipBehavior: Clip.hardEdge,
-        contentPadding: const EdgeInsets.symmetric(vertical: 12),
-        children: [
-          ListTile(
-            dense: true,
-            title: const Text(
-              '复制链接',
-              style: TextStyle(fontSize: 14),
+      title: '分享视频',
+      builder: (sheetCtx) {
+        final glasmio = GlasmioColors.of(sheetCtx);
+        final bool dark = glasmio.isDark;
+        final Color groupBg = dark
+            ? Colors.white.withValues(alpha: 0.08)
+            : Colors.white.withValues(alpha: 0.72);
+        final Color sepColor = dark
+            ? Colors.white.withValues(alpha: 0.10)
+            : Colors.black.withValues(alpha: 0.06);
+
+        Widget buildRow({
+          required IconData icon,
+          required Color tint,
+          required String title,
+          String? subtitle,
+          Widget? trailing,
+          required VoidCallback onTap,
+        }) {
+          return InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              child: Row(
+                children: [
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: ShapeDecoration(
+                      color: tint.withValues(alpha: dark ? 0.24 : 0.14),
+                      shape: GlasmioShapes.continuous(8.5),
+                    ),
+                    child: Icon(icon, size: 17, color: tint),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w500,
+                            color: glasmio.content,
+                          ),
+                        ),
+                        if (subtitle != null) ...[
+                          const SizedBox(height: 1.5),
+                          Text(
+                            subtitle,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: glasmio.secondaryContent,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  ?trailing,
+                ],
+              ),
             ),
+          );
+        }
+
+        Widget buildGroup(List<Widget> rows) {
+          final shape = GlasmioShapes.continuous(18.0);
+          return DecoratedBox(
+            decoration: ShapeDecoration(color: groupBg, shape: shape),
+            child: ClipPath(
+              clipper: ShapeBorderClipper(shape: shape),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (int i = 0; i < rows.length; i++) ...[
+                    if (i > 0)
+                      Divider(
+                        height: 0.5,
+                        thickness: 0.5,
+                        indent: 56,
+                        endIndent: 14,
+                        color: sepColor,
+                      ),
+                    rows[i],
+                  ],
+                ],
+              ),
+            ),
+          );
+        }
+
+        final List<Widget> socialRows = [
+          if (PlatformUtils.isMobile) ...[
+            buildRow(
+              icon: Icons.chat_bubble_outline_rounded,
+              tint: const Color(0xFF07C160),
+              title: '转发视频卡片（微信/社交）',
+              subtitle: '生成 B 站同款视频卡片图并复制链接',
+              onTap: () {
+                Get.back();
+                ShareUtils.shareVideoCard(
+                  title: videoDetail.title ?? '',
+                  upName: videoDetail.owner?.name ?? '',
+                  viewText: NumUtils.numFormat(videoDetail.stat?.view),
+                  videoUrl: videoUrl,
+                  coverUrl: videoDetail.pic,
+                );
+              },
+            ),
+            buildRow(
+              icon: Icons.open_in_new_rounded,
+              tint: const Color(0xFFFB7299),
+              title: '官方B站打开（发原生微信卡片）',
+              subtitle: '跳转官方客户端发送可点击卡片',
+              onTap: () {
+                Get.back();
+                PageUtils.launchURL('bilibili://video/$aid');
+              },
+            ),
+            buildRow(
+              icon: Icons.share_outlined,
+              tint: const Color(0xFF007AFF),
+              title: '分享链接文本',
+              onTap: () {
+                Get.back();
+                ShareUtils.shareText(
+                  '${videoDetail.title} '
+                  'UP主: ${videoDetail.owner?.name ?? ''}'
+                  ' - $videoUrl',
+                );
+              },
+            ),
+          ],
+        ];
+
+        final List<Widget> linkRows = [
+          buildRow(
+            icon: Icons.link_rounded,
+            tint: const Color(0xFF5856D6),
+            title: '复制链接',
             onTap: () {
               Get.back();
               Utils.copyText(videoUrl);
@@ -373,76 +507,20 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
                   )
                 : null,
           ),
-          ListTile(
-            dense: true,
-            title: const Text(
-              '其它app打开',
-              style: TextStyle(fontSize: 14),
-            ),
+          buildRow(
+            icon: Icons.launch_rounded,
+            tint: const Color(0xFFFF9500),
+            title: '其它 App 打开',
             onTap: () {
               Get.back();
               PiliAndroidHelper.openUrl(videoUrl);
             },
           ),
-          if (PlatformUtils.isMobile) ...[
-            ListTile(
-              dense: true,
-              leading: const Icon(Icons.chat_bubble_outline_rounded, size: 20),
-              title: const Text(
-                '转发视频卡片（微信/社交）',
-                style: TextStyle(fontSize: 14),
-              ),
-              subtitle: const Text(
-                '生成同款视频卡片图并附带链接',
-                style: TextStyle(fontSize: 12),
-              ),
-              onTap: () {
-                Get.back();
-                ShareUtils.shareVideoCard(
-                  title: videoDetail.title ?? '',
-                  upName: videoDetail.owner?.name ?? '',
-                  viewText: NumUtils.numFormat(videoDetail.stat?.view),
-                  videoUrl: videoUrl,
-                  coverUrl: videoDetail.pic,
-                );
-              },
-            ),
-            ListTile(
-              dense: true,
-              leading: const Icon(Icons.open_in_new_rounded, size: 20),
-              title: const Text(
-                '官方B站打开（发原生微信卡片）',
-                style: TextStyle(fontSize: 14),
-              ),
-              onTap: () {
-                Get.back();
-                PageUtils.launchURL('bilibili://video/$aid');
-              },
-            ),
-            ListTile(
-              dense: true,
-              leading: const Icon(Icons.share_outlined, size: 20),
-              title: const Text(
-                '分享链接文本',
-                style: TextStyle(fontSize: 14),
-              ),
-              onTap: () {
-                Get.back();
-                ShareUtils.shareText(
-                  '${videoDetail.title} '
-                  'UP主: ${videoDetail.owner!.name!}'
-                  ' - $videoUrl',
-                );
-              },
-            ),
-          ],
           if (isLogin)
-            ListTile(
-              dense: true,
-              title: const Text(
-                '分享至动态',
-                style: TextStyle(fontSize: 14),
-              ),
+            buildRow(
+              icon: Icons.dynamic_feed_rounded,
+              tint: const Color(0xFF34C759),
+              title: '分享至动态',
               onTap: () {
                 Get.back();
                 showModalBottomSheet(
@@ -465,12 +543,10 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
               },
             ),
           if (isLogin)
-            ListTile(
-              dense: true,
-              title: const Text(
-                '分享至消息',
-                style: TextStyle(fontSize: 14),
-              ),
+            buildRow(
+              icon: Icons.mail_outline_rounded,
+              tint: const Color(0xFF30B0C7),
+              title: '分享至消息',
               onTap: () {
                 Get.back();
                 try {
@@ -491,8 +567,21 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
                 }
               },
             ),
-        ],
-      ),
+        ];
+
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(14, 2, 14, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 10,
+            children: [
+              if (socialRows.isNotEmpty) buildGroup(socialRows),
+              buildGroup(linkRows),
+            ],
+          ),
+        );
+      },
     );
   }
 

@@ -1,6 +1,7 @@
 import 'package:PiliPlus/common/widgets/loading_widget/loading_widget.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models_new/space_setting/privacy.dart';
 import 'package:PiliPlus/pages/space_setting/controller.dart';
@@ -114,13 +115,9 @@ class _SpaceSettingPageState extends State<SpaceSettingPage> {
             item.name,
             style: const TextStyle(fontSize: 14),
           ),
-          trailing: Transform.scale(
-            alignment: Alignment.centerRight,
-            scale: 0.8,
-            child: Switch(
-              value: item.boolVal,
-              onChanged: onChanged,
-            ),
+          trailing: GlasmioSwitch(
+            value: item.boolVal,
+            onChanged: onChanged,
           ),
         );
       },

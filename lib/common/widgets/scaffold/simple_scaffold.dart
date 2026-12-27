@@ -63,36 +63,33 @@ class _SimpleScaffoldState extends State<SimpleScaffold> {
       );
     } else if (resolvedAppBar != null) {
       final Color barFill = glasmio.groupedBackground.withValues(
-        alpha: reduced ? 1.0 : (glasmio.isDark ? 0.82 : 0.88),
+        alpha: reduced ? 1.0 : (glasmio.isDark ? 0.68 : 0.72),
       );
+      final Color borderColor = glasmio.isDark
+          ? Colors.white.withValues(alpha: 0.12)
+          : glasmio.separator.withValues(alpha: 0.34);
       resolvedAppBar = ClipRect(
         child: reduced
             ? DecoratedBox(
                 decoration: BoxDecoration(
                   color: barFill,
                   border: Border(
-                    bottom: BorderSide(
-                      color: glasmio.separator.withValues(alpha: 0.42),
-                      width: 0.5,
-                    ),
+                    bottom: BorderSide(color: borderColor, width: 0.5),
                   ),
                 ),
                 child: resolvedAppBar,
               )
             : BackdropFilter(
                 filter: ui.ImageFilter.blur(
-                  sigmaX: 20.0,
-                  sigmaY: 20.0,
+                  sigmaX: 10.0,
+                  sigmaY: 10.0,
                   tileMode: ui.TileMode.clamp,
                 ),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: barFill,
                     border: Border(
-                      bottom: BorderSide(
-                        color: glasmio.separator.withValues(alpha: 0.42),
-                        width: 0.5,
-                      ),
+                      bottom: BorderSide(color: borderColor, width: 0.5),
                     ),
                   ),
                   child: resolvedAppBar,

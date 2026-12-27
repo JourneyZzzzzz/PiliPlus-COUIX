@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:PiliPlus/common/widgets/extra_hittest_stack.dart';
 import 'package:PiliPlus/common/widgets/icon/custom_icons.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/models_new/live/live_superchat/item.dart';
 import 'package:PiliPlus/pages/live_room/superchat/superchat_card.dart';
@@ -106,13 +107,10 @@ class _FullScreenScState extends State<FullScreenSc> {
         title: Row(
           children: [
             const Text('全屏 SuperChat 设置'),
-            Transform.scale(
-              scale: 0.8,
-              alignment: .centerRight,
-              child: Switch(
-                value: _enable,
-                onChanged: _onEnableChanged,
-              ),
+            const SizedBox(width: 10),
+            GlasmioSwitch(
+              value: _enable,
+              onChanged: _onEnableChanged,
             ),
           ],
         ),

@@ -169,11 +169,13 @@ class _MemberPageState extends State<MemberPage> {
                         if ((_userController.tab2?.length ?? 0) > 1)
                           DecoratedBox(
                             decoration: BoxDecoration(
-                              color: glasmio.elevatedBackground,
+                              color: glasmio.groupedBackground.withValues(
+                                alpha: glasmio.isDark ? 0.78 : 0.86,
+                              ),
                               border: Border(
                                 bottom: BorderSide(
                                   color: glasmio.separator.withValues(
-                                    alpha: 0.40,
+                                    alpha: 0.32,
                                   ),
                                   width: 0.5,
                                 ),

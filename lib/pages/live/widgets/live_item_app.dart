@@ -32,7 +32,8 @@ class LiveCardVApp extends StatelessWidget {
     );
     return Stack(
       children: [
-        Card(
+        Material(
+          type: MaterialType.transparency,
           child: InkWell(
             onTap: () => PageUtils.toLiveRoom(item.roomid),
             onLongPress: onLongPress,
@@ -48,7 +49,9 @@ class LiveCardVApp extends StatelessWidget {
                       aspectRatio: Style.aspectRatio,
                       child: NetworkImgLayer.adaptive(
                         src: showFirstFrame ? item.systemCover : item.cover,
-                        borderRadius: const .vertical(top: .circular(12)),
+                        borderRadius: const BorderRadius.all(
+                          Radius.circular(12),
+                        ),
                       ),
                     ),
                     Positioned(

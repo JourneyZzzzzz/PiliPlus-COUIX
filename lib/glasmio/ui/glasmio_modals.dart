@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:PiliPlus/glasmio/core/glasmio_motion.dart';
 import 'package:PiliPlus/glasmio/core/glasmio_tokens.dart';
 import 'package:PiliPlus/glasmio/glass/glasmio_surface.dart';
@@ -157,6 +159,153 @@ class GlasmioAlertPanel extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Unified iOS 26/27 floating crystal Liquid Glass modal bottom sheet helper.
+/// Provides a translucent frosted crystal container with continuous 28dp corners,
+/// crisp specular rim, optional title bar with circular close orb, and safe
+/// bottom inset.
+Future<T?> showGlasmioSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  String? title,
+  bool showGrabber = true,
+  bool isScrollControlled = true,
+  double cornerRadius = 28.0,
+}) {
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: isScrollControlled,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    barrierColor: Colors.black.withValues(alpha: 0.24),
+    elevation: 0,
+    builder: (sheetCtx) {
+      final glasmio = GlasmioColors.of(sheetCtx);
+      final bool dark = glasmio.isDark;
+      final bool reduced = MediaQuery.disableAnimationsOf(sheetCtx);
+      final shape = GlasmioShapes.continuous(cornerRadius);
+      final Color fill = dark
+          ? (reduced ? const Color(0xEE18181E) : const Color(0xB416161C))
+          : (reduced ? const Color(0xF5F7F8FC) : const Color(0xC4FFFFFF));
+      final Color rimColor = dark
+          ? Colors.white.withValues(alpha: 0.20)
+          : Colors.white.withValues(alpha: 0.92);
+      final Color grabberColor = dark
+          ? const Color(0x52FFFFFF)
+          : const Color(0x34000000);
+      final Color closeBg = dark
+          ? const Color(0x24FFFFFF)
+          : const Color(0x10000000);
+
+      Widget body = Material(
+        type: MaterialType.transparency,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (showGrabber)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 9.0, bottom: 4.0),
+                  child: Container(
+                    width: 36.0,
+                    height: 4.5,
+                    decoration: BoxDecoration(
+                      color: grabberColor,
+                      borderRadius: const BorderRadius.all(
+                        Radius.circular(2.5),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (title != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18.0, 4.0, 14.0, 10.0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: 17.0,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.2,
+                          color: glasmio.content,
+                        ),
+                      ),
+                    ),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => Navigator.of(sheetCtx).maybePop(),
+                      child: Container(
+                        width: 30.0,
+                        height: 30.0,
+                        decoration: BoxDecoration(
+                          color: closeBg,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.close_rounded,
+                          size: 17.0,
+                          color: glasmio.secondaryContent,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            Flexible(child: builder(sheetCtx)),
+          ],
+        ),
+      );
+
+      Widget shell = DecoratedBox(
+        decoration: ShapeDecoration(
+          shape: RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.all(Radius.circular(cornerRadius)),
+            side: BorderSide(color: rimColor, width: 0.9),
+          ),
+          color: fill,
+        ),
+        child: body,
+      );
+
+      shell = ClipPath(
+        clipper: ShapeBorderClipper(shape: shape),
+        child: reduced
+            ? shell
+            : BackdropFilter(
+                filter: ui.ImageFilter.blur(
+                  sigmaX: 11.0,
+                  sigmaY: 11.0,
+                  tileMode: ui.TileMode.clamp,
+                ),
+                child: shell,
+              ),
+      );
+
+      final double bottomPad = MediaQuery.viewInsetsOf(sheetCtx).bottom;
+      return Padding(
+        padding: EdgeInsets.fromLTRB(12.0, 12.0, 12.0, 12.0 + bottomPad),
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            shape: shape,
+            shadows: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: dark ? 0.48 : 0.14),
+                blurRadius: 28.0,
+                spreadRadius: -4.0,
+                offset: const Offset(0.0, 10.0),
+              ),
+            ],
+          ),
+          child: shell,
+        ),
+      );
+    },
+  );
 }
 
 /// iOS 27 Glass Sheet frame (`docs/ios-sheet-motion.md`: 38dp top corners,

@@ -21,7 +21,8 @@ class LiveCardVFollow extends StatelessWidget {
       title: liveItem.title,
       cover: liveItem.roomCover,
     );
-    return Card(
+    return Material(
+      type: MaterialType.transparency,
       child: InkWell(
         onTap: () => PageUtils.toLiveRoom(liveItem.roomid),
         onLongPress: onLongPress,
@@ -37,7 +38,7 @@ class LiveCardVFollow extends StatelessWidget {
                   aspectRatio: Style.aspectRatio,
                   child: NetworkImgLayer.adaptive(
                     src: liveItem.roomCover!,
-                    borderRadius: const .vertical(top: .circular(12)),
+                    borderRadius: const BorderRadius.all(Radius.circular(12)),
                   ),
                 ),
                 Positioned(

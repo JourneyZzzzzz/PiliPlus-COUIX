@@ -19,7 +19,8 @@ class LiveItem extends StatelessWidget {
       title: liveItem.title.map((item) => item.text).join(),
       cover: liveItem.cover,
     );
-    return Card(
+    return Material(
+      type: MaterialType.transparency,
       child: InkWell(
         onTap: () => PageUtils.toLiveRoom(liveItem.roomid),
         onLongPress: onLongPress,
@@ -35,7 +36,7 @@ class LiveItem extends StatelessWidget {
                   aspectRatio: Style.aspectRatio,
                   child: NetworkImgLayer.adaptive(
                     src: liveItem.cover,
-                    borderRadius: const .vertical(top: .circular(12)),
+                    borderRadius: const BorderRadius.all(Radius.circular(12)),
                   ),
                 ),
                 Positioned(

@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 
 import 'package:PiliPlus/common/widgets/route_aware_mixin.dart'
     show routeObserver;
+import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/selection_text.dart';
 import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/main.dart' show webViewEnvironment;
@@ -252,7 +253,7 @@ document.addEventListener('click', function(e) {
   }
 
   Widget _buildLinuxView(BuildContext context) {
-    return Scaffold(
+    return SimpleScaffold(
       appBar: widget.url != null
           ? null
           : AppBar(
@@ -340,7 +341,7 @@ document.addEventListener('click', function(e) {
     if (Platform.isLinux) {
       return _buildLinuxView(context);
     }
-    return Scaffold(
+    return SimpleScaffold(
       appBar: widget.url != null
           ? null
           : AppBar(
@@ -362,7 +363,7 @@ document.addEventListener('click', function(e) {
               actions: _isPop ? null : _actions,
             ),
       body: _isPop
-          ? null
+          ? const SizedBox.shrink()
           : SafeArea(
               child: InAppWebView(
                 webViewEnvironment: webViewEnvironment,

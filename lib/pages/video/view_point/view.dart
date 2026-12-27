@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/segment_progress_bar.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
@@ -88,15 +89,12 @@ class _ViewPointsPageState extends State<ViewPointsPage>
             const Expanded(child: Text('分段信息', style: TextStyle(fontSize: 16))),
             const Text('分段进度条 ', style: TextStyle(fontSize: 16)),
             Obx(
-              () => Transform.scale(
-                alignment: .centerLeft,
-                scale: 0.8,
-                child: Switch(
-                  value: videoDetailController.showVP.value,
-                  onChanged: videoDetailController.showVP.call,
-                ),
+              () => GlasmioSwitch(
+                value: videoDetailController.showVP.value,
+                onChanged: videoDetailController.showVP.call,
               ),
             ),
+            const SizedBox(width: 8),
             iconButton(
               context: context,
               size: 30,

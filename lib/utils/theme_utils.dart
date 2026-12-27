@@ -193,7 +193,7 @@ abstract final class ThemeUtils {
       popupMenuTheme: PopupMenuThemeData(
         elevation: 10,
         shadowColor: Colors.black.withValues(alpha: isDark ? 0.44 : 0.10),
-        color: isDark ? const Color(0xD41C1C22) : const Color(0xEBF7F8FC),
+        color: isDark ? const Color(0xC61A1A20) : const Color(0xDCFFFFFF),
         surfaceTintColor: Colors.transparent,
         shape: RoundedSuperellipseBorder(
           borderRadius: const BorderRadius.all(
@@ -280,14 +280,14 @@ abstract final class ThemeUtils {
           color: glasmio.content,
         ),
         backgroundColor: isDark
-            ? const Color(0xD41C1C22)
-            : const Color(0xECF7F8FC),
+            ? const Color(0xCC1A1A20)
+            : const Color(0xE4FFFFFF),
         constraints: const BoxConstraints(minWidth: 270, maxWidth: 340),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: isDark
-            ? const Color(0xD81A1A20)
-            : const Color(0xECF7F8FC),
+            ? const Color(0xCE18181E)
+            : const Color(0xE4FFFFFF),
         surfaceTintColor: Colors.transparent,
         clipBehavior: Clip.antiAlias,
         dragHandleColor: glasmio.tertiaryContent,
