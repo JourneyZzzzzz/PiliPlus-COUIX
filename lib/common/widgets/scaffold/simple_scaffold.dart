@@ -57,9 +57,13 @@ class _SimpleScaffoldState extends State<SimpleScaffold> {
 
     if (widget.extendBodyBehindAppBar && resolvedAppBar != null) {
       final double topInset = MediaQuery.viewPaddingOf(context).top;
+      final double barHeight = topInset + kToolbarHeight;
       sampledBody = GlasmioProgressiveTopBlur(
-        blurHeight: topInset + kToolbarHeight + 28.0,
-        child: sampledBody,
+        blurHeight: barHeight + 28.0,
+        child: GlasmioHeaderInset(
+          height: barHeight,
+          child: sampledBody,
+        ),
       );
     } else if (resolvedAppBar != null) {
       final Color barFill = glasmio.groupedBackground.withValues(
