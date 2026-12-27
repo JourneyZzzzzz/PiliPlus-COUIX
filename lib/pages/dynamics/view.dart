@@ -43,83 +43,201 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
     super.dispose();
   }
 
-  Widget _createDynamicBtn(GlasmioColors glasmio) => DecoratedBox(
-    decoration: BoxDecoration(
-      borderRadius: const BorderRadius.all(Radius.circular(22.0)),
-      boxShadow: [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: glasmio.isDark ? 0.28 : 0.05),
-          blurRadius: 12.0,
-          spreadRadius: -2.0,
-          offset: const Offset(0.0, 3.0),
+  Widget _buildPadInlineSwitcher(GlasmioColors glasmio) {
+    const items = <(DynamicsTabType, String)>[
+      (DynamicsTabType.all, '全部'),
+      (DynamicsTabType.video, '视频'),
+      (DynamicsTabType.article, '专栏'),
+    ];
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 10.0,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: const BorderRadius.all(Radius.circular(22.0)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(
+                  alpha: glasmio.isDark ? 0.28 : 0.05,
+                ),
+                blurRadius: 12.0,
+                spreadRadius: -2.0,
+                offset: const Offset(0.0, 3.0),
+              ),
+            ],
+          ),
+          child: SizedBox(
+            height: GlasmioSpacing.headerButtonSize,
+            child: GlasmioSurface(
+              cornerRadius: 22.0,
+              material: GlasmioMaterialPreset.regularSmall,
+              child: Padding(
+                padding: const EdgeInsets.all(4.0),
+                child: Obx(() {
+                  final bool isUp = _dynamicsController.isUpMode.value;
+                  final DynamicsTabType current =
+                      _dynamicsController.feedType.value;
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final (type, label) in items)
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            _setFeedMenuOpen(false);
+                            _dynamicsController.setFeedType(type);
+                          },
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            curve: Curves.easeOutCubic,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14.0,
+                              vertical: 7.0,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: const BorderRadius.all(
+                                Radius.circular(18.0),
+                              ),
+                              color: !isUp && current == type
+                                  ? (glasmio.isDark
+                                        ? Colors.white.withValues(alpha: 0.14)
+                                        : Colors.black.withValues(alpha: 0.075))
+                                  : Colors.transparent,
+                            ),
+                            child: Text(
+                              label,
+                              style: TextStyle(
+                                fontSize: 14.0,
+                                fontWeight: !isUp && current == type
+                                    ? FontWeight.w500
+                                    : FontWeight.w400,
+                                color: !isUp && current == type
+                                    ? glasmio.content
+                                    : glasmio.secondaryContent,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                }),
+              ),
+            ),
+          ),
+        ),
+        GlasmioGlassButton.icon(
+          size: GlasmioSpacing.headerButtonSize,
+          semanticLabel: '发布动态',
+          onTap: () {
+            if (_dynamicsController.accountService.isLogin.value) {
+              CreateDynPanel.onCreateDyn(context);
+            } else {
+              SmartDialog.showToast('账号未登录');
+            }
+          },
+          child: Icon(
+            Icons.edit_outlined,
+            size: 19.5,
+            color: glasmio.content,
+          ),
         ),
       ],
-    ),
-    child: SizedBox(
-      height: GlasmioSpacing.headerButtonSize,
-      child: GlasmioSurface(
-        cornerRadius: 22.0,
-        material: GlasmioMaterialPreset.regularSmall,
-        pressProgress: _feedMenuOpen ? 0.7 : 0.0,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4.0),
-          child: Obx(() {
-            final current = _dynamicsController.feedType.value;
-            final bool videoOnly =
-                !_dynamicsController.isUpMode.value &&
-                current == DynamicsTabType.video;
-            return Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  iconSize: 21,
-                  padding: const EdgeInsets.all(6),
-                  constraints: const BoxConstraints(
-                    minWidth: 38,
-                    minHeight: 38,
-                  ),
-                  style: const ButtonStyle(tapTargetSize: .shrinkWrap),
-                  tooltip: '动态内容筛选',
-                  onPressed: () => _setFeedMenuOpen(!_feedMenuOpen),
-                  icon: Icon(
-                    Icons.format_list_bulleted_rounded,
-                    color: _feedMenuOpen ||
-                            (!_dynamicsController.isUpMode.value &&
-                                current != DynamicsTabType.all)
-                        ? glasmio.accent
-                        : glasmio.content,
-                  ),
-                ),
-                IconButton(
-                  iconSize: 22,
-                  padding: const EdgeInsets.all(6),
-                  constraints: const BoxConstraints(
-                    minWidth: 38,
-                    minHeight: 38,
-                  ),
-                  style: const ButtonStyle(tapTargetSize: .shrinkWrap),
-                  tooltip: videoOnly ? '切换回全部动态' : '仅看视频投稿',
-                  onPressed: () {
-                    _setFeedMenuOpen(false);
-                    if (videoOnly) {
-                      _dynamicsController.setFeedType(DynamicsTabType.all);
-                      SmartDialog.showToast('已切换：全部动态');
-                    } else {
-                      _dynamicsController.setFeedType(DynamicsTabType.video);
-                      SmartDialog.showToast('已切换：仅看视频');
-                    }
-                  },
-                  icon: Icon(
-                    Icons.filter_list_rounded,
-                    color: videoOnly ? glasmio.accent : glasmio.content,
-                  ),
-                ),
-              ],
-            );
-          }),
+    );
+  }
+
+  Widget _createDynamicBtn(GlasmioColors glasmio) => LayoutBuilder(
+    builder: (context, _) {
+      final Size screenSize = MediaQuery.sizeOf(context);
+      final EdgeInsets viewPad = MediaQuery.viewPaddingOf(context);
+      final double availWidth =
+          (screenSize.width - viewPad.left - viewPad.right).clamp(280.0, 4096.0);
+      if (availWidth >= 840.0) {
+        return _buildPadInlineSwitcher(glasmio);
+      }
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: const BorderRadius.all(Radius.circular(22.0)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(
+                alpha: glasmio.isDark ? 0.28 : 0.05,
+              ),
+              blurRadius: 12.0,
+              spreadRadius: -2.0,
+              offset: const Offset(0.0, 3.0),
+            ),
+          ],
         ),
-      ),
-    ),
+        child: SizedBox(
+          height: GlasmioSpacing.headerButtonSize,
+          child: GlasmioSurface(
+            cornerRadius: 22.0,
+            material: GlasmioMaterialPreset.regularSmall,
+            pressProgress: _feedMenuOpen ? 0.7 : 0.0,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4.0),
+              child: Obx(() {
+                final current = _dynamicsController.feedType.value;
+                final bool videoOnly =
+                    !_dynamicsController.isUpMode.value &&
+                    current == DynamicsTabType.video;
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      iconSize: 21,
+                      padding: const EdgeInsets.all(6),
+                      constraints: const BoxConstraints(
+                        minWidth: 38,
+                        minHeight: 38,
+                      ),
+                      style: const ButtonStyle(tapTargetSize: .shrinkWrap),
+                      tooltip: '动态内容筛选',
+                      onPressed: () => _setFeedMenuOpen(!_feedMenuOpen),
+                      icon: Icon(
+                        Icons.format_list_bulleted_rounded,
+                        color: _feedMenuOpen ||
+                                (!_dynamicsController.isUpMode.value &&
+                                    current != DynamicsTabType.all)
+                            ? glasmio.accent
+                            : glasmio.content,
+                      ),
+                    ),
+                    IconButton(
+                      iconSize: 22,
+                      padding: const EdgeInsets.all(6),
+                      constraints: const BoxConstraints(
+                        minWidth: 38,
+                        minHeight: 38,
+                      ),
+                      style: const ButtonStyle(tapTargetSize: .shrinkWrap),
+                      tooltip: videoOnly ? '切换回全部动态' : '仅看视频投稿',
+                      onPressed: () {
+                        _setFeedMenuOpen(false);
+                        if (videoOnly) {
+                          _dynamicsController.setFeedType(DynamicsTabType.all);
+                          SmartDialog.showToast('已切换：全部动态');
+                        } else {
+                          _dynamicsController.setFeedType(
+                            DynamicsTabType.video,
+                          );
+                          SmartDialog.showToast('已切换：仅看视频');
+                        }
+                      },
+                      icon: Icon(
+                        Icons.filter_list_rounded,
+                        color: videoOnly ? glasmio.accent : glasmio.content,
+                      ),
+                    ),
+                  ],
+                );
+              }),
+            ),
+          ),
+        ),
+      );
+    },
   );
 
   Widget _drawerOrbBtn(GlasmioColors glasmio, {required bool isEnd}) => Builder(
