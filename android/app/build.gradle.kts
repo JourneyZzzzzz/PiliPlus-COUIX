@@ -28,7 +28,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.piliplus.liquidglass"
+        applicationId = "com.piliplus.liquidglass.fold"
         minSdk = flutter.minSdkVersion
         targetSdk = 37
         versionCode = flutter.versionCode

@@ -37,6 +37,7 @@ import androidx.annotation.RequiresApi;
 
 import com.github.dart_lang.jni_flutter.JniFlutterPlugin;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -49,13 +50,25 @@ public final class AndroidHelper {
 
     public static volatile boolean isPipMode = false;
 
+    private static volatile WeakReference<Activity> sCurrentActivity = new WeakReference<>(null);
+
     static {
         PackageManager pm = getContext().getPackageManager();
-        isFoldable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && pm.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE);
+        isFoldable = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                && pm.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE))
+                || "lhasa".equalsIgnoreCase(Build.DEVICE);
         isPipAvailable = pm.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
     }
 
     private AndroidHelper() {
+    }
+
+    public static void setCurrentActivity(Activity activity) {
+        sCurrentActivity = new WeakReference<>(activity);
+    }
+
+    public static Activity getCurrentActivity() {
+        return sCurrentActivity.get();
     }
 
     private static Context getContext() {
@@ -221,10 +234,20 @@ public final class AndroidHelper {
     }
 
     public static int[] maxScreenSize() {
-        Context context = getContext();
+        Activity activity = sCurrentActivity.get();
+        Context context = (activity != null && !activity.isDestroyed()) ? activity : getContext();
         WindowManager wm = context.getSystemService(WindowManager.class);
+        if (wm == null) {
+            wm = getContext().getSystemService(WindowManager.class);
+        }
+        if (wm == null) {
+            return null;
+        }
         try {
             float density = context.getResources().getDisplayMetrics().density;
+            if (density <= 0f) {
+                density = getContext().getResources().getDisplayMetrics().density;
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 Rect maxBounds = wm.getMaximumWindowMetrics().getBounds();
                 return new int[]{Math.round(maxBounds.width() / density), Math.round(maxBounds.height() / density)};

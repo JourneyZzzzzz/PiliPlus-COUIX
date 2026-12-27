@@ -8,6 +8,7 @@ import 'package:PiliPlus/common/widgets/video_card/video_card_v.dart';
 import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/pages/rcmd/controller.dart';
+import 'package:PiliPlus/utils/foldable_utils.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -25,13 +26,41 @@ class _RcmdPageState extends State<RcmdPage>
     with AutomaticKeepAliveClientMixin {
   final controller = Get.put(RcmdController());
 
+  SliverGridDelegateWithExtentAndRatio? _cachedDelegate;
+  int? _cachedFixedCols;
+  double? _cachedMainAxisExtent;
+
   @override
   bool get wantKeepAlive => true;
+
+  SliverGridDelegateWithExtentAndRatio _resolveGridDelegate(
+    Size viewportSize,
+    double mainAxisExtent,
+  ) {
+    final int? fixedCols = FoldableUtils.columnsForViewport(viewportSize);
+    if (_cachedDelegate != null &&
+        _cachedFixedCols == fixedCols &&
+        _cachedMainAxisExtent == mainAxisExtent) {
+      return _cachedDelegate!;
+    }
+    _cachedFixedCols = fixedCols;
+    _cachedMainAxisExtent = mainAxisExtent;
+    return _cachedDelegate = SliverGridDelegateWithExtentAndRatio(
+      mainAxisSpacing: 14,
+      crossAxisSpacing: 12,
+      maxCrossAxisExtent: Pref.recommendCardWidth,
+      childAspectRatio: Style.aspectRatio,
+      mainAxisExtent: mainAxisExtent,
+      fixedCrossAxisCount: fixedCols,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
     final colorScheme = ColorScheme.of(context);
+    final viewportSize = MediaQuery.sizeOf(context);
+    final mainAxisExtent = MediaQuery.textScalerOf(context).scale(68);
     final child = Container(
       clipBehavior: .hardEdge,
       margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -48,9 +77,18 @@ class _RcmdPageState extends State<RcmdPage>
                 top: GlasmioHeaderInset.of(context) + Style.cardSpace,
                 bottom: 100,
               ),
-              sliver: Obx(
-                () => _buildBody(colorScheme, controller.loadingState.value),
-              ),
+              sliver: Obx(() {
+                FoldableUtils.revision.value;
+                final gridDelegate = _resolveGridDelegate(
+                  viewportSize,
+                  mainAxisExtent,
+                );
+                return _buildBody(
+                  colorScheme,
+                  controller.loadingState.value,
+                  gridDelegate,
+                );
+              }),
             ),
           ],
         ),
@@ -77,20 +115,13 @@ class _RcmdPageState extends State<RcmdPage>
     return child;
   }
 
-  late final gridDelegate = SliverGridDelegateWithExtentAndRatio(
-    mainAxisSpacing: 14,
-    crossAxisSpacing: 12,
-    maxCrossAxisExtent: Pref.recommendCardWidth,
-    childAspectRatio: Style.aspectRatio,
-    mainAxisExtent: MediaQuery.textScalerOf(context).scale(68),
-  );
-
   Widget _buildBody(
     ColorScheme colorScheme,
     LoadingState<List<dynamic>?> loadingState,
+    SliverGridDelegateWithExtentAndRatio gridDelegate,
   ) {
     return switch (loadingState) {
-      Loading() => _buildSkeleton,
+      Loading() => _buildSkeleton(gridDelegate),
       Success(:final response) =>
         response != null && response.isNotEmpty
             ? SliverGrid.builder(
@@ -157,11 +188,12 @@ class _RcmdPageState extends State<RcmdPage>
     };
   }
 
-  Widget get _buildSkeleton => SliverGrid(
-    gridDelegate: gridDelegate,
-    delegate: const SliverSingleChildDelegate(
-      count: 10,
-      child: VideoCardVSkeleton(),
-    ),
-  );
+  Widget _buildSkeleton(SliverGridDelegateWithExtentAndRatio gridDelegate) =>
+      SliverGrid(
+        gridDelegate: gridDelegate,
+        delegate: const SliverSingleChildDelegate(
+          count: 10,
+          child: VideoCardVSkeleton(),
+        ),
+      );
 }

@@ -17,32 +17,31 @@
 
 // ignore_for_file: constant_identifier_names
 
+import 'dart:ui' show Rect;
+
 import 'package:PiliPlus/utils/extension/size_ext.dart';
 import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:flutter/rendering.dart' show BoxConstraints;
 
-enum VideoLayoutType { V, HLV, HLH, HSV, HSH, SV, SH }
+enum VideoLayoutType { V, HLV, HLH, HSV, HSH, SV, SH, TABLETOP, BOOK }
 
 VideoLayoutType defineVideoLayoutType(
   BoxConstraints constraints, {
   required bool horizontalScreen,
   required bool isVertical,
+  Rect? hingeBounds,
+  bool enableHoverMode = false,
 }) {
+  if (enableHoverMode && hingeBounds != null) {
+    return hingeBounds.width > hingeBounds.height
+        ? VideoLayoutType.TABLETOP
+        : VideoLayoutType.BOOK;
+  }
+
   if (!horizontalScreen) return .V;
 
   // TODO(dom): refa
   return constraints.isPortrait ? .V : .HLH;
-
-  // final maxWidth = constraints.maxWidth;
-  // final maxHeight = constraints.maxHeight;
-
-  // if (maxWidth / maxHeight >= kScreenRatio) {
-  //   return isVertical ? .HLV : .HLH;
-  // }
-  // if (maxWidth / Style.aspectRatio16x9 < 0.4 * maxHeight) {
-  //   return .V;
-  // }
-  // return isVertical ? .HSV : .HSH;
 }
 
 class VideoLayoutConstraints extends BoxConstraints {
@@ -55,6 +54,8 @@ class VideoLayoutConstraints extends BoxConstraints {
     required this.isVertical,
     required this.padding,
     required this.layoutType,
+    this.hingeBounds,
+    this.rightFraction,
   });
 
   VideoLayoutConstraints.tight(
@@ -63,6 +64,8 @@ class VideoLayoutConstraints extends BoxConstraints {
     required this.isVertical,
     required this.padding,
     required this.layoutType,
+    this.hingeBounds,
+    this.rightFraction,
   }) : super.tight();
 
   const VideoLayoutConstraints.tightFor({
@@ -72,6 +75,8 @@ class VideoLayoutConstraints extends BoxConstraints {
     required this.isVertical,
     required this.padding,
     required this.layoutType,
+    this.hingeBounds,
+    this.rightFraction,
   }) : super.tightFor();
 
   const VideoLayoutConstraints.tightForFinite({
@@ -81,6 +86,8 @@ class VideoLayoutConstraints extends BoxConstraints {
     required this.isVertical,
     required this.padding,
     required this.layoutType,
+    this.hingeBounds,
+    this.rightFraction,
   }) : super.tightForFinite();
 
   VideoLayoutConstraints.loose(
@@ -89,6 +96,8 @@ class VideoLayoutConstraints extends BoxConstraints {
     required this.isVertical,
     required this.padding,
     required this.layoutType,
+    this.hingeBounds,
+    this.rightFraction,
   }) : super.loose();
 
   const VideoLayoutConstraints.expand({
@@ -98,6 +107,8 @@ class VideoLayoutConstraints extends BoxConstraints {
     required this.isVertical,
     required this.padding,
     required this.layoutType,
+    this.hingeBounds,
+    this.rightFraction,
   }) : super.expand();
 
   VideoLayoutConstraints.fromViewConstraints(
@@ -106,12 +117,16 @@ class VideoLayoutConstraints extends BoxConstraints {
     required this.isVertical,
     required this.padding,
     required this.layoutType,
+    this.hingeBounds,
+    this.rightFraction,
   }) : super.fromViewConstraints();
 
   final int theme;
   final bool isVertical;
   final EdgeInsets padding;
   final VideoLayoutType layoutType;
+  final Rect? hingeBounds;
+  final double? rightFraction;
 
   @override
   bool operator ==(Object other) {
@@ -126,6 +141,8 @@ class VideoLayoutConstraints extends BoxConstraints {
         other.layoutType == layoutType &&
         other.isVertical == isVertical &&
         other.padding == padding &&
+        other.hingeBounds == hingeBounds &&
+        other.rightFraction == rightFraction &&
         other.minWidth == minWidth &&
         other.maxWidth == maxWidth &&
         other.minHeight == minHeight &&
@@ -138,6 +155,8 @@ class VideoLayoutConstraints extends BoxConstraints {
     layoutType,
     isVertical,
     padding,
+    hingeBounds,
+    rightFraction,
     minWidth,
     maxWidth,
     minHeight,
@@ -146,6 +165,6 @@ class VideoLayoutConstraints extends BoxConstraints {
 
   @override
   String toString() {
-    return 'VideoLayoutConstraints(theme=$theme, layoutType=$layoutType, isVertical=$isVertical, padding=$padding), ${super.toString()}';
+    return 'VideoLayoutConstraints(theme=$theme, layoutType=$layoutType, isVertical=$isVertical, padding=$padding, hingeBounds=$hingeBounds, rightFraction=$rightFraction), ${super.toString()}';
   }
 }

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' show DisplayFeature;
 
 import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/common/constants.dart';
@@ -19,6 +20,7 @@ import 'package:PiliPlus/utils/cache_manager.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/desktop/calc_window_position.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
+import 'package:PiliPlus/utils/foldable_utils.dart';
 import 'package:PiliPlus/utils/font_utils.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/ios/pip_helper.dart';
@@ -114,7 +116,10 @@ void main() async {
   HttpOverrides.global = _CustomHttpOverrides();
 
   if (PlatformUtils.isMobile) {
-    if (Platform.isAndroid) MaxScreenSize.init();
+    if (Platform.isAndroid) {
+      await FoldableUtils.init();
+      MaxScreenSize.init();
+    }
     await Future.wait([
       if (GlobalData().horizontalScreen) ?fullMode() else ?portraitUpMode(),
       setupServiceLocator(),
@@ -292,6 +297,22 @@ class MyApp extends StatelessWidget {
     final mediaQuery = MediaQuery.of(context);
     final textScaler = TextScaler.linear(Pref.defaultTextScale);
     if (uiScale != 1.0) {
+      final scaledDisplayFeatures = mediaQuery.displayFeatures.isEmpty
+          ? mediaQuery.displayFeatures
+          : mediaQuery.displayFeatures
+                .map(
+                  (f) => DisplayFeature(
+                    bounds: Rect.fromLTRB(
+                      f.bounds.left / uiScale,
+                      f.bounds.top / uiScale,
+                      f.bounds.right / uiScale,
+                      f.bounds.bottom / uiScale,
+                    ),
+                    type: f.type,
+                    state: f.state,
+                  ),
+                )
+                .toList(growable: false);
       child = MediaQuery(
         data: mediaQuery.copyWith(
           textScaler: textScaler,
@@ -300,6 +321,7 @@ class MyApp extends StatelessWidget {
           viewInsets: mediaQuery.viewInsets / uiScale,
           viewPadding: tmpPadding ?? mediaQuery.viewPadding / uiScale,
           devicePixelRatio: mediaQuery.devicePixelRatio * uiScale,
+          displayFeatures: scaledDisplayFeatures,
         ),
         child: child!,
       );

@@ -70,6 +70,7 @@ import 'package:PiliPlus/utils/extension/context_ext.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
+import 'package:PiliPlus/utils/foldable_utils.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/max_screen_size.dart';
 import 'package:PiliPlus/utils/mobile_observer.dart';
@@ -78,9 +79,10 @@ import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:extended_nested_scroll_view/extended_nested_scroll_view.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show clampDouble, kDebugMode;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get.dart';
@@ -155,6 +157,26 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   final videoRelatedKey = GlobalKey(debugLabel: 'videoRelatedKey');
   final videoIntroKey = GlobalKey(debugLabel: 'videoIntroKey');
 
+  Rect? _hingeBounds;
+  bool _isTabletopHover = false;
+  bool _videoPageEntered = false;
+  late bool _hoverFillTop = Pref.foldHoverFillTop;
+  late final RxDouble _dualPaneRightFraction =
+      Pref.foldDualPaneRightFraction.obs;
+  final ValueNotifier<bool> _isDraggingDivider = ValueNotifier<bool>(false);
+
+  void _markVideoPageEntered() {
+    if (_videoPageEntered) return;
+    _videoPageEntered = true;
+    FoldableUtils.enterVideoPage();
+  }
+
+  void _markVideoPageLeft() {
+    if (!_videoPageEntered) return;
+    _videoPageEntered = false;
+    FoldableUtils.leaveVideoPage();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -179,6 +201,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     videoSourceInit();
 
     addObserverMobile(this);
+    _markVideoPageEntered();
   }
 
   // 获取视频资源，初始化播放器
@@ -333,6 +356,10 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   @override
   void dispose() {
     _clearOverlay();
+    _markVideoPageLeft();
+    _isDraggingDivider.dispose();
+    _dualPaneRightFraction.close();
+    videoDetailController.plPlayerController.hoverFillTop.value = false;
 
     plPlayerController
       ?..removeStatusLister(playerListener)
@@ -375,6 +402,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   void didPushNext() {
     super.didPushNext();
     isShowing = false;
+    _markVideoPageLeft();
 
     removeObserverMobile(this);
 
@@ -408,6 +436,14 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
 
     isShowing = true;
+    _markVideoPageEntered();
+    _hoverFillTop = Pref.foldHoverFillTop;
+    _dualPaneRightFraction.value = Pref.foldDualPaneRightFraction;
+    if (_isTabletopHover) {
+      videoDetailController.plPlayerController.hoverFillTop.value =
+          _hoverFillTop;
+      FoldableUtils.setTabletopHover(true);
+    }
 
     addObserverMobile(this);
 
@@ -462,9 +498,102 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       padding = MediaQuery.viewPaddingOf(context);
     }
 
+    if (Platform.isAndroid) {
+      _hingeBounds = FoldableUtils.extractHalfOpenedHinge(
+        MediaQuery.displayFeaturesOf(context),
+        MediaQuery.sizeOf(context),
+      );
+    }
+
     theme = videoDetailController.plPlayerController.darkVideoPage
         ? ThemeUtils.darkTheme
         : Theme.of(context);
+  }
+
+  void _syncHoverStatePostFrame(bool isTabletop) {
+    if (_isTabletopHover == isTabletop) return;
+    _isTabletopHover = isTabletop;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      FoldableUtils.setTabletopHover(isTabletop);
+      final ctr = videoDetailController.plPlayerController;
+      ctr.hoverFillTop.value = isTabletop && _hoverFillTop;
+      if (isTabletop && ctr.isFullScreen.value) {
+        ctr.triggerFullScreen(status: false, isManualFS: false);
+      }
+    });
+  }
+
+  void _toggleHoverFillTop() {
+    _hoverFillTop = !_hoverFillTop;
+    GStorage.setting.put(SettingBoxKey.foldHoverFillTop, _hoverFillTop);
+    videoDetailController.plPlayerController.hoverFillTop.value =
+        _isTabletopHover && _hoverFillTop;
+    SmartDialog.showToast(_hoverFillTop ? '悬停画面已铺满上半屏' : '悬停画面已恢复原比例');
+  }
+
+  Widget _buildDualPaneDivider(double maxWidth) {
+    final glasmio = _glasmio;
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragStart: (_) {
+        _isDraggingDivider.value = true;
+      },
+      onHorizontalDragUpdate: (details) {
+        if (maxWidth <= 0) return;
+        final next = clampDouble(
+          _dualPaneRightFraction.value - details.delta.dx / maxWidth,
+          FoldableUtils.kMinDualPaneRightFraction,
+          FoldableUtils.kMaxDualPaneRightFraction,
+        );
+        _dualPaneRightFraction.value = next;
+      },
+      onHorizontalDragEnd: (_) {
+        _isDraggingDivider.value = false;
+        final fraction = _dualPaneRightFraction.value;
+        FoldableUtils.setDualPaneRightFraction(fraction);
+        final rightPct = (fraction * 100).round();
+        SmartDialog.showToast('双栏比例 ${100 - rightPct}% : $rightPct%');
+      },
+      onHorizontalDragCancel: () {
+        _isDraggingDivider.value = false;
+      },
+      onDoubleTap: () {
+        const defaultFraction = FoldableUtils.kDefaultDualPaneRightFraction;
+        _dualPaneRightFraction.value = defaultFraction;
+        FoldableUtils.setDualPaneRightFraction(defaultFraction);
+        SmartDialog.showToast('已恢复默认双栏比例');
+      },
+      child: ValueListenableBuilder<bool>(
+        valueListenable: _isDraggingDivider,
+        builder: (context, dragging, _) {
+          return Center(
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Container(
+                  width: dragging ? 1.2 : 0.6,
+                  color: dragging
+                      ? glasmio.accent.withValues(alpha: 0.7)
+                      : glasmio.separator.withValues(alpha: 0.45),
+                ),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 120),
+                  width: dragging ? 4.0 : 3.0,
+                  height: dragging ? 42.0 : 28.0,
+                  decoration: BoxDecoration(
+                    color: dragging
+                        ? glasmio.accent
+                        : glasmio.tertiaryContent.withValues(alpha: 0.55),
+                    borderRadius: const BorderRadius.all(Radius.circular(2.0)),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
   }
 
   bool removeAppBar(bool isFullScreen) =>
@@ -1239,7 +1368,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     canPop:
         !isFullScreen &&
         !videoDetailController.plPlayerController.isDesktopPip &&
-        (videoDetailController.horizontalScreen || isPortrait),
+        (videoDetailController.horizontalScreen ||
+            isPortrait ||
+            _isTabletopHover),
     onPopInvokedWithResult:
         videoDetailController.plPlayerController.onPopInvokedWithResult,
     child: Obx(
@@ -1309,9 +1440,45 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     videoDetailController.plPlayerController.screenRatio = maxHeight / maxWidth;
 
     final isPipMode = Platform.isAndroid && AndroidHelper.isPipMode;
+    final bool isTabletop = layoutType == .TABLETOP && !isPipMode;
+    _syncHoverStatePostFrame(isTabletop);
 
     if (isPortrait) {
       return Obx(() => _layoutV(isPipMode));
+    }
+
+    if (isTabletop) {
+      return Obx(
+        () => VideoLayout(
+          layoutType: .TABLETOP,
+          appBar: null,
+          player: videoPlayer(),
+          intro: null,
+          divider: null,
+          hingeBounds: layoutInfo.hingeBounds,
+          padding: padding,
+          isPortrait: false,
+          isFullScreen: false,
+          isVertical: videoDetailController.isVertical.value,
+          body: MiniScaffold(
+            key: videoDetailController.childKey,
+            body: ScaffoldLayout(
+              appBar: buildTabBar(
+                showIntro: true,
+                isTabletop: true,
+              ),
+              body: tabBarView(
+                controller: videoDetailController.tabCtr,
+                children: [
+                  videoIntro(),
+                  if (videoDetailController.showReply) videoReplyPanel(),
+                  if (_shouldShowSeasonPanel) seasonPanel,
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
     }
 
     final appBar = PlatformUtils.isDesktop
@@ -1321,8 +1488,11 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     final showIntro =
         videoDetailController.isUgc && videoDetailController.showRelatedVideo;
 
-    return Obx(
-      () => VideoLayout(
+    return Obx(() {
+      FoldableUtils.revision.value;
+      final bool useFoldDivider =
+          layoutType == .HLH && FoldableUtils.isAdaptationActive;
+      return VideoLayout(
         layoutType: layoutType,
         appBar: removeAppBar(isFullScreen) ? null : appBar,
         player: videoPlayer(),
@@ -1362,19 +1532,27 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         isFullScreen: isFullScreen || isPipMode,
         isVertical: videoDetailController.isVertical.value,
         intro: videoIntro(needRelated: false, needCtr: false),
-      ),
-    );
+        hingeBounds: layoutInfo.hingeBounds,
+        rightFraction: useFoldDivider ? _dualPaneRightFraction.value : null,
+        divider: useFoldDivider ? _buildDualPaneDivider(maxWidth) : null,
+      );
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    Widget child = VideoLayoutBuilder(
-      padding: padding,
-      theme: theme.hashCode,
-      isVertical: videoDetailController.isVertical.value,
-      horizontalScreen: videoDetailController.horizontalScreen,
-      builder: _layoutBuilder,
-    );
+    Widget child = Obx(() {
+      FoldableUtils.revision.value;
+      return VideoLayoutBuilder(
+        padding: padding,
+        theme: theme.hashCode,
+        isVertical: videoDetailController.isVertical.value,
+        horizontalScreen: videoDetailController.horizontalScreen,
+        hingeBounds: _hingeBounds,
+        enableHoverMode: Pref.foldAutoAdaptation && Pref.foldEnableHoverMode,
+        builder: _layoutBuilder,
+      );
+    });
     if (videoDetailController.plPlayerController.keyboardControl) {
       child = PlayerFocus(
         plPlayerController: videoDetailController.plPlayerController,
@@ -1404,6 +1582,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     bool needIndicator = true,
     String? introText,
     bool showIntro = true,
+    bool isTabletop = false,
     VoidCallback? onTap,
   }) {
     final tabs = [
@@ -1518,6 +1697,46 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                     child: tabBar(),
                   ),
                 ),
+              ),
+            if (isTabletop)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Obx(() {
+                  final fill = videoDetailController
+                      .plPlayerController
+                      .hoverFillTop
+                      .value;
+                  return SizedBox(
+                    height: 30,
+                    child: Material(
+                      color: fill
+                          ? glasmio.accent.withValues(
+                              alpha: glasmio.isDark ? 0.24 : 0.14,
+                            )
+                          : glasmio.segmentedBackground,
+                      shape: GlasmioShapes.continuous(15.0),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: _toggleHoverFillTop,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Center(
+                            child: Text(
+                              fill ? '原比' : '铺满',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: fill
+                                    ? glasmio.accent
+                                    : glasmio.secondaryContent,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
               ),
             Padding(
               padding: const EdgeInsets.only(right: 4),

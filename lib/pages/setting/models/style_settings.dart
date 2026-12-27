@@ -15,6 +15,7 @@ import 'package:PiliPlus/common/widgets/stateful_builder.dart';
 import 'package:PiliPlus/models/common/bar_hide_type.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamic_badge_mode.dart';
 import 'package:PiliPlus/models/common/dynamic/up_panel_position.dart';
+import 'package:PiliPlus/models/common/fold_inner_watch_style.dart';
 import 'package:PiliPlus/models/common/home_tab_type.dart';
 import 'package:PiliPlus/models/common/member/tab_type.dart';
 import 'package:PiliPlus/models/common/mine_tab_type.dart';
@@ -34,6 +35,7 @@ import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
 import 'package:PiliPlus/utils/extension/file_ext.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
+import 'package:PiliPlus/utils/foldable_utils.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
@@ -74,6 +76,69 @@ List<SettingsModel> get styleSettings => [
     defaultVal: GlobalData().horizontalScreen,
     onChanged: _onHorizontalScreenChanged,
   ),
+  if (Platform.isAndroid) ...[
+    SwitchModel(
+      title: '折叠屏适配（小米 18 Fold）',
+      subtitle: '自动识别内外屏与半折态，内屏自动切换并行双栏或影院模式',
+      leading: const Icon(Icons.devices),
+      setKey: SettingBoxKey.foldAutoAdaptation,
+      defaultVal: true,
+      onChanged: (_) => FoldableUtils.notifyPrefsChanged(),
+    ),
+    SwitchModel(
+      title: '半折悬停观影',
+      subtitle: '半折横屏时上半屏播放视频、下半屏看简介评论；书本态左右避让折痕',
+      leading: const Icon(Icons.chrome_reader_mode_outlined),
+      setKey: SettingBoxKey.foldEnableHoverMode,
+      defaultVal: true,
+      onChanged: (_) => FoldableUtils.notifyPrefsChanged(),
+    ),
+    SwitchModel(
+      title: '悬停上半屏画面铺满',
+      subtitle: '半折悬停时视频裁切铺满上半屏，也可在悬停栏一键切换',
+      leading: const Icon(Icons.fit_screen_outlined),
+      setKey: SettingBoxKey.foldHoverFillTop,
+      defaultVal: false,
+      onChanged: (_) => FoldableUtils.notifyPrefsChanged(),
+    ),
+    PopupModel<FoldInnerWatchStyle>(
+      title: '内屏横屏打开视频模式',
+      leading: const Icon(Icons.fullscreen_outlined),
+      value: () => Pref.foldInnerWatchStyle,
+      items: FoldInnerWatchStyle.values,
+      onSelected: (value, setState) {
+        GStorage.setting
+            .put(SettingBoxKey.foldInnerWatchStyle, value.index)
+            .whenComplete(() {
+              FoldableUtils.notifyPrefsChanged();
+              setState();
+            });
+      },
+    ),
+    SwitchModel(
+      title: '外屏浏览锁定竖屏',
+      subtitle: '折叠到外屏浏览列表时保持竖屏，视频全屏仍可自由横屏',
+      leading: const Icon(Icons.stay_current_landscape_outlined),
+      setKey: SettingBoxKey.foldOuterLockPortrait,
+      defaultVal: true,
+      onChanged: (_) => FoldableUtils.notifyPrefsChanged(),
+    ),
+    NormalModel(
+      title: '折叠屏分屏推荐列数',
+      leading: const Icon(Icons.grid_view_rounded),
+      getSubtitle: () =>
+          '外屏:${_foldColsLabel(Pref.foldColsOuter)}  内屏竖:${_foldColsLabel(Pref.foldColsInnerPortrait)}  内屏横:${_foldColsLabel(Pref.foldColsInnerLandscape)}',
+      onTap: _showFoldColumnsDialog,
+    ),
+    SwitchModel(
+      title: '折叠屏动态刷新率（LTPO/ARR）',
+      subtitle: '按视频帧率同步物理屏幕刷新率（兼容小米 18 Fold 120Hz/60Hz 切换）',
+      leading: const Icon(Icons.speed_outlined),
+      setKey: SettingBoxKey.foldDynamicRefreshRate,
+      defaultVal: false,
+      onChanged: (_) => FoldableUtils.notifyPrefsChanged(),
+    ),
+  ],
   const SwitchModel(
     title: '改用侧边栏',
     subtitle: '开启后底栏与顶栏被替换，且相关设置失效',
@@ -923,6 +988,61 @@ Future<void> _showMemberTabDialog(
   );
   if (res != null) {
     await GStorage.setting.put(SettingBoxKey.memberTab, res.index);
+    setState();
+  }
+}
+
+String _foldColsLabel(int cols) => cols <= 0 ? '自动' : '$cols列';
+
+Future<void> _showFoldColumnsDialog(
+  BuildContext context,
+  VoidCallback setState,
+) async {
+  final slot = await showDialog<FoldableSlot>(
+    context: context,
+    builder: (context) => SelectDialog<FoldableSlot>(
+      title: '选择要配置的屏幕形态',
+      values: [
+        (
+          FoldableSlot.outerPortrait,
+          '外屏（当前：${_foldColsLabel(Pref.foldColsOuter)}）',
+        ),
+        (
+          FoldableSlot.innerPortrait,
+          '内屏竖屏（当前：${_foldColsLabel(Pref.foldColsInnerPortrait)}）',
+        ),
+        (
+          FoldableSlot.innerLandscape,
+          '内屏横屏（当前：${_foldColsLabel(Pref.foldColsInnerLandscape)}）',
+        ),
+      ],
+    ),
+  );
+  if (slot == null || !context.mounted) return;
+
+  final int current = switch (slot) {
+    FoldableSlot.innerLandscape => Pref.foldColsInnerLandscape,
+    FoldableSlot.innerPortrait => Pref.foldColsInnerPortrait,
+    FoldableSlot.outerPortrait || FoldableSlot.outerLandscape =>
+      Pref.foldColsOuter,
+  };
+
+  final cols = await showDialog<int>(
+    context: context,
+    builder: (context) => SelectDialog<int>(
+      title: '${slot.label} 推荐列数',
+      value: current,
+      values: const [
+        (0, '自动（跟随列表宽度限制）'),
+        (2, '2 列'),
+        (3, '3 列'),
+        (4, '4 列'),
+      ],
+    ),
+  );
+  if (cols != null) {
+    await FoldableUtils.setColumnsForSlot(slot, cols);
+    SmartDialog.showToast('已设置${slot.label}为${_foldColsLabel(cols)}');
     setState();
   }
 }

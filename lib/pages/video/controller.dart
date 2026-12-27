@@ -707,6 +707,21 @@ class VideoDetailController extends GetxController
     return null;
   }
 
+  static double? _parseFrameRate(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    final direct = double.tryParse(raw);
+    if (direct != null && direct > 0) return direct;
+    final slash = raw.indexOf('/');
+    if (slash > 0 && slash < raw.length - 1) {
+      final numPart = double.tryParse(raw.substring(0, slash));
+      final denPart = double.tryParse(raw.substring(slash + 1));
+      if (numPart != null && denPart != null && denPart > 0) {
+        return numPart / denPart;
+      }
+    }
+    return null;
+  }
+
   Future<void> playerInit({
     bool? autoplay,
     bool autoFullScreenFlag = false,
@@ -740,6 +755,7 @@ class VideoDetailController extends GetxController
       volume: volume,
       autoFullScreenFlag: autoFullScreenFlag,
       rotate: _rotate,
+      videoFps: _parseFrameRate(firstVideo.frameRate),
     );
 
     if (isClosed) return;

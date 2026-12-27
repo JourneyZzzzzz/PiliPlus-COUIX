@@ -8,6 +8,7 @@ import 'package:PiliPlus/models/common/bar_hide_type.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamic_badge_mode.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamics_type.dart';
 import 'package:PiliPlus/models/common/dynamic/up_panel_position.dart';
+import 'package:PiliPlus/models/common/fold_inner_watch_style.dart';
 import 'package:PiliPlus/models/common/follow_order_type.dart';
 import 'package:PiliPlus/models/common/member/tab_type.dart';
 import 'package:PiliPlus/models/common/mine_tab_type.dart';
@@ -33,6 +34,7 @@ import 'package:PiliPlus/plugin/pl_player/models/bottom_progress_behavior.dart';
 import 'package:PiliPlus/plugin/pl_player/models/fullscreen_mode.dart';
 import 'package:PiliPlus/plugin/pl_player/models/hwdec_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
+import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:PiliPlus/utils/global_data.dart';
@@ -630,7 +632,9 @@ abstract final class Pref {
   static bool get horizontalScreen {
     bool? horizontalScreen = _setting.get(SettingBoxKey.horizontalScreen);
     if (horizontalScreen == null) {
-      final isTablet = DeviceUtils.isTablet;
+      final isTablet =
+          DeviceUtils.isTablet ||
+          (Platform.isAndroid && AndroidHelper.isFoldable);
       _setting.put(SettingBoxKey.horizontalScreen, isTablet);
       return isTablet;
     }
@@ -1113,4 +1117,53 @@ abstract final class Pref {
 
   static bool get autoWearMedal =>
       _setting.get(SettingBoxKey.autoWearMedal, defaultValue: false);
+
+  static bool get foldAutoAdaptation =>
+      _setting.get(SettingBoxKey.foldAutoAdaptation, defaultValue: true);
+
+  static bool get foldEnableHoverMode =>
+      _setting.get(SettingBoxKey.foldEnableHoverMode, defaultValue: true);
+
+  static bool get foldHoverFillTop =>
+      _setting.get(SettingBoxKey.foldHoverFillTop, defaultValue: false);
+
+  static FoldInnerWatchStyle get foldInnerWatchStyle {
+    final int index = _setting.get(
+      SettingBoxKey.foldInnerWatchStyle,
+      defaultValue: FoldInnerWatchStyle.dualPane.index,
+    );
+    return FoldInnerWatchStyle.values[index.clamp(
+      0,
+      FoldInnerWatchStyle.values.length - 1,
+    )];
+  }
+
+  static double get foldDualPaneRightFraction {
+    final num raw = _setting.get(
+      SettingBoxKey.foldDualPaneRightFraction,
+      defaultValue: 0.38,
+    );
+    return clampDouble(raw.toDouble(), 0.24, 0.56);
+  }
+
+  static bool get foldOuterLockPortrait =>
+      _setting.get(SettingBoxKey.foldOuterLockPortrait, defaultValue: true);
+
+  /// 0 = 自动（沿用列表宽度设置），2..4 = 固定列数
+  static int get foldColsOuter =>
+      (_setting.get(SettingBoxKey.foldColsOuter, defaultValue: 2) as num)
+          .toInt();
+
+  static int get foldColsInnerPortrait =>
+      (_setting.get(SettingBoxKey.foldColsInnerPortrait, defaultValue: 3)
+              as num)
+          .toInt();
+
+  static int get foldColsInnerLandscape =>
+      (_setting.get(SettingBoxKey.foldColsInnerLandscape, defaultValue: 4)
+              as num)
+          .toInt();
+
+  static bool get foldDynamicRefreshRate =>
+      _setting.get(SettingBoxKey.foldDynamicRefreshRate, defaultValue: false);
 }

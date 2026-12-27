@@ -42,6 +42,7 @@ import 'package:PiliPlus/utils/extension/box_ext.dart';
 import 'package:PiliPlus/utils/extension/native_geometry_ext.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
+import 'package:PiliPlus/utils/foldable_utils.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/ios/pip_helper.dart';
@@ -135,6 +136,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   bool _isVertical = false;
 
   final Rx<VideoFitType> videoFit = Rx(.contain);
+
+  /// Active during half-folded tabletop hover when user enables top-half fill.
+  final RxBool hoverFillTop = false.obs;
+  double _videoFps = 0.0;
 
   late final RxBool continuePlayInBackground =
       Pref.continuePlayInBackground.obs;
@@ -618,6 +623,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _orientation = param.orientation;
     if (Platform.isIOS && !visible) return;
     if (controlsLock.value) return;
+    if (FoldableUtils.isTabletopHover) return;
     final orientation = param.orientation;
     final isFullScreen = this.isFullScreen.value;
     if (checkIsAutoRotate &&
@@ -729,6 +735,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     Volume? volume,
     bool autoFullScreenFlag = false,
     int? rotate,
+    double? videoFps,
   }) async {
     try {
       _processing = true;
@@ -736,6 +743,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       _videoType = videoType ?? VideoType.ugc;
       this.width = width;
       this.height = height;
+      _videoFps = videoFps ?? 0.0;
       this.dataSource = dataSource;
       _autoPlay = autoplay;
       // 初始化数据加载状态
@@ -777,7 +785,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
       dataStatus.value = .loaded;
 
-      if (autoFullScreenFlag && autoEnterFullScreen) {
+      if (autoFullScreenFlag &&
+          (autoEnterFullScreen ||
+              FoldableUtils.shouldAutoCinemaOnInnerLandscape)) {
         triggerFullScreen(status: true);
       }
 
@@ -1041,6 +1051,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           _stopWakeLockTimer();
           _updatePlaybackState();
           WakelockPlus.enable();
+          FoldableUtils.syncVideoState(isPlaying: true, videoFps: _videoFps);
 
           if (_isAutoEnterPip) {
             if (_isCurrVideoPage) {
@@ -1054,6 +1065,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           _startWakeLockTimer();
           _disableAutoEnterPip();
           _updateIOSPip();
+          FoldableUtils.syncVideoState(isPlaying: false);
         }
 
         for (final element in _statusListeners) {
@@ -1071,6 +1083,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         if (completed) {
           playerStatus = .completed;
           _startWakeLockTimer();
+          FoldableUtils.syncVideoState(isPlaying: false);
 
           for (final element in _statusListeners) {
             element(.completed);
@@ -1477,7 +1490,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   double screenRatio = 0.0;
   bool isManualFS = true;
   late final FullScreenMode mode = Pref.fullScreenMode;
-  late final horizontalScreen = GlobalData().horizontalScreen;
+  bool get horizontalScreen =>
+      GlobalData().horizontalScreen || FoldableUtils.isAutoDualPaneActive;
   late final removeSafeArea = Pref.removeSafeArea;
 
   Future<void>? changeOrientation({
@@ -1662,6 +1676,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   void dispose() {
     // 每次减1，最后销毁
+    hoverFillTop.value = false;
+    FoldableUtils.syncVideoState(
+      isPlaying: false,
+      videoFps: 0.0,
+      isTabletopHover: false,
+    );
     resetScreenRotation();
     cancelLongPressTimer();
     if (!_isCloseAll && _playerCount > 1) {

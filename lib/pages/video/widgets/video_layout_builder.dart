@@ -15,7 +15,9 @@
  * along with PiliPlus.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-// ignore_for_file: library_private_types_in_public_api,  invalid_use_of_protected_member
+// ignore_for_file: library_private_types_in_public_api, invalid_use_of_protected_member
+
+import 'dart:ui' show Rect;
 
 import 'package:PiliPlus/pages/video/widgets/video_layout_constraints.dart';
 import 'package:flutter/rendering.dart'
@@ -33,6 +35,9 @@ class VideoLayoutBuilder extends AbstractLayoutBuilder<VideoLayoutConstraints> {
     required this.isVertical,
     required this.horizontalScreen,
     required this.padding,
+    this.hingeBounds,
+    this.enableHoverMode = false,
+    this.rightFraction,
     required this.builder,
   });
 
@@ -40,6 +45,9 @@ class VideoLayoutBuilder extends AbstractLayoutBuilder<VideoLayoutConstraints> {
   final bool isVertical;
   final bool horizontalScreen;
   final EdgeInsets padding;
+  final Rect? hingeBounds;
+  final bool enableHoverMode;
+  final double? rightFraction;
 
   @override
   final Widget Function(BuildContext context, VideoLayoutConstraints layoutInfo)
@@ -55,6 +63,9 @@ class VideoLayoutBuilder extends AbstractLayoutBuilder<VideoLayoutConstraints> {
         padding: padding,
         isVertical: isVertical,
         horizontalScreen: horizontalScreen,
+        hingeBounds: hingeBounds,
+        enableHoverMode: enableHoverMode,
+        rightFraction: rightFraction,
       );
 
   @override
@@ -65,7 +76,11 @@ class VideoLayoutBuilder extends AbstractLayoutBuilder<VideoLayoutConstraints> {
     renderObject
       ..theme = theme
       ..padding = padding
-      ..isVertical = isVertical;
+      ..isVertical = isVertical
+      ..horizontalScreen = horizontalScreen
+      ..hingeBounds = hingeBounds
+      ..enableHoverMode = enableHoverMode
+      ..rightFraction = rightFraction;
   }
 }
 
@@ -81,7 +96,9 @@ class _LayoutBuilderElement
         lastLayoutInfo.theme == layoutInfo.theme &&
         lastLayoutInfo.padding == layoutInfo.padding &&
         lastLayoutInfo.layoutType == layoutInfo.layoutType &&
-        lastLayoutInfo.isVertical == layoutInfo.isVertical;
+        lastLayoutInfo.isVertical == layoutInfo.isVertical &&
+        lastLayoutInfo.hingeBounds == layoutInfo.hingeBounds &&
+        lastLayoutInfo.rightFraction == layoutInfo.rightFraction;
   }
 
   VideoLayoutConstraints? _lastLayoutInfo;
@@ -107,6 +124,9 @@ class _RenderVideoLayoutBuilder extends RenderBox
     required this._isVertical,
     required this._horizontalScreen,
     required this._padding,
+    this._hingeBounds,
+    this._enableHoverMode = false,
+    this._rightFraction,
   });
 
   int _theme;
@@ -123,12 +143,38 @@ class _RenderVideoLayoutBuilder extends RenderBox
     markNeedsLayout();
   }
 
-  final bool _horizontalScreen;
+  bool _horizontalScreen;
+  set horizontalScreen(bool value) {
+    if (_horizontalScreen == value) return;
+    _horizontalScreen = value;
+    markNeedsLayout();
+  }
 
   EdgeInsets _padding;
   set padding(EdgeInsets value) {
     if (_padding == value) return;
     _padding = value;
+    markNeedsLayout();
+  }
+
+  Rect? _hingeBounds;
+  set hingeBounds(Rect? value) {
+    if (_hingeBounds == value) return;
+    _hingeBounds = value;
+    markNeedsLayout();
+  }
+
+  bool _enableHoverMode;
+  set enableHoverMode(bool value) {
+    if (_enableHoverMode == value) return;
+    _enableHoverMode = value;
+    markNeedsLayout();
+  }
+
+  double? _rightFraction;
+  set rightFraction(double? value) {
+    if (_rightFraction == value) return;
+    _rightFraction = value;
     markNeedsLayout();
   }
 
@@ -139,10 +185,14 @@ class _RenderVideoLayoutBuilder extends RenderBox
       theme: _theme,
       padding: _padding,
       isVertical: _isVertical,
+      hingeBounds: _hingeBounds,
+      rightFraction: _rightFraction,
       layoutType: defineVideoLayoutType(
         constraints,
         horizontalScreen: _horizontalScreen,
         isVertical: _isVertical,
+        hingeBounds: _hingeBounds,
+        enableHoverMode: _enableHoverMode,
       ),
       width: constraints.maxWidth,
       height: constraints.maxHeight,

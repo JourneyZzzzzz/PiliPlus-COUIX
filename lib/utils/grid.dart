@@ -43,10 +43,12 @@ class SliverGridDelegateWithExtentAndRatio extends SliverGridDelegate {
     this.crossAxisSpacing = 0.0,
     this.childAspectRatio = 1.0,
     this.mainAxisExtent = 0.0,
+    this.fixedCrossAxisCount,
   }) : assert(maxCrossAxisExtent > 0),
        assert(mainAxisSpacing >= 0),
        assert(crossAxisSpacing >= 0),
-       assert(childAspectRatio > 0);
+       assert(childAspectRatio > 0),
+       assert(fixedCrossAxisCount == null || fixedCrossAxisCount > 0);
 
   /// The maximum extent of tiles in the cross axis.
   ///
@@ -74,6 +76,10 @@ class SliverGridDelegateWithExtentAndRatio extends SliverGridDelegate {
   /// after [childAspectRatio] is used.
   final double mainAxisExtent;
 
+  /// Optional explicit column count override (used for foldable per-screen
+  /// column configuration such as Xiaomi 18 Fold outer / inner portrait / inner landscape).
+  final int? fixedCrossAxisCount;
+
   bool _debugAssertIsValid(double crossAxisExtent) {
     assert(crossAxisExtent > 0.0);
     assert(maxCrossAxisExtent > 0.0);
@@ -97,11 +103,15 @@ class SliverGridDelegateWithExtentAndRatio extends SliverGridDelegate {
     crossAxisExtentCache = constraints.crossAxisExtent;
     // Ensure a minimum count of 1, can be zero and result in an infinite extent
     // below when the window size is 0.
-    final crossAxisCount = max(
-      1,
-      (constraints.crossAxisExtent / (maxCrossAxisExtent + crossAxisSpacing))
-          .ceil(),
-    );
+    final crossAxisCount =
+        fixedCrossAxisCount != null && fixedCrossAxisCount! > 0
+        ? fixedCrossAxisCount!
+        : max(
+            1,
+            (constraints.crossAxisExtent /
+                    (maxCrossAxisExtent + crossAxisSpacing))
+                .ceil(),
+          );
     final double usableCrossAxisExtent = max(
       0.0,
       constraints.crossAxisExtent - crossAxisSpacing * (crossAxisCount - 1),
@@ -126,7 +136,8 @@ class SliverGridDelegateWithExtentAndRatio extends SliverGridDelegate {
         oldDelegate.mainAxisSpacing != mainAxisSpacing ||
         oldDelegate.crossAxisSpacing != crossAxisSpacing ||
         oldDelegate.childAspectRatio != childAspectRatio ||
-        oldDelegate.mainAxisExtent != mainAxisExtent;
+        oldDelegate.mainAxisExtent != mainAxisExtent ||
+        oldDelegate.fixedCrossAxisCount != fixedCrossAxisCount;
     if (flag) layoutCache = null;
     return flag;
   }

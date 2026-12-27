@@ -16,6 +16,8 @@ abstract final class MaxScreenSize {
     }
   }
 
+  static void refresh() => _initScreenSize();
+
   static void _initScreenSize() {
     final size = PiliAndroidHelper.maxScreenSize();
     if (size != null) {

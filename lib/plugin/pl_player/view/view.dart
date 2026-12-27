@@ -1703,15 +1703,16 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
           child: Obx(
             () {
               final videoFit = plPlayerController.videoFit.value;
+              final hoverFill = plPlayerController.hoverFillTop.value;
               return Transform.flip(
                 flipX: plPlayerController.flipX.value,
                 flipY: plPlayerController.flipY.value,
                 child: FittedBox(
-                  fit: videoFit.boxFit,
+                  fit: hoverFill ? BoxFit.cover : videoFit.boxFit,
                   alignment: widget.alignment,
                   child: simpleVideo(
                     controller: plPlayerController.videoController!,
-                    aspectRatio: videoFit.aspectRatio,
+                    aspectRatio: hoverFill ? null : videoFit.aspectRatio,
                   ),
                 ),
               );

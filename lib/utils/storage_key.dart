@@ -256,7 +256,17 @@ abstract final class SettingBoxKey {
       liveCdnUrl = 'liveCdnUrl',
       saveReply = 'saveReply',
       appFont = 'appFont',
-      foldDepth = 'foldDepth';
+      foldDepth = 'foldDepth',
+      foldAutoAdaptation = 'foldAutoAdaptation',
+      foldEnableHoverMode = 'foldEnableHoverMode',
+      foldHoverFillTop = 'foldHoverFillTop',
+      foldInnerWatchStyle = 'foldInnerWatchStyle',
+      foldDualPaneRightFraction = 'foldDualPaneRightFraction',
+      foldOuterLockPortrait = 'foldOuterLockPortrait',
+      foldColsOuter = 'foldColsOuter',
+      foldColsInnerPortrait = 'foldColsInnerPortrait',
+      foldColsInnerLandscape = 'foldColsInnerLandscape',
+      foldDynamicRefreshRate = 'foldDynamicRefreshRate';
 }
 
 abstract final class LocalCacheKey {

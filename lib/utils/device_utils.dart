@@ -1,6 +1,7 @@
 import 'dart:io' show Platform, exit;
 
 import 'package:PiliPlus/utils/android/bindings.g.dart';
+import 'package:PiliPlus/utils/foldable_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:flutter/widgets.dart' show WidgetsBinding, Size;
 import 'package:nativeapi/nativeapi.dart' as nativeapi show Size;
@@ -12,6 +13,9 @@ abstract final class DeviceUtils {
   static final isChromeOS = Platform.isAndroid && AndroidHelper.isChromeOS;
 
   static bool get isTablet {
+    if (FoldableUtils.isAdaptationActive && FoldableUtils.isInnerScreen) {
+      return true;
+    }
     return size.shortestSide >= 600;
   }
 
