@@ -61,13 +61,45 @@ abstract final class ThemeUtils {
       accent: accentPink,
     );
 
-    // Align Material surfaces with Glasmio iOS 27 grouped/elevated hierarchy
-    // and lock primary accent to authentic Bilibili Pink (#FB7299).
+    // Align Material surfaces with Glasmio iOS 27 neutral hierarchy and
+    // strictly constrain Bilibili Pink (#FB7299) to intentional emphasis roles
+    // (primary / active focus), preventing pastel-pink washes across skeletons,
+    // chips, search fields, and secondary containers.
     final resolvedScheme = colorScheme.copyWith(
       primary: accentPink,
       onPrimary: Colors.white,
+      primaryContainer: isDark
+          ? const Color(0xFF332028)
+          : const Color(0xFFFDF0F3),
+      onPrimaryContainer: accentPink,
+      secondary: isDark
+          ? const Color(0xFFAEAEB2)
+          : const Color(0xFF636366),
+      onSecondary: isDark ? Colors.black : Colors.white,
+      secondaryContainer: isDark
+          ? const Color(0xFF262629)
+          : const Color(0xFFEFEFF4),
+      onSecondaryContainer: glasmio.content,
+      tertiary: isDark
+          ? const Color(0xFF8E8E93)
+          : const Color(0xFF6E6E73),
+      onTertiary: isDark ? Colors.black : Colors.white,
+      tertiaryContainer: isDark
+          ? const Color(0xFF222226)
+          : const Color(0xFFF2F2F7),
+      onTertiaryContainer: glasmio.content,
       onSurface: glasmio.content,
       onSurfaceVariant: glasmio.secondaryContent,
+      onInverseSurface: isDark
+          ? const Color(0xFF1F1F23)
+          : const Color(0xFFF2F2F7),
+      inverseSurface: isDark
+          ? const Color(0xFFF2F2F7)
+          : const Color(0xFF1C1C1E),
+      inversePrimary: accentPink,
+      outline: isDark
+          ? const Color(0xFF636366)
+          : const Color(0xFF8E8E93),
       surfaceTint: Colors.transparent,
       surface: glasmio.groupedBackground,
       surfaceContainerLowest: glasmio.elevatedBackground,

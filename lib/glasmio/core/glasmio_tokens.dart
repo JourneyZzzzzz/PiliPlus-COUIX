@@ -297,6 +297,10 @@ class GlasmioColors extends ThemeExtension<GlasmioColors> {
   final Color systemGray5;
   final Color segmentedBackground;
 
+  /// Pure iOS `systemBackground` for frameless feeds (Home, Dynamics, Detail),
+  /// distinct from [groupedBackground] (`#F2F2F6`) used by inset grouped tables.
+  Color get systemBackground => isDark ? Colors.black : Colors.white;
+
   static GlasmioColors of(BuildContext context) {
     final ext = Theme.of(context).extension<GlasmioColors>();
     if (ext != null) return ext;

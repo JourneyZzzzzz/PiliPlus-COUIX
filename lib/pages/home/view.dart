@@ -240,11 +240,15 @@ class _HomePageState extends CommonPageState<HomePage>
       ),
     );
 
-    final Widget sampledFeed = GlasmioProgressiveTopBlur(
-      blurHeight: staticHeaderHeight + _kBlurTail,
-      child: GlasmioHeaderInset(
-        height: staticHeaderHeight,
-        child: body,
+    final Widget sampledFeed = ColoredBox(
+      color: glasmio.systemBackground,
+      child: GlasmioProgressiveTopBlur(
+        blurHeight: staticHeaderHeight + _kBlurTail,
+        backgroundColor: glasmio.systemBackground,
+        child: GlasmioHeaderInset(
+          height: staticHeaderHeight,
+          child: body,
+        ),
       ),
     );
 

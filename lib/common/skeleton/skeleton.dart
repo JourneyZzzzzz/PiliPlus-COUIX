@@ -38,7 +38,8 @@ class _SkeletonState extends State<Skeleton>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    color = ColorScheme.of(context).surface.withAlpha(10);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    color = Colors.white.withValues(alpha: isDark ? 0.08 : 0.62);
   }
 
   @override

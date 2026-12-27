@@ -373,12 +373,13 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
     return Scaffold(
       primary: false,
       resizeToAvoidBottomInset: false,
-      backgroundColor: glasmio.groupedBackground,
+      backgroundColor: glasmio.systemBackground,
       drawer: drawer,
       endDrawer: endDrawer,
       body: GlasmioBackdropHost(
         sampledContent: GlasmioProgressiveTopBlur(
           blurHeight: totalHeaderHeight + 28.0,
+          backgroundColor: glasmio.systemBackground,
           child: NotificationListener<ScrollNotification>(
             onNotification: (notification) {
               if (notification.metrics.axis == Axis.vertical) {
