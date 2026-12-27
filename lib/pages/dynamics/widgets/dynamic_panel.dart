@@ -75,32 +75,36 @@ class DynamicPanel extends StatelessWidget {
                 child: authorWidget,
               ),
               Expanded(
-                child: SingleChildScrollView(
-                  physics: const NeverScrollableScrollPhysics(),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (item.modules.moduleDispute case final moduleDispute?)
-                        _buildDispute(theme, moduleDispute),
-                      ...dynContent(
-                        context,
-                        theme: theme,
-                        isSave: isSave,
-                        isDetail: isDetail,
-                        isCompactCard: true,
-                        item: item,
-                        floor: 1,
-                      ),
-                      if (item.modules.moduleInteraction case ModuleInteraction(
-                        :final items,
-                      ))
-                        if (items != null && items.isNotEmpty)
-                          dynInteraction(
-                            theme: theme,
-                            items: items,
-                          ),
-                    ],
+                child: ClipRect(
+                  child: OverflowBox(
+                    alignment: Alignment.topLeft,
+                    minHeight: 0.0,
+                    maxHeight: double.infinity,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (item.modules.moduleDispute
+                            case final moduleDispute?)
+                          _buildDispute(theme, moduleDispute),
+                        ...dynContent(
+                          context,
+                          theme: theme,
+                          isSave: isSave,
+                          isDetail: isDetail,
+                          isCompactCard: true,
+                          item: item,
+                          floor: 1,
+                        ),
+                        if (item.modules.moduleInteraction
+                            case ModuleInteraction(:final items))
+                          if (items != null && items.isNotEmpty)
+                            dynInteraction(
+                              theme: theme,
+                              items: items,
+                            ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -195,7 +199,7 @@ class DynamicPanel extends StatelessWidget {
         color: glasmio.isDark
             ? const Color(0xFF16161A)
             : const Color(0xFFFDFDFF),
-        shape: RoundedSuperellipseBorder(
+        shape: RoundedRectangleBorder(
           borderRadius: const BorderRadius.all(Radius.circular(16.0)),
           side: BorderSide(
             color: glasmio.separator.withValues(

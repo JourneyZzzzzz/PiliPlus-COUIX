@@ -31,7 +31,7 @@ class GlasmioSwitch extends StatefulWidget {
 
 class _GlasmioSwitchState extends State<GlasmioSwitch>
     with SingleTickerProviderStateMixin {
-  late final Ticker _ticker;
+  Ticker? _ticker;
   Duration _lastTick = Duration.zero;
   late final GlasmioSpring1D _thumbSpring;
   final GlasmioSpring1D _pressSpring = GlasmioSpring1D.fromResponse(
@@ -53,7 +53,6 @@ class _GlasmioSwitchState extends State<GlasmioSwitch>
       response: 0.28,
       tolerance: 0.001,
     );
-    _ticker = createTicker(_onTick);
   }
 
   @override
@@ -67,14 +66,15 @@ class _GlasmioSwitchState extends State<GlasmioSwitch>
 
   @override
   void dispose() {
-    _ticker.dispose();
+    _ticker?.dispose();
     super.dispose();
   }
 
   void _ensureTicking() {
-    if (!_ticker.isActive) {
+    final ticker = _ticker ??= createTicker(_onTick);
+    if (!ticker.isActive) {
       _lastTick = Duration.zero;
-      _ticker.start();
+      ticker.start();
     }
   }
 
@@ -91,7 +91,7 @@ class _GlasmioSwitchState extends State<GlasmioSwitch>
     final bool settledPress = _pressSpring.step(dt);
     if (mounted) setState(() {});
     if (settledThumb && settledPress && !_pressed && !_dragging) {
-      _ticker.stop();
+      _ticker?.stop();
     }
   }
 
@@ -422,7 +422,7 @@ class GlasmioGroupedCard extends StatelessWidget {
       padding: margin,
       child: Material(
         color: glasmio.elevatedBackground,
-        shape: RoundedSuperellipseBorder(
+        shape: RoundedRectangleBorder(
           borderRadius: const BorderRadius.all(
             Radius.circular(GlasmioShapes.mediumRadius),
           ),

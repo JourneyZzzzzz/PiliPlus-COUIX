@@ -90,6 +90,7 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
           key: controller.refreshKey,
           onRefresh: onRefresh,
           child: CustomScrollView(
+            cacheExtent: 640.0,
             physics: const AlwaysScrollableScrollPhysics(),
             controller: controller.scrollController,
             slivers: [

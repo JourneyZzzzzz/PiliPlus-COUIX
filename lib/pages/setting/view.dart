@@ -143,15 +143,17 @@ class _SettingPageState extends State<SettingPage> {
 
     final Widget body = ViewSafeArea.horizontal(
       child: SettingLayout(
-        left: _buildList(totalHeaderHeight),
+        left: RepaintBoundary(child: _buildList(totalHeaderHeight)),
         dividerColor: glasmio.separator.withValues(alpha: 0.45),
         right: _isPortrait
             ? null
-            : switch (_type) {
-                .webdavSetting => const WebDavSettingPage(showAppBar: false),
-                .about => const AboutPage(showAppBar: false),
-                _ => CommonSetting(settingType: _type, showAppBar: false),
-              },
+            : RepaintBoundary(
+                child: switch (_type) {
+                  .webdavSetting => const WebDavSettingPage(showAppBar: false),
+                  .about => const AboutPage(showAppBar: false),
+                  _ => CommonSetting(settingType: _type, showAppBar: false),
+                },
+              ),
       ),
     );
 

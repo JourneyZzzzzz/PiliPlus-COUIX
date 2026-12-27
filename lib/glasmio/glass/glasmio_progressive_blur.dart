@@ -1,7 +1,9 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:PiliPlus/glasmio/core/glasmio_tokens.dart';
+import 'package:PiliPlus/glasmio/glass/glasmio_backdrop.dart';
 import 'package:flutter/rendering.dart' show OffsetLayer, RenderProxyBox;
 import 'package:material_ui/material_ui.dart';
 
@@ -128,50 +130,41 @@ class _RenderGlasmioProgressiveTopBlur extends RenderProxyBox {
 }
 
 class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
-  static final _nearBlur = ui.ImageFilter.blur(
-    sigmaX: 5.0,
-    sigmaY: 5.0,
+  static final _blurPhone = ui.ImageFilter.blur(
+    sigmaX: 11.0,
+    sigmaY: 11.0,
     tileMode: ui.TileMode.clamp,
   );
-  static final _farBlurPhone = ui.ImageFilter.blur(
-    sigmaX: 14.0,
-    sigmaY: 14.0,
-    tileMode: ui.TileMode.clamp,
-  );
-  static final _farBlurTablet = ui.ImageFilter.blur(
-    sigmaX: 10.0,
-    sigmaY: 10.0,
+  static final _blurTablet = ui.ImageFilter.blur(
+    sigmaX: 9.0,
+    sigmaY: 9.0,
     tileMode: ui.TileMode.clamp,
   );
 
-  static const _nearMaskColors = <Color>[
+  static const _maskColors = <Color>[
     Color(0xFFFFFFFF),
     Color(0xFFFFFFFF),
-    Color(0xE0FFFFFF),
-    Color(0x9EFFFFFF),
-    Color(0x52FFFFFF),
-    Color(0x1CFFFFFF),
+    Color(0xD6FFFFFF),
+    Color(0x8AFFFFFF),
+    Color(0x3DFFFFFF),
+    Color(0x10FFFFFF),
     Color(0x00FFFFFF),
   ];
-  static const _nearMaskStops = <double>[0.0, 0.40, 0.56, 0.70, 0.82, 0.92, 1.0];
+  static const _maskStops = <double>[0.0, 0.36, 0.52, 0.66, 0.80, 0.91, 1.0];
 
-  static const _farMaskColors = <Color>[
-    Color(0xFFFFFFFF),
-    Color(0xFFFFFFFF),
-    Color(0xC2FFFFFF),
-    Color(0x6EFFFFFF),
-    Color(0x28FFFFFF),
-    Color(0x08FFFFFF),
-    Color(0x00FFFFFF),
-  ];
-  static const _farMaskStops = <double>[0.0, 0.34, 0.48, 0.62, 0.76, 0.88, 1.0];
+  // Refresh blurred top strip at 60Hz max during 120Hz scrolling so scroll
+  // pipelines stay locked to display refresh without redundant GPU stalls.
+  static const int _kMinCaptureIntervalUs = 16000;
 
   ui.Picture? _lastPicture;
+  int _lastCaptureUs = 0;
+  bool _paramsDirty = true;
 
   Size _size = Size.zero;
   set size(Size value) {
     if (_size == value) return;
     _size = value;
+    _paramsDirty = true;
     markNeedsAddToScene();
   }
 
@@ -179,6 +172,7 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
   set blurHeight(double value) {
     if (_blurHeight == value) return;
     _blurHeight = value;
+    _paramsDirty = true;
     markNeedsAddToScene();
   }
 
@@ -186,6 +180,7 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
   set devicePixelRatio(double value) {
     if (_devicePixelRatio == value) return;
     _devicePixelRatio = value;
+    _paramsDirty = true;
     markNeedsAddToScene();
   }
 
@@ -193,6 +188,7 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
   set dark(bool value) {
     if (_dark == value) return;
     _dark = value;
+    _paramsDirty = true;
     markNeedsAddToScene();
   }
 
@@ -200,6 +196,7 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
   set veilColor(Color value) {
     if (_veilColor == value) return;
     _veilColor = value;
+    _paramsDirty = true;
     markNeedsAddToScene();
   }
 
@@ -207,6 +204,7 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
   set disableBlur(bool value) {
     if (_disableBlur == value) return;
     _disableBlur = value;
+    _paramsDirty = true;
     markNeedsAddToScene();
   }
 
@@ -214,6 +212,7 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
   set isTablet(bool value) {
     if (_isTablet == value) return;
     _isTablet = value;
+    _paramsDirty = true;
     markNeedsAddToScene();
   }
 
@@ -236,15 +235,37 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
     );
     addChildrenToScene(builder);
 
+    // Never re-run offscreen strip capture when an enclosing or sibling
+    // GlasmioBackdropSource is snapshotting children for glass refraction.
+    if (GlasmioBackdropCaptureGuard.isCapturing) {
+      builder.pop();
+      return;
+    }
+
     final double h = _blurHeight.clamp(0.0, _size.height);
     if (h > 1.0 && _size.width > 1.0) {
-      // Sample 24dp below h so Gaussian kernels never clamp at the blur tail edge.
-      final double captureH = (h + 24.0).clamp(h, _size.height);
-      ui.Image? stripImage;
+      final int nowUs = DateTime.now().microsecondsSinceEpoch;
+      if (!_paramsDirty &&
+          _lastPicture != null &&
+          (nowUs - _lastCaptureUs) < _kMinCaptureIntervalUs) {
+        builder.addPicture(Offset.zero, _lastPicture!);
+        builder.pop();
+        return;
+      }
+
+      final double captureH = (h + 18.0).clamp(h, _size.height);
+      ui.Image? rawStrip;
       if (!_disableBlur && firstChild != null) {
-        final double sampleRatio = (_devicePixelRatio * 0.5).clamp(0.75, 1.5);
-        final int imgW = (_size.width * sampleRatio).ceil().clamp(1, 2048);
-        final int imgH = (captureH * sampleRatio).ceil().clamp(1, 2048);
+        // Optical defocus carries only low-frequency color; cap texture width
+        // to <= 480px (~12x fewer pixels than 1714px on 3K tablets) with a
+        // single toImageSync pass.
+        final double maxRatioByWidth = 480.0 / math.max(_size.width, 1.0);
+        final double sampleRatio = math.min(
+          (_devicePixelRatio * 0.30).clamp(0.35, 0.75),
+          maxRatioByWidth.clamp(0.20, 0.75),
+        );
+        final int imgW = (_size.width * sampleRatio).ceil().clamp(1, 480);
+        final int imgH = (captureH * sampleRatio).ceil().clamp(1, 96);
         final snapBuilder = ui.SceneBuilder();
         final scale = Float64List(16)
           ..[0] = sampleRatio
@@ -252,10 +273,14 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
           ..[10] = 1.0
           ..[15] = 1.0;
         snapBuilder.pushTransform(scale);
-        addChildrenToScene(snapBuilder);
+        GlasmioBackdropCaptureGuard.enter();
+        try {
+          addChildrenToScene(snapBuilder);
+        } finally {
+          GlasmioBackdropCaptureGuard.exit();
+        }
         snapBuilder.pop();
         final ui.Scene scene = snapBuilder.build();
-        ui.Image? rawStrip;
         try {
           rawStrip = scene.toImageSync(imgW, imgH);
         } catch (_) {
@@ -263,39 +288,20 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
         } finally {
           scene.dispose();
         }
-        // Composite over opaque page background BEFORE Gaussian blurring so
-        // transparent scroll-view gaps become opaque; otherwise blurred text
-        // has low alpha and sharp underlying text bleeds straight through.
-        if (rawStrip != null) {
-          final compRec = ui.PictureRecorder();
-          Canvas(compRec)
-            ..drawRect(
-              Rect.fromLTWH(0, 0, imgW.toDouble(), imgH.toDouble()),
-              Paint()..color = _veilColor,
-            )
-            ..drawImage(rawStrip, Offset.zero, Paint());
-          final ui.Picture compPic = compRec.endRecording();
-          try {
-            stripImage = compPic.toImageSync(imgW, imgH);
-          } catch (_) {
-            stripImage = null;
-          } finally {
-            compPic.dispose();
-            rawStrip.dispose();
-          }
-        }
       }
 
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder);
       try {
-        _paintDefocusOverlay(canvas, stripImage, _size.width, h, captureH);
+        _paintDefocusOverlay(canvas, rawStrip, _size.width, h, captureH);
       } finally {
-        stripImage?.dispose();
+        rawStrip?.dispose();
       }
       final ui.Picture picture = recorder.endRecording();
       _lastPicture?.dispose();
       _lastPicture = picture;
+      _lastCaptureUs = nowUs;
+      _paramsDirty = false;
       builder.addPicture(Offset.zero, picture);
     }
 
@@ -320,15 +326,18 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
         stripImage.height.toDouble(),
       );
 
+      // Single saveLayer pass: opaque page veil + blurred strip + smooth
+      // vertical fade-out mask (eliminates second toImageSync & second pass).
       canvas
         ..saveLayer(rect, Paint())
+        ..drawRect(rect, Paint()..color = _veilColor)
         ..drawImageRect(
           stripImage,
           srcRect,
           captureRect,
           Paint()
-            ..filterQuality = FilterQuality.medium
-            ..imageFilter = _nearBlur,
+            ..filterQuality = FilterQuality.low
+            ..imageFilter = _isTablet ? _blurTablet : _blurPhone,
         )
         ..drawRect(
           rect,
@@ -337,36 +346,13 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
             ..shader = ui.Gradient.linear(
               Offset.zero,
               Offset(0, height),
-              _nearMaskColors,
-              _nearMaskStops,
-            ),
-        )
-        ..restore()
-        ..saveLayer(rect, Paint())
-        ..drawImageRect(
-          stripImage,
-          srcRect,
-          captureRect,
-          Paint()
-            ..filterQuality = FilterQuality.medium
-            ..imageFilter = _isTablet ? _farBlurTablet : _farBlurPhone,
-        )
-        ..drawRect(
-          rect,
-          Paint()
-            ..blendMode = BlendMode.dstIn
-            ..shader = ui.Gradient.linear(
-              Offset.zero,
-              Offset(0, height),
-              _farMaskColors,
-              _farMaskStops,
+              _maskColors,
+              _maskStops,
             ),
         )
         ..restore();
     }
 
-    // Subtle legibility veil (docs/components.md: progressive blur preserves
-    // sampled colors so floating header glass orbs retain live color & optics).
     canvas.drawRect(
       rect,
       Paint()
@@ -374,9 +360,15 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
           Offset.zero,
           Offset(0, height),
           [
-            _veilColor.withValues(alpha: _disableBlur ? 0.96 : (_dark ? 0.54 : 0.50)),
-            _veilColor.withValues(alpha: _disableBlur ? 0.88 : (_dark ? 0.34 : 0.30)),
-            _veilColor.withValues(alpha: _disableBlur ? 0.62 : (_dark ? 0.14 : 0.12)),
+            _veilColor.withValues(
+              alpha: _disableBlur ? 0.96 : (_dark ? 0.54 : 0.50),
+            ),
+            _veilColor.withValues(
+              alpha: _disableBlur ? 0.88 : (_dark ? 0.34 : 0.30),
+            ),
+            _veilColor.withValues(
+              alpha: _disableBlur ? 0.62 : (_dark ? 0.14 : 0.12),
+            ),
             _veilColor.withValues(alpha: _disableBlur ? 0.28 : 0.03),
             _veilColor.withValues(alpha: 0.0),
           ],
