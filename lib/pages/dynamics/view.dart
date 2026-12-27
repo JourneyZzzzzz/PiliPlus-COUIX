@@ -262,6 +262,25 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
   Widget upPanelPart(ColorScheme colorScheme, GlasmioColors glasmio) {
     final isTop = upPanelPosition == .top;
     final isDrawer = upPanelPosition.index > 2;
+    return Obx(() {
+      if (!_dynamicsController.accountService.isLogin.value) {
+        return const SizedBox.shrink();
+      }
+      return _buildUpPanelContainer(
+        colorScheme,
+        glasmio,
+        isTop: isTop,
+        isDrawer: isDrawer,
+      );
+    });
+  }
+
+  Widget _buildUpPanelContainer(
+    ColorScheme colorScheme,
+    GlasmioColors glasmio, {
+    required bool isTop,
+    required bool isDrawer,
+  }) {
     final Widget scrollArea = SizedBox(
       width: isTop ? null : 68,
       height: isTop ? 82 : null,
@@ -371,6 +390,9 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
   }
 
   Widget _buildUpPanel(LoadingState<FollowUpModel> upState) {
+    if (!_dynamicsController.accountService.isLogin.value) {
+      return const SizedBox.shrink();
+    }
     return switch (upState) {
       Loading() => const SizedBox.shrink(),
       Success(:final response) => UpPanel(

@@ -272,7 +272,7 @@ class _HomePageState extends CommonPageState<HomePage>
           GlasmioPopUpMenu(
             key: _menuKey,
             visible: _menuOpen,
-            anchorTop: topInset + 4.0,
+            anchorTop: topInset + 52.0,
             anchorLeft: leftPad,
             width: 212.0,
             itemHeight: 46.0,

@@ -79,11 +79,25 @@ class _SearchPageState extends State<SearchPage> {
   @override
   Widget build(BuildContext context) {
     final glasmio = GlasmioColors.of(context);
+    final Size screenSize = MediaQuery.sizeOf(context);
     final EdgeInsets viewPadding = MediaQuery.viewPaddingOf(context);
     final EdgeInsets viewInsets = MediaQuery.viewInsetsOf(context);
     final double topInset = viewPadding.top;
     final double bottomInset = math.max(viewInsets.bottom, viewPadding.bottom);
     final bool keyboardVisible = viewInsets.bottom > 40.0;
+    final double availW =
+        (screenSize.width - viewPadding.left - viewPadding.right).clamp(
+          280.0,
+          4096.0,
+        );
+    final bool isPadLayout = availW >= 720.0;
+    final double sideMargin = isPadLayout
+        ? GlasmioAdaptivePolicy.readableHorizontalMargin(
+            availW,
+            baseInset: 24.0,
+            maxContentWidth: 1040.0,
+          )
+        : 0.0;
 
     final trending = _searchController.enableTrending
         ? _buildHotSearch()
@@ -98,24 +112,40 @@ class _SearchPageState extends State<SearchPage> {
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         slivers: [
           SliverToBoxAdapter(
-            child: SizedBox(height: topInset + 64.0),
+            child: SizedBox(height: topInset + (isPadLayout ? 116.0 : 64.0)),
           ),
-          if (_searchController.searchSuggestion) _buildSearchSuggest(),
-          if (isPortrait) ...[
-            ?trending,
-            _buildHistory,
-            ?rcmd,
-          ] else if (trending != null || rcmd != null)
-            SliverCrossAxisGroup(
+          SliverPadding(
+            padding: EdgeInsets.symmetric(horizontal: sideMargin),
+            sliver: SliverMainAxisGroup(
               slivers: [
-                SliverMainAxisGroup(slivers: [?trending, ?rcmd]),
-                _buildHistory,
+                if (_searchController.searchSuggestion) _buildSearchSuggest(),
+                if (isPortrait && !isPadLayout) ...[
+                  ?trending,
+                  _buildHistory,
+                  ?rcmd,
+                ] else if (trending != null && rcmd != null)
+                  SliverCrossAxisGroup(
+                    slivers: [
+                      SliverMainAxisGroup(slivers: [trending, _buildHistory]),
+                      rcmd,
+                    ],
+                  )
+                else if (trending != null || rcmd != null)
+                  SliverCrossAxisGroup(
+                    slivers: [
+                      SliverMainAxisGroup(slivers: [?trending, ?rcmd]),
+                      _buildHistory,
+                    ],
+                  )
+                else
+                  _buildHistory,
               ],
-            )
-          else
-            _buildHistory,
+            ),
+          ),
           SliverToBoxAdapter(
-            child: SizedBox(height: bottomInset + 92.0),
+            child: SizedBox(
+              height: isPadLayout ? viewPadding.bottom + 32.0 : bottomInset + 92.0,
+            ),
           ),
         ],
       ),
@@ -133,7 +163,7 @@ class _SearchPageState extends State<SearchPage> {
         color: glasmio.groupedBackground,
         child: GlasmioBackdropHost(
           sampledContent: GlasmioProgressiveTopBlur(
-            blurHeight: topInset + 84.0,
+            blurHeight: topInset + (isPadLayout ? 124.0 : 84.0),
             child: scrollBody,
           ),
           overlayContent: Stack(
@@ -142,8 +172,8 @@ class _SearchPageState extends State<SearchPage> {
               // Top iOS 26/27 morphing Large Title header ("搜索" -> compact glass pill on scroll).
               Positioned(
                 top: topInset + 6.0,
-                left: 16.0,
-                right: 16.0,
+                left: viewPadding.left + (isPadLayout ? sideMargin : 16.0),
+                right: viewPadding.right + (isPadLayout ? sideMargin : 16.0),
                 height: 44.0,
                 child: ValueListenableBuilder<double>(
                   valueListenable: _compactProgress,
@@ -165,18 +195,29 @@ class _SearchPageState extends State<SearchPage> {
                   ),
                 ),
               ),
-              // Bottom-anchored floating Liquid Glass search dock:
-              // floats directly above keyboard when typing, docks cleanly at
-              // bottom safe area with Home/Back orb when keyboard hides.
-              Positioned(
-                left: 16.0 + viewPadding.left,
-                right: 16.0 + viewPadding.right,
-                bottom: bottomInset + 10.0,
-                child: _buildBottomSearchBar(
-                  glasmio: glasmio,
-                  keyboardVisible: keyboardVisible,
+              if (isPadLayout)
+                // Pad: anchor search capsule cleanly below top header so
+                // floating iPad/Android Pad keyboards never occlude the input.
+                Positioned(
+                  top: topInset + 58.0,
+                  left: viewPadding.left + sideMargin,
+                  right: viewPadding.right + sideMargin,
+                  child: _buildBottomSearchBar(
+                    glasmio: glasmio,
+                    keyboardVisible: false,
+                  ),
+                )
+              else
+                // Phone: bottom-anchored floating Liquid Glass search dock.
+                Positioned(
+                  left: 16.0 + viewPadding.left,
+                  right: 16.0 + viewPadding.right,
+                  bottom: bottomInset + 10.0,
+                  child: _buildBottomSearchBar(
+                    glasmio: glasmio,
+                    keyboardVisible: keyboardVisible,
+                  ),
                 ),
-              ),
             ],
           ),
         ),

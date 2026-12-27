@@ -21,6 +21,8 @@ import 'package:material_ui/material_ui.dart';
 
 enum MainType { sideBar, bottomNav, body }
 
+enum MainNavDockPosition { bottomCenter, bottomEnd, topCenter }
+
 class MainLayout
     extends SlottedMultiChildRenderObjectWidget<MainType, RenderBox> {
   const MainLayout({
@@ -28,13 +30,13 @@ class MainLayout
     required this.sideBar,
     required this.bottomNav,
     required this.body,
-    this.alignBottomNavEnd = false,
+    this.navDockPosition = MainNavDockPosition.bottomCenter,
   });
 
   final Widget? sideBar;
   final Widget? bottomNav;
   final Widget body;
-  final bool alignBottomNavEnd;
+  final MainNavDockPosition navDockPosition;
 
   @override
   Iterable<MainType> get slots => MainType.values;
@@ -50,7 +52,7 @@ class MainLayout
   SlottedContainerRenderObjectMixin<MainType, RenderBox> createRenderObject(
     BuildContext context,
   ) {
-    return _RenderMainLayout(alignBottomNavEnd: alignBottomNavEnd);
+    return _RenderMainLayout(navDockPosition: navDockPosition);
   }
 
   @override
@@ -58,7 +60,7 @@ class MainLayout
     BuildContext context,
     covariant _RenderMainLayout renderObject,
   ) {
-    renderObject.alignBottomNavEnd = alignBottomNavEnd;
+    renderObject.navDockPosition = navDockPosition;
   }
 }
 
@@ -66,13 +68,13 @@ class _RenderMainLayout extends RenderBox
     with
         SlottedContainerRenderObjectMixin<MainType, RenderBox>,
         SlottedLayoutMixin {
-  _RenderMainLayout({required bool alignBottomNavEnd})
-    : _alignBottomNavEnd = alignBottomNavEnd;
+  _RenderMainLayout({required MainNavDockPosition navDockPosition})
+    : _navDockPosition = navDockPosition;
 
-  bool _alignBottomNavEnd;
-  set alignBottomNavEnd(bool value) {
-    if (_alignBottomNavEnd == value) return;
-    _alignBottomNavEnd = value;
+  MainNavDockPosition _navDockPosition;
+  set navDockPosition(MainNavDockPosition value) {
+    if (_navDockPosition == value) return;
+    _navDockPosition = value;
     markNeedsLayout();
   }
   RenderBox? get sideBar => childForSlot(.sideBar);
@@ -112,12 +114,20 @@ class _RenderMainLayout extends RenderBox
         );
         setOffset(
           bottomNav,
-          Offset(
-            _alignBottomNavEnd
-                ? constraints.maxWidth - bottomNavSize.width
-                : (constraints.maxWidth - bottomNavSize.width) / 2,
-            constraints.maxHeight - bottomNavSize.height,
-          ),
+          switch (_navDockPosition) {
+            MainNavDockPosition.topCenter => Offset(
+              (constraints.maxWidth - bottomNavSize.width) / 2,
+              0.0,
+            ),
+            MainNavDockPosition.bottomEnd => Offset(
+              constraints.maxWidth - bottomNavSize.width,
+              constraints.maxHeight - bottomNavSize.height,
+            ),
+            MainNavDockPosition.bottomCenter => Offset(
+              (constraints.maxWidth - bottomNavSize.width) / 2,
+              constraints.maxHeight - bottomNavSize.height,
+            ),
+          },
         );
       }
 
