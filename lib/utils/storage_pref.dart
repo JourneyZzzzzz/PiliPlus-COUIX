@@ -630,9 +630,8 @@ abstract final class Pref {
   static bool get horizontalScreen {
     bool? horizontalScreen = _setting.get(SettingBoxKey.horizontalScreen);
     if (horizontalScreen == null) {
-      final isTablet = DeviceUtils.isTablet;
-      _setting.put(SettingBoxKey.horizontalScreen, isTablet);
-      return isTablet;
+      _setting.put(SettingBoxKey.horizontalScreen, true);
+      return true;
     }
     return horizontalScreen;
   }
