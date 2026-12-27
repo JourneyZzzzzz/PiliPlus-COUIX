@@ -243,25 +243,30 @@ void main() {
     float refractScale = clamp(uOpticalParams.w, 0.0, 1.0) * saddle;
 
     // 1. Inner circular-lens refraction on main optical buffer:
-    //    crisp interior clarity with strong curved-bevel Snell displacement & prism rim.
-    float innerH = mix(min(extent * 0.29, 18.0), min(extent * 0.33, 20.0), clearFrac);
-    float innerA = mix(min(extent * 0.45, 28.0), min(extent * 0.50, 31.0), clearFrac) * refractScale;
+    //    smooth, tight crystal meniscus along bevel without over-stretched rim smears.
+    float innerH = mix(min(extent * 0.26, 15.5), min(extent * 0.30, 18.0), clearFrac);
+    float innerA = mix(min(extent * 0.36, 21.0), min(extent * 0.44, 26.0), clearFrac) * refractScale;
     float dIn = nativeGlassDisplacement(sd, 1.0 / max(innerH, 1.0), innerA);
     vec2 innerPos = p - n * dIn;
-    vec2 prismDelta = n * (dIn * mix(0.048, 0.072, clearFrac));
+    vec2 prismDelta = n * (dIn * mix(0.045, 0.070, clearFrac));
     vec3 color = sampleSpectralMain(innerPos, prismDelta);
 
     // 2. Original-coordinate blur-fill stage (docs/native-materials.md & NavigationGlassFilter.kt):
-    //    B = D*min(C,F) + L*max(C,F) + (1-D-L)*C, then mix(B,F,N).
+    //    weighted stronger in the interior behind icons, lighter along the outer bevel so
+    //    the curved glass rim keeps crisp liquid refraction while the body stays silky calm.
     float fillD = clamp(uFillWeights.x, 0.0, 1.0);
     float fillL = clamp(uFillWeights.y, 0.0, 1.0);
     float fillN = clamp(uFillWeights.z, 0.0, 1.0);
     if (fillD > 0.001 || fillL > 0.001 || fillN > 0.001) {
+        float interiorMask = smoothstep(1.5, 11.0, depth);
+        float effD = fillD * mix(0.45, 1.0, interiorMask);
+        float effL = fillL * mix(0.45, 1.0, interiorMask);
+        float effN = fillN * mix(0.35, 1.0, interiorMask);
         vec3 fillColor = sampleFill(p);
-        vec3 combined = fillD * min(color, fillColor)
-            + fillL * max(color, fillColor)
-            + (1.0 - fillD - fillL) * color;
-        color = mix(combined, fillColor, fillN);
+        vec3 combined = effD * min(color, fillColor)
+            + effL * max(color, fillColor)
+            + (1.0 - effD - effL) * color;
+        color = mix(combined, fillColor, effN);
     }
 
     // 3. Independent outer-refraction edge-wrap ray in the grazing band (Regular only).
@@ -352,8 +357,10 @@ void main() {
 
     float press = clamp(uPressProgress, 0.0, 1.0);
     vec3 vibrantSpec = applyVibrantHighlight(color, clearFrac);
+    // Lift curved rim specular into a crisp luminous Fresnel gleam even over dark thumbnails.
+    vec3 rimSpec = mix(vibrantSpec, vec3(1.0), mix(0.46, 0.24, dark));
     float specAlpha = clamp(specMask * mix(0.94, 0.96, clearFrac) * (1.0 + 0.22 * press), 0.0, 1.0);
-    color = mix(color, vibrantSpec, specAlpha);
+    color = mix(color, rimSpec, specAlpha);
 
     // Subtle press surface lift (Glasmio touch vibrant boost).
     if (press > 0.001) {

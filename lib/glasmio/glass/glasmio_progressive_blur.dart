@@ -127,18 +127,18 @@ class _RenderGlasmioProgressiveTopBlur extends RenderProxyBox {
 
 class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
   static final _nearBlur = ui.ImageFilter.blur(
-    sigmaX: 4.0,
-    sigmaY: 4.0,
+    sigmaX: 5.0,
+    sigmaY: 5.0,
     tileMode: ui.TileMode.clamp,
   );
   static final _farBlurPhone = ui.ImageFilter.blur(
-    sigmaX: 12.0,
-    sigmaY: 12.0,
+    sigmaX: 14.0,
+    sigmaY: 14.0,
     tileMode: ui.TileMode.clamp,
   );
   static final _farBlurTablet = ui.ImageFilter.blur(
-    sigmaX: 8.0,
-    sigmaY: 8.0,
+    sigmaX: 10.0,
+    sigmaY: 10.0,
     tileMode: ui.TileMode.clamp,
   );
 
@@ -146,23 +146,23 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
     Color(0xFFFFFFFF),
     Color(0xFFFFFFFF),
     Color(0xE0FFFFFF),
-    Color(0xA6FFFFFF),
-    Color(0x58FFFFFF),
+    Color(0x9EFFFFFF),
+    Color(0x52FFFFFF),
     Color(0x1CFFFFFF),
     Color(0x00FFFFFF),
   ];
-  static const _nearMaskStops = <double>[0.0, 0.44, 0.58, 0.72, 0.84, 0.93, 1.0];
+  static const _nearMaskStops = <double>[0.0, 0.40, 0.56, 0.70, 0.82, 0.92, 1.0];
 
   static const _farMaskColors = <Color>[
     Color(0xFFFFFFFF),
     Color(0xFFFFFFFF),
-    Color(0xCCFFFFFF),
-    Color(0x80FFFFFF),
-    Color(0x36FFFFFF),
-    Color(0x0EFFFFFF),
+    Color(0xC2FFFFFF),
+    Color(0x6EFFFFFF),
+    Color(0x28FFFFFF),
+    Color(0x08FFFFFF),
     Color(0x00FFFFFF),
   ];
-  static const _farMaskStops = <double>[0.0, 0.36, 0.52, 0.67, 0.80, 0.91, 1.0];
+  static const _farMaskStops = <double>[0.0, 0.34, 0.48, 0.62, 0.76, 0.88, 1.0];
 
   ui.Picture? _lastPicture;
 
@@ -253,12 +253,34 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
         addChildrenToScene(snapBuilder);
         snapBuilder.pop();
         final ui.Scene scene = snapBuilder.build();
+        ui.Image? rawStrip;
         try {
-          stripImage = scene.toImageSync(imgW, imgH);
+          rawStrip = scene.toImageSync(imgW, imgH);
         } catch (_) {
-          stripImage = null;
+          rawStrip = null;
         } finally {
           scene.dispose();
+        }
+        // Composite over opaque page background BEFORE Gaussian blurring so
+        // transparent scroll-view gaps become opaque; otherwise blurred text
+        // has low alpha and sharp underlying text bleeds straight through.
+        if (rawStrip != null) {
+          final compRec = ui.PictureRecorder();
+          Canvas(compRec)
+            ..drawRect(
+              Rect.fromLTWH(0, 0, imgW.toDouble(), imgH.toDouble()),
+              Paint()..color = _veilColor,
+            )
+            ..drawImage(rawStrip, Offset.zero, Paint());
+          final ui.Picture compPic = compRec.endRecording();
+          try {
+            stripImage = compPic.toImageSync(imgW, imgH);
+          } catch (_) {
+            stripImage = null;
+          } finally {
+            compPic.dispose();
+            rawStrip.dispose();
+          }
         }
       }
 
@@ -303,7 +325,7 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
           srcRect,
           captureRect,
           Paint()
-            ..filterQuality = FilterQuality.low
+            ..filterQuality = FilterQuality.medium
             ..imageFilter = _nearBlur,
         )
         ..drawRect(
@@ -324,7 +346,7 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
           srcRect,
           captureRect,
           Paint()
-            ..filterQuality = FilterQuality.low
+            ..filterQuality = FilterQuality.medium
             ..imageFilter = _isTablet ? _farBlurTablet : _farBlurPhone,
         )
         ..drawRect(
@@ -350,10 +372,10 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
           Offset.zero,
           Offset(0, height),
           [
-            _veilColor.withValues(alpha: _disableBlur ? 0.96 : (_dark ? 0.42 : 0.36)),
-            _veilColor.withValues(alpha: _disableBlur ? 0.88 : (_dark ? 0.28 : 0.24)),
+            _veilColor.withValues(alpha: _disableBlur ? 0.96 : (_dark ? 0.54 : 0.50)),
+            _veilColor.withValues(alpha: _disableBlur ? 0.88 : (_dark ? 0.34 : 0.30)),
             _veilColor.withValues(alpha: _disableBlur ? 0.62 : (_dark ? 0.14 : 0.12)),
-            _veilColor.withValues(alpha: _disableBlur ? 0.28 : 0.04),
+            _veilColor.withValues(alpha: _disableBlur ? 0.28 : 0.03),
             _veilColor.withValues(alpha: 0.0),
           ],
           const [0.0, 0.38, 0.64, 0.84, 1.0],
