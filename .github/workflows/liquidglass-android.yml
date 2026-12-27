@@ -2,7 +2,7 @@ name: PiliPlus LiquidGlass Android
 on:
   workflow_dispatch:
   push:
-    branches: [liquidglass]
+    branches: [liquidglass, fold]
     paths:
       - 'lib/**'
       - 'shaders/**'
@@ -49,13 +49,21 @@ jobs:
           import json, os, re
 
           run_num = int(os.environ['GITHUB_RUN_NUMBER'])
+          ref_name = os.environ.get('GITHUB_REF_NAME', 'liquidglass')
+          is_release_branch = ref_name == 'liquidglass'
+          channel = 'lg' if is_release_branch else re.sub(r'[^a-zA-Z0-9]+', '', ref_name)[:10] or 'dev'
+          artifact_name = (
+              'PiliPlus-LiquidGlass-arm64-v8a.apk'
+              if is_release_branch
+              else f'PiliPlus-LiquidGlass-{channel}-arm64-v8a.apk'
+          )
           with open('pili_release.json', 'r', encoding='utf-8-sig') as f:
               data = json.load(f)
 
           base = data['pili.name'].split('-', 1)[0]
           short_sha = data['pili.hash'][:7]
           new_code = int(data['pili.code']) + run_num
-          new_name = f'{base}-lg.{run_num}-{short_sha}'
+          new_name = f'{base}-{channel}.{run_num}-{short_sha}'
 
           data['pili.name'] = new_name
           data['pili.code'] = new_code
@@ -77,10 +85,12 @@ jobs:
           with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as env_f:
               env_f.write(f'LG_VERSION_NAME={new_name}\n')
               env_f.write(f'LG_VERSION_CODE={new_code}\n')
+              env_f.write(f'LG_ARTIFACT_NAME={artifact_name}\n')
 
-          print(f'Stamped LiquidGlass version: {new_name}+{new_code}')
+          print(f'Stamped {ref_name} version: {new_name}+{new_code} -> {artifact_name}')
           PY
       - name: Configure fixed release signing
+        if: github.ref == 'refs/heads/liquidglass'
         shell: bash
         env:
           COUIX_KEYSTORE_B64: ${{ secrets.COUIX_KEYSTORE_B64 }}
@@ -106,16 +116,16 @@ jobs:
           "$build_tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/lg-badging"
           grep -F "package: name='com.piliplus.liquidglass'" "$RUNNER_TEMP/lg-badging"
           grep -F "application-label:'PiliPlus-LiquidGlass'" "$RUNNER_TEMP/lg-badging"
-          cp "$apk" PiliPlus-LiquidGlass-arm64-v8a.apk
-          sha256sum PiliPlus-LiquidGlass-arm64-v8a.apk
+          cp "$apk" "$LG_ARTIFACT_NAME"
+          sha256sum "$LG_ARTIFACT_NAME"
       - uses: actions/upload-artifact@v7
         with:
-          name: PiliPlus-LiquidGlass-arm64-v8a.apk
-          path: PiliPlus-LiquidGlass-arm64-v8a.apk
+          name: ${{ env.LG_ARTIFACT_NAME }}
+          path: ${{ env.LG_ARTIFACT_NAME }}
           archive: false
           if-no-files-found: error
       - name: Publish GitHub Release
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        if: github.ref == 'refs/heads/liquidglass' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
