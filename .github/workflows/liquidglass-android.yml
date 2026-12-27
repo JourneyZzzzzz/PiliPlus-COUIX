@@ -12,7 +12,7 @@ on:
       - '.github/workflows/liquidglass-android.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   apk:
@@ -74,6 +74,10 @@ jobs:
           with open('pubspec.yaml', 'w', encoding='utf-8') as f:
               f.write(pub_new)
 
+          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as env_f:
+              env_f.write(f'LG_VERSION_NAME={new_name}\n')
+              env_f.write(f'LG_VERSION_CODE={new_code}\n')
+
           print(f'Stamped LiquidGlass version: {new_name}+{new_code}')
           PY
       - name: Configure fixed release signing
@@ -110,3 +114,22 @@ jobs:
           path: PiliPlus-LiquidGlass-arm64-v8a.apk
           archive: false
           if-no-files-found: error
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="v${LG_VERSION_NAME}"
+          NOTES=$(git log -n 5 --pretty=format:"- %s (%h)")
+          BODY=$(printf "### PiliPlus LiquidGlass %s (build %s)\n\n%s\n\n> ARM64 固定签名构建，支持直接覆盖安装更新。" "$LG_VERSION_NAME" "$LG_VERSION_CODE" "$NOTES")
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" PiliPlus-LiquidGlass-arm64-v8a.apk --clobber
+          else
+            gh release create "$TAG" PiliPlus-LiquidGlass-arm64-v8a.apk \
+              --target "$GITHUB_SHA" \
+              --title "PiliPlus LiquidGlass ${LG_VERSION_NAME}" \
+              --notes "$BODY" \
+              --latest
+          fi

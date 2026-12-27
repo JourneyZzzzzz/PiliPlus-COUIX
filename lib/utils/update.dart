@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 
 import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/common/constants.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/init.dart';
@@ -35,9 +36,10 @@ abstract final class Update {
         return;
       }
       final data = res.data[0];
+      final String tagName = (data['tag_name'] as String?) ?? '';
       final int latest =
           DateTime.parse(data['created_at']).millisecondsSinceEpoch ~/ 1000;
-      if (BuildConfig.buildTime >= latest) {
+      if (_isAlreadyLatest(tagName: tagName, remoteCreatedAtSec: latest)) {
         if (!isAuto) {
           SmartDialog.showToast('已是最新版本');
         }
@@ -45,32 +47,71 @@ abstract final class Update {
         SmartDialog.show(
           animationType: SmartAnimationType.centerFade_otherSlide,
           builder: (context) {
-            final colorScheme = ColorScheme.of(context);
-            Widget downloadBtn(String text, {String? ext}) => TextButton(
+            final glasmio = GlasmioColors.of(context);
+            Widget downloadBtn(String text, {String? ext}) => FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: glasmio.accent,
+                foregroundColor: Colors.white,
+                shape: const StadiumBorder(),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              ),
               onPressed: () => onDownload(data, ext: ext),
               child: Text(text),
             );
             return AlertDialog(
-              title: const Text('🎉 发现新版本 '),
+              title: Text(
+                '发现新版本',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: glasmio.content,
+                ),
+              ),
               content: SizedBox(
-                height: 280,
+                height: 260,
                 child: SingleChildScrollView(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        '${data['tag_name']}',
-                        style: const TextStyle(fontSize: 20),
+                      DecoratedBox(
+                        decoration: ShapeDecoration(
+                          color: glasmio.accent.withValues(
+                            alpha: glasmio.isDark ? 0.22 : 0.12,
+                          ),
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          child: Text(
+                            tagName,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: glasmio.accent,
+                            ),
+                          ),
+                        ),
                       ),
-                      const SizedBox(height: 8),
-                      Text('${data['body']}'),
+                      const SizedBox(height: 10),
+                      Text(
+                        '${data['body'] ?? ''}',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          height: 1.45,
+                          color: glasmio.content,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
                       TextButton(
                         onPressed: () => PageUtils.launchURL(
                           '${Constants.sourceCodeUrl}/commits/liquidglass',
                         ),
                         child: Text(
-                          "点此查看完整更新(即commit)内容",
-                          style: TextStyle(color: colorScheme.primary),
+                          '查看完整提交记录',
+                          style: TextStyle(color: glasmio.accent),
                         ),
                       ),
                     ],
@@ -86,14 +127,14 @@ abstract final class Update {
                     },
                     child: Text(
                       '不再提醒',
-                      style: TextStyle(color: colorScheme.outline),
+                      style: TextStyle(color: glasmio.secondaryContent),
                     ),
                   ),
                 TextButton(
                   onPressed: SmartDialog.dismiss,
                   child: Text(
-                    '取消',
-                    style: TextStyle(color: colorScheme.outline),
+                    '稍后',
+                    style: TextStyle(color: glasmio.secondaryContent),
                   ),
                 ),
                 if (Platform.isWindows) ...[
@@ -104,7 +145,7 @@ abstract final class Update {
                   downloadBtn('deb', ext: 'deb'),
                   downloadBtn('targz', ext: 'tar.gz'),
                 ] else
-                  downloadBtn('Github'),
+                  downloadBtn('立即更新'),
               ],
             );
           },
@@ -113,6 +154,32 @@ abstract final class Update {
     } catch (e) {
       if (kDebugMode) debugPrint('failed to check update: $e');
     }
+  }
+
+  static final RegExp _lgBuildRegExp = RegExp(r'-lg\.(\d+)');
+
+  static bool _isAlreadyLatest({
+    required String tagName,
+    required int remoteCreatedAtSec,
+  }) {
+    final String normalizedTag = tagName.startsWith('v')
+        ? tagName.substring(1)
+        : tagName;
+    if (normalizedTag.isNotEmpty && normalizedTag == BuildConfig.versionName) {
+      return true;
+    }
+    final remoteMatch = _lgBuildRegExp.firstMatch(normalizedTag);
+    final localMatch = _lgBuildRegExp.firstMatch(BuildConfig.versionName);
+    if (remoteMatch != null && localMatch != null) {
+      final int? remoteNum = int.tryParse(remoteMatch.group(1)!);
+      final int? localNum = int.tryParse(localMatch.group(1)!);
+      if (remoteNum != null && localNum != null) {
+        return remoteNum <= localNum;
+      }
+    }
+    // Allow 15 min tolerance so a release published minutes after build.ps1
+    // does not false-trigger on the exact same build.
+    return BuildConfig.buildTime + 900 >= remoteCreatedAtSec;
   }
 
   // 下载适用于当前系统的安装包
