@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:PiliPlus/glasmio/core/glasmio_motion.dart';
 import 'package:PiliPlus/glasmio/core/glasmio_tokens.dart';
 import 'package:PiliPlus/glasmio/glass/glasmio_surface.dart';
@@ -946,4 +948,115 @@ class GlasmioFloatingSegmentedDock extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Resolution-independent native iOS 12-petal activity indicator replacing
+/// Material 3 Expressive morphing blobs and `CircularProgressIndicator`.
+class GlasmioActivityIndicator extends StatefulWidget {
+  const GlasmioActivityIndicator({
+    super.key,
+    this.radius = 12.0,
+    this.color,
+  });
+
+  final double radius;
+  final Color? color;
+
+  @override
+  State<GlasmioActivityIndicator> createState() =>
+      _GlasmioActivityIndicatorState();
+}
+
+class _GlasmioActivityIndicatorState extends State<GlasmioActivityIndicator>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    duration: const Duration(milliseconds: 900),
+    vsync: this,
+  )..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Color tickColor =
+        widget.color ?? GlasmioColors.of(context).secondaryContent;
+    final double size = widget.radius * 2.0;
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _GlasmioActivityPainter(
+          position: _controller,
+          color: tickColor,
+          radius: widget.radius,
+        ),
+      ),
+    );
+  }
+}
+
+class _GlasmioActivityPainter extends CustomPainter {
+  _GlasmioActivityPainter({
+    required this.position,
+    required this.color,
+    required this.radius,
+  }) : super(repaint: position);
+
+  static const int _tickCount = 12;
+  static const List<int> _alphaValues = <int>[
+    47,
+    47,
+    47,
+    47,
+    72,
+    97,
+    122,
+    147,
+    172,
+    197,
+    222,
+    247,
+  ];
+
+  final Animation<double> position;
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint paint = Paint()..style = PaintingStyle.fill;
+    final int activeTick = (position.value * _tickCount).floor();
+    final double tickWidth = radius * 0.19;
+    final double tickLength = radius * 0.52;
+    final double innerRadius = radius - tickLength;
+    final RRect tickRRect = RRect.fromLTRBXY(
+      -tickWidth * 0.5,
+      -radius,
+      tickWidth * 0.5,
+      -innerRadius,
+      tickWidth * 0.5,
+      tickWidth * 0.5,
+    );
+
+    canvas
+      ..save()
+      ..translate(size.width * 0.5, size.height * 0.5);
+
+    for (int i = 0; i < _tickCount; i++) {
+      final int t = (i - activeTick) % _tickCount;
+      paint.color = color.withAlpha(_alphaValues[t]);
+      canvas.drawRRect(tickRRect, paint);
+      canvas.rotate(2.0 * math.pi / _tickCount);
+    }
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_GlasmioActivityPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.radius != radius;
 }

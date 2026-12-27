@@ -136,11 +136,22 @@ abstract final class ThemeUtils {
       );
     }
 
+    final Color pressOverlay = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.black.withValues(alpha: 0.05);
+
     final theme = ThemeData(
       useMaterial3: true,
       colorScheme: resolvedScheme,
       scaffoldBackgroundColor: glasmio.groupedBackground,
       canvasColor: glasmio.groupedBackground,
+      splashFactory: NoSplash.splashFactory,
+      splashColor: Colors.transparent,
+      highlightColor: pressOverlay,
+      hoverColor: isDark
+          ? Colors.white.withValues(alpha: 0.05)
+          : Colors.black.withValues(alpha: 0.035),
+      focusColor: pressOverlay,
       fontFamily: fontFamily,
       textTheme: textTheme,
       extensions: <ThemeExtension<dynamic>>[glasmio],
@@ -258,11 +269,23 @@ abstract final class ThemeUtils {
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        elevation: 4,
-        highlightElevation: 6,
-        backgroundColor: glasmio.accent,
-        foregroundColor: Colors.white,
-        shape: const StadiumBorder(),
+        elevation: 2,
+        highlightElevation: 3,
+        hoverElevation: 2,
+        focusElevation: 2,
+        backgroundColor: isDark
+            ? const Color(0xDC222228)
+            : const Color(0xECFFFFFF),
+        foregroundColor: glasmio.content,
+        splashColor: Colors.transparent,
+        shape: StadiumBorder(
+          side: BorderSide(
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.16)
+                : Colors.black.withValues(alpha: 0.08),
+            width: 0.7,
+          ),
+        ),
       ),
       chipTheme: ChipThemeData(
         backgroundColor: glasmio.segmentedBackground,
@@ -331,11 +354,17 @@ abstract final class ThemeUtils {
       // ignore: deprecated_member_use
       sliderTheme: SliderThemeData(
         year2023: false,
-        trackHeight: 5.0,
+        trackHeight: 4.0,
         activeTrackColor: glasmio.accent,
         inactiveTrackColor: glasmio.segmentedBackground,
         thumbColor: Colors.white,
-        overlayColor: glasmio.accent.withValues(alpha: 0.14),
+        thumbShape: const RoundSliderThumbShape(
+          enabledThumbRadius: 9.5,
+          elevation: 2.0,
+          pressedElevation: 3.0,
+        ),
+        overlayShape: SliderComponentShape.noOverlay,
+        overlayColor: Colors.transparent,
       ),
       tooltipTheme: TooltipThemeData(
         textStyle: TextStyle(
@@ -375,24 +404,47 @@ abstract final class ThemeUtils {
         shape: Border(),
         collapsedShape: Border(),
       ),
-      listTileTheme: const ListTileThemeData(controlAffinity: .leading),
-      filledButtonTheme: const FilledButtonThemeData(
+      listTileTheme: ListTileThemeData(
+        controlAffinity: .leading,
+        selectedColor: glasmio.accent,
+        selectedTileColor: glasmio.segmentedBackground,
+        iconColor: glasmio.secondaryContent,
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
         style: ButtonStyle(
-          shape: WidgetStatePropertyAll(StadiumBorder()),
-          shadowColor: WidgetStatePropertyAll(Colors.transparent),
+          elevation: const WidgetStatePropertyAll(0),
+          shadowColor: const WidgetStatePropertyAll(Colors.transparent),
+          splashFactory: NoSplash.splashFactory,
+          backgroundColor: WidgetStatePropertyAll(glasmio.segmentedBackground),
+          foregroundColor: WidgetStatePropertyAll(glasmio.content),
+          overlayColor: WidgetStatePropertyAll(pressOverlay),
+          shape: const WidgetStatePropertyAll(StadiumBorder()),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: ButtonStyle(
+          elevation: const WidgetStatePropertyAll(0),
+          shadowColor: const WidgetStatePropertyAll(Colors.transparent),
+          splashFactory: NoSplash.splashFactory,
+          overlayColor: WidgetStatePropertyAll(pressOverlay),
+          shape: const WidgetStatePropertyAll(StadiumBorder()),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: ButtonStyle(
+          splashFactory: NoSplash.splashFactory,
+          overlayColor: WidgetStatePropertyAll(pressOverlay),
           shape: const WidgetStatePropertyAll(StadiumBorder()),
           side: WidgetStatePropertyAll(
             BorderSide(color: glasmio.separator, width: 1.0),
           ),
         ),
       ),
-      textButtonTheme: const TextButtonThemeData(
+      textButtonTheme: TextButtonThemeData(
         style: ButtonStyle(
-          shape: WidgetStatePropertyAll(StadiumBorder()),
+          splashFactory: NoSplash.splashFactory,
+          overlayColor: WidgetStatePropertyAll(pressOverlay),
+          shape: const WidgetStatePropertyAll(StadiumBorder()),
         ),
       ),
       pageTransitionsTheme: const PageTransitionsTheme(
