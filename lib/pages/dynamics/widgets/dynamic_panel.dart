@@ -49,9 +49,12 @@ class DynamicPanel extends StatelessWidget {
       return const SizedBox.shrink();
     }
     final theme = Theme.of(context);
+    final bool tiledCard = isMultiColumn && !isDetail && !isSave;
+
     final authorWidget = AuthorPanel(
       item: item,
       isDetail: isDetail,
+      isCompactCard: tiledCard,
       onRemove: onRemove,
       isSave: isSave,
       onSetTop: onSetTop,
@@ -62,8 +65,6 @@ class DynamicPanel extends StatelessWidget {
     );
 
     void showMore() => _imageSaveDialog(context, authorWidget.morePanel);
-
-    final bool tiledCard = isMultiColumn && !isDetail && !isSave;
 
     final Widget bodyColumn = tiledCard
         ? Column(
@@ -87,6 +88,7 @@ class DynamicPanel extends StatelessWidget {
                         theme: theme,
                         isSave: isSave,
                         isDetail: isDetail,
+                        isCompactCard: true,
                         item: item,
                         floor: 1,
                       ),

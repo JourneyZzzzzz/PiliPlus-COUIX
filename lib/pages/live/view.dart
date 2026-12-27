@@ -53,9 +53,13 @@ class _LivePageState extends State<LivePage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final Size screenSize = MediaQuery.sizeOf(context);
+    final double hInset = GlasmioAdaptivePolicy.horizontalInset(screenSize);
+    final bool useTopPadNav =
+        GlasmioAdaptivePolicy.useTopCenterPadNav(screenSize);
     return Container(
       clipBehavior: Clip.hardEdge,
-      margin: const EdgeInsets.symmetric(horizontal: Style.safeSpace),
+      margin: EdgeInsets.symmetric(horizontal: hInset),
       decoration: const BoxDecoration(borderRadius: Style.mdRadius),
       child: refreshIndicator(
         key: controller.refreshKey,
@@ -65,11 +69,13 @@ class _LivePageState extends State<LivePage>
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverToBoxAdapter(
-              child: SizedBox(height: GlasmioHeaderInset.of(context)),
+              child: SizedBox(height: GlasmioHeaderInset.of(context) + 8.0),
             ),
             Obx(() => _buildTop(controller.topState.value)),
             Obx(() => _buildBody(controller.loadingState.value)),
-            const SliverPadding(padding: .only(bottom: 100)),
+            SliverPadding(
+              padding: EdgeInsets.only(bottom: useTopPadNav ? 36.0 : 100.0),
+            ),
           ],
         ),
       ),

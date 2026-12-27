@@ -122,21 +122,47 @@ class _RcmdPageState extends State<RcmdPage>
                   }
                   if (controller.lastRefreshAt != null) {
                     if (controller.lastRefreshAt == index) {
+                      final glasmio = GlasmioColors.of(context);
                       return GestureDetector(
                         onTap: () => controller
                           ..animateToTop()
                           ..showRefresh(),
-                        child: Card(
-                          child: Container(
-                            alignment: Alignment.center,
-                            padding: const .symmetric(horizontal: 10),
-                            child: Text(
-                              '上次看到这里\n点击刷新',
-                              textAlign: .center,
-                              style: TextStyle(
-                                color: colorScheme.onSurfaceVariant,
+                        child: Container(
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          decoration: ShapeDecoration(
+                            color: glasmio.isDark
+                                ? Colors.white.withValues(alpha: 0.06)
+                                : Colors.black.withValues(alpha: 0.035),
+                            shape: GlasmioShapes.continuous(
+                              14.0,
+                              side: BorderSide(
+                                color: glasmio.separator.withValues(
+                                  alpha: glasmio.isDark ? 0.25 : 0.45,
+                                ),
+                                width: 0.5,
                               ),
                             ),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: 6.0,
+                            children: [
+                              Icon(
+                                Icons.refresh_rounded,
+                                size: 22.0,
+                                color: glasmio.secondaryContent,
+                              ),
+                              Text(
+                                '上次看到这里\n点击刷新',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 13.0,
+                                  height: 1.4,
+                                  color: glasmio.secondaryContent,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       );

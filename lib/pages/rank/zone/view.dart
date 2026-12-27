@@ -39,6 +39,15 @@ class _ZonePageState extends State<ZonePage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final Size screenSize = MediaQuery.sizeOf(context);
+    final EdgeInsets viewPad = MediaQuery.viewPaddingOf(context);
+    final bool useTopPadNav =
+        GlasmioAdaptivePolicy.useTopCenterPadNav(screenSize);
+    final double extraPad =
+        (GlasmioAdaptivePolicy.horizontalInset(screenSize) - 14.0).clamp(
+          0.0,
+          20.0,
+        );
     return refreshIndicator(
       key: controller.refreshKey,
       onRefresh: controller.onRefresh,
@@ -47,9 +56,11 @@ class _ZonePageState extends State<ZonePage>
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SliverPadding(
-            padding: EdgeInsets.only(
-              top: GlasmioHeaderInset.of(context) + 7,
-              bottom: 100,
+            padding: EdgeInsets.fromLTRB(
+              extraPad,
+              GlasmioHeaderInset.of(context) + 10.0,
+              viewPad.right + extraPad,
+              (useTopPadNav ? 36.0 : 100.0) + viewPad.bottom,
             ),
             sliver: Obx(() => _buildBody(controller.loadingState.value)),
           ),

@@ -36,6 +36,7 @@ class AuthorPanel extends StatelessWidget {
   final DynamicItemModel item;
   final bool isSave;
   final bool isDetail;
+  final bool isCompactCard;
   final ValueChanged<Object>? onRemove;
   final void Function(bool isTop, Object dynId)? onSetTop;
   final VoidCallback? onBlock;
@@ -48,6 +49,7 @@ class AuthorPanel extends StatelessWidget {
     super.key,
     required this.item,
     this.isDetail = false,
+    this.isCompactCard = false,
     this.onRemove,
     this.isSave = false,
     this.onSetTop,
@@ -127,7 +129,7 @@ class AuthorPanel extends StatelessWidget {
           style: TextStyle(height: 1, fontSize: 12, color: colorScheme.primary),
         ),
       );
-    } else {
+    } else if (!isCompactCard) {
       final deco = moduleAuthor.decorate;
       if (deco != null) {
         decorate = CachedNetworkImage(

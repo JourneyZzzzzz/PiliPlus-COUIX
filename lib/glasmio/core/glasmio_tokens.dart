@@ -192,10 +192,13 @@ abstract final class GlasmioShapes {
   static const double largeRadius = 38.0;
   static const double extraLargeRadius = 44.0;
 
-  static RoundedSuperellipseBorder continuous(double radius) =>
-      RoundedSuperellipseBorder(
-        borderRadius: BorderRadius.all(Radius.circular(radius)),
-      );
+  static RoundedSuperellipseBorder continuous(
+    double radius, {
+    BorderSide side = BorderSide.none,
+  }) => RoundedSuperellipseBorder(
+    borderRadius: BorderRadius.all(Radius.circular(radius)),
+    side: side,
+  );
 
   static const RoundedSuperellipseBorder extraSmall = RoundedSuperellipseBorder(
     borderRadius: BorderRadius.all(Radius.circular(extraSmallRadius)),

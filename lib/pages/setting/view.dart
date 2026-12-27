@@ -42,7 +42,7 @@ class SettingPage extends StatefulWidget {
 }
 
 class _SettingPageState extends State<SettingPage> {
-  late SettingType _type = .privacySetting;
+  late SettingType _type = .styleSetting;
   final RxBool _noAccount = Accounts.account.isEmpty.obs;
   final ValueNotifier<double> _compactProgress = ValueNotifier<double>(0.0);
   late bool _isPortrait;
@@ -124,15 +124,22 @@ class _SettingPageState extends State<SettingPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     theme = Theme.of(context);
-    _isPortrait = MediaQuery.isPortraitOf(context);
+    final Size size = MediaQuery.sizeOf(context);
+    _isPortrait = !GlasmioAdaptivePolicy.shouldUseMasterDetail(size);
   }
 
   @override
   Widget build(BuildContext context) {
     final glasmio = GlasmioColors.of(context);
+    final EdgeInsets viewPad = MediaQuery.viewPaddingOf(context);
+    final Size screenSize = MediaQuery.sizeOf(context);
     final double topInset = MediaQuery.paddingOf(context).top;
     const double headerHeight = 56.0;
     final double totalHeaderHeight = topInset + headerHeight;
+    final double availW =
+        (screenSize.width - viewPad.left - viewPad.right).clamp(280.0, 4096.0);
+    final double sidebarW =
+        GlasmioAdaptivePolicy.masterDetailSidebarWidth(availW);
 
     final Widget body = ViewSafeArea.horizontal(
       child: SettingLayout(
@@ -157,34 +164,82 @@ class _SettingPageState extends State<SettingPage> {
         ),
         overlayContent: Positioned(
           top: topInset + 6.0,
-          left: MediaQuery.viewPaddingOf(context).left + 16.0,
-          right: MediaQuery.viewPaddingOf(context).right + 16.0,
+          left: viewPad.left + 16.0,
+          right: viewPad.right + 16.0,
           child: SizedBox(
             height: GlasmioSpacing.headerButtonSize,
-            child: Row(
-              spacing: 10.0,
-              children: [
-                GlasmioGlassButton.icon(
-                  size: GlasmioSpacing.headerButtonSize,
-                  semanticLabel: '返回',
-                  onTap: () => Navigator.of(context).maybePop(),
-                  child: Icon(
-                    Icons.arrow_back_ios_new_rounded,
-                    size: 18,
-                    color: glasmio.content,
+            child: _isPortrait
+                ? Row(
+                    spacing: 10.0,
+                    children: [
+                      GlasmioGlassButton.icon(
+                        size: GlasmioSpacing.headerButtonSize,
+                        semanticLabel: '返回',
+                        onTap: () => Navigator.of(context).maybePop(),
+                        child: Icon(
+                          Icons.arrow_back_ios_new_rounded,
+                          size: 18,
+                          color: glasmio.content,
+                        ),
+                      ),
+                      Expanded(
+                        child: ValueListenableBuilder<double>(
+                          valueListenable: _compactProgress,
+                          builder: (context, progress, _) =>
+                              GlasmioLargeTitleHeader(
+                                title: '设置',
+                                compactProgress: progress,
+                              ),
+                        ),
+                      ),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      SizedBox(
+                        width: (sidebarW - 16.0).clamp(220.0, 380.0),
+                        child: Row(
+                          spacing: 10.0,
+                          children: [
+                            GlasmioGlassButton.icon(
+                              size: GlasmioSpacing.headerButtonSize,
+                              semanticLabel: '返回',
+                              onTap: () => Navigator.of(context).maybePop(),
+                              child: Icon(
+                                Icons.arrow_back_ios_new_rounded,
+                                size: 18,
+                                color: glasmio.content,
+                              ),
+                            ),
+                            Expanded(
+                              child: ValueListenableBuilder<double>(
+                                valueListenable: _compactProgress,
+                                builder: (context, progress, _) =>
+                                    GlasmioLargeTitleHeader(
+                                      title: '设置',
+                                      compactProgress: progress,
+                                    ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 20.0),
+                      Expanded(
+                        child: Text(
+                          _type.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 20.0,
+                            fontWeight: FontWeight.w500,
+                            letterSpacing: -0.2,
+                            color: glasmio.content,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                Expanded(
-                  child: ValueListenableBuilder<double>(
-                    valueListenable: _compactProgress,
-                    builder: (context, progress, _) => GlasmioLargeTitleHeader(
-                      title: _isPortrait ? '设置' : _type.title,
-                      compactProgress: progress,
-                    ),
-                  ),
-                ),
-              ],
-            ),
           ),
         ),
       ),
@@ -213,11 +268,13 @@ class _SettingPageState extends State<SettingPage> {
     }
   }
 
-  Color? _getTileColor(SettingType type) {
+  Color? _getTileColor(SettingType type, GlasmioColors glasmio) {
     if (_isPortrait) {
       return null;
     } else {
-      return type == _type ? theme.colorScheme.onInverseSurface : null;
+      return type == _type
+          ? glasmio.accent.withValues(alpha: glasmio.isDark ? 0.20 : 0.10)
+          : null;
     }
   }
 
@@ -236,19 +293,27 @@ class _SettingPageState extends State<SettingPage> {
       color: glasmio.tertiaryContent,
     );
 
-    ListTile buildSettingTile(_SettingsModel item) => ListTile(
-      tileColor: _getTileColor(item.type),
-      onTap: () => _toPage(item.type),
-      leading: GlasmioIconBadge(
-        icon: item.icon,
-        color: item.badgeColor,
-      ),
-      title: Text(item.type.title, style: titleStyle),
-      subtitle: item.subtitle == null
-          ? null
-          : Text(item.subtitle!, style: subTitleStyle),
-      trailing: _isPortrait ? chevron : null,
-    );
+    ListTile buildSettingTile(_SettingsModel item) {
+      final bool isSelected = !_isPortrait && item.type == _type;
+      return ListTile(
+        tileColor: _getTileColor(item.type, glasmio),
+        onTap: () => _toPage(item.type),
+        leading: GlasmioIconBadge(
+          icon: item.icon,
+          color: item.badgeColor,
+        ),
+        title: Text(
+          item.type.title,
+          style: isSelected
+              ? titleStyle.copyWith(color: glasmio.accent)
+              : titleStyle,
+        ),
+        subtitle: item.subtitle == null
+            ? null
+            : Text(item.subtitle!, style: subTitleStyle),
+        trailing: _isPortrait ? chevron : null,
+      );
+    }
 
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
