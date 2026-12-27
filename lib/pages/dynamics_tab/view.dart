@@ -53,16 +53,19 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
     final Size screenSize = MediaQuery.sizeOf(context);
     final EdgeInsets viewPad = MediaQuery.viewPaddingOf(context);
     final bool isLandscape = GlasmioAdaptivePolicy.isLandscape(screenSize);
+    final double availWidth =
+        (screenSize.width - viewPad.left - viewPad.right).clamp(280.0, 4096.0);
     final int adaptiveCols = GlasmioAdaptivePolicy.dynamicWaterfallColumns(
-      Size(
-        (screenSize.width - viewPad.left - viewPad.right).clamp(280.0, 4096.0),
-        screenSize.height,
-      ),
+      Size(availWidth, screenSize.height),
     );
     final bool useMultiColumn =
         adaptiveCols > 1 || GlobalData().dynamicsWaterfallFlow;
     final double hPad = useMultiColumn
-        ? GlasmioAdaptivePolicy.horizontalInset(screenSize) * 0.5
+        ? GlasmioAdaptivePolicy.readableHorizontalMargin(
+            availWidth,
+            baseInset: GlasmioAdaptivePolicy.horizontalInset(screenSize),
+            maxContentWidth: GlasmioAdaptivePolicy.multiColumnFeedMaxWidth,
+          )
         : 0.0;
 
     return refreshIndicator(
@@ -113,15 +116,19 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
         response != null && response.isNotEmpty
             ? useMultiColumn
                   ? SliverMasonryGrid(
-                      crossAxisSpacing: 8,
-                      mainAxisSpacing: 4,
+                      crossAxisSpacing: 12,
+                      mainAxisSpacing: 12,
                       gridDelegate: adaptiveCols > 1
                           ? SliverSimpleGridDelegateWithFixedColumns(
                               crossAxisCount: adaptiveCols,
                             )
                           : dynGridDelegate,
                       delegate: SliverChildBuilderDelegate(
-                        (context, index) => _itemBuilder(response, index),
+                        (context, index) => _itemBuilder(
+                          response,
+                          index,
+                          isMultiColumn: true,
+                        ),
                         childCount: response.length,
                       ),
                     )
@@ -138,13 +145,18 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
     };
   }
 
-  Widget _itemBuilder(List<DynamicItemModel> list, int index) {
+  Widget _itemBuilder(
+    List<DynamicItemModel> list,
+    int index, {
+    bool isMultiColumn = false,
+  }) {
     if (index >= list.length - 3) {
       controller.onLoadMore();
     }
     final item = list[index];
     return DynamicPanel(
       item: item,
+      isMultiColumn: isMultiColumn,
       onRemove: (idStr) => controller.onRemove(index, idStr),
       onBlock: () => controller.onBlock(index),
       onUnfold: () => controller.onUnfold(item, index),

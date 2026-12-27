@@ -25,6 +25,7 @@ class DynamicPanel extends StatelessWidget {
   onSetPubSetting;
   final VoidCallback? onEdit;
   final ValueChanged<int>? onSetReplySubject;
+  final bool isMultiColumn;
 
   const DynamicPanel({
     super.key,
@@ -39,6 +40,7 @@ class DynamicPanel extends StatelessWidget {
     this.onSetPubSetting,
     this.onEdit,
     this.onSetReplySubject,
+    this.isMultiColumn = false,
   });
 
   @override
@@ -140,6 +142,24 @@ class DynamicPanel extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: 8),
           child: child,
         ),
+      );
+    }
+    if (isMultiColumn) {
+      return Material(
+        color: glasmio.isDark
+            ? const Color(0xFF16161A)
+            : const Color(0xFFFDFDFF),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: const BorderRadius.all(Radius.circular(16.0)),
+          side: BorderSide(
+            color: glasmio.separator.withValues(
+              alpha: glasmio.isDark ? 0.34 : 0.42,
+            ),
+            width: 0.6,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: child,
       );
     }
     return Column(
