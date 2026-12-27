@@ -11,10 +11,12 @@ class GlasmioProgressiveTopBlur extends SingleChildRenderObjectWidget {
   const GlasmioProgressiveTopBlur({
     super.key,
     required this.blurHeight,
+    this.backgroundColor,
     required super.child,
   });
 
   final double blurHeight;
+  final Color? backgroundColor;
 
   @override
   RenderObject createRenderObject(BuildContext context) {
@@ -23,7 +25,7 @@ class GlasmioProgressiveTopBlur extends SingleChildRenderObjectWidget {
       blurHeight: blurHeight,
       devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
       dark: glasmio.isDark,
-      veilColor: glasmio.groupedBackground,
+      veilColor: backgroundColor ?? glasmio.groupedBackground,
       disableBlur: MediaQuery.disableAnimationsOf(context),
       isTablet: MediaQuery.sizeOf(context).shortestSide >= 600,
     );
@@ -39,7 +41,7 @@ class GlasmioProgressiveTopBlur extends SingleChildRenderObjectWidget {
       ..blurHeight = blurHeight
       ..devicePixelRatio = MediaQuery.devicePixelRatioOf(context)
       ..dark = glasmio.isDark
-      ..veilColor = glasmio.groupedBackground
+      ..veilColor = backgroundColor ?? glasmio.groupedBackground
       ..disableBlur = MediaQuery.disableAnimationsOf(context)
       ..isTablet = MediaQuery.sizeOf(context).shortestSide >= 600;
   }

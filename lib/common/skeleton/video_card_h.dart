@@ -10,58 +10,66 @@ class VideoCardHSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = ColorScheme.of(context).onInverseSurface;
+    const barRadius = BorderRadius.all(Radius.circular(4));
     final child = Padding(
-      padding: const .symmetric(horizontal: Style.safeSpace, vertical: 5),
+      padding: const .symmetric(horizontal: Style.safeSpace, vertical: 6),
       child: Row(
         crossAxisAlignment: .start,
         children: [
           DecoratedBox(
             decoration: BoxDecoration(
               color: color,
-              borderRadius: Style.mdRadius,
+              borderRadius: const BorderRadius.all(Radius.circular(9)),
             ),
-            child: const SizedBox(width: 160, height: 110),
+            child: const SizedBox(width: 148, height: 92),
           ),
           Expanded(
-            child: Padding(
-              padding: const .fromLTRB(10, 4, 6, 4),
-              child: Column(
-                crossAxisAlignment: .start,
-                children: [
-                  Container(
-                    color: color,
-                    width: 200,
-                    height: 13,
-                    margin: const .only(bottom: 5),
-                  ),
-                  Container(
-                    color: color,
-                    width: 150,
-                    height: 13,
-                  ),
-                  const Spacer(),
-                  Container(
-                    color: color,
-                    width: 100,
-                    height: 13,
-                    margin: const .only(bottom: 5),
-                  ),
-                  Row(
-                    spacing: 8,
-                    children: [
-                      Container(
+            child: SizedBox(
+              height: 92,
+              child: Padding(
+                padding: const .fromLTRB(12, 2, 4, 2),
+                child: Column(
+                  crossAxisAlignment: .start,
+                  children: [
+                    DecoratedBox(
+                      decoration: BoxDecoration(
                         color: color,
-                        width: 40,
-                        height: 13,
+                        borderRadius: barRadius,
                       ),
-                      Container(
+                      child: const SizedBox(width: double.infinity, height: 13),
+                    ),
+                    const SizedBox(height: 6),
+                    FractionallySizedBox(
+                      widthFactor: 0.72,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: color,
+                          borderRadius: barRadius,
+                        ),
+                        child: const SizedBox(
+                          width: double.infinity,
+                          height: 13,
+                        ),
+                      ),
+                    ),
+                    const Spacer(),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
                         color: color,
-                        width: 40,
-                        height: 13,
+                        borderRadius: barRadius,
                       ),
-                    ],
-                  ),
-                ],
+                      child: const SizedBox(width: 92, height: 11),
+                    ),
+                    const SizedBox(height: 6),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: color,
+                        borderRadius: barRadius,
+                      ),
+                      child: const SizedBox(width: 118, height: 11),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
