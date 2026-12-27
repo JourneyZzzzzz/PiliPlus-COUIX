@@ -2,7 +2,7 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
-import 'package:PiliPlus/common/widgets/stat/stat.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/models/home/rcmd/result.dart';
 import 'package:PiliPlus/models/model_rec_video_item.dart';
@@ -81,12 +81,13 @@ class VideoCardV extends StatelessWidget {
       cover: videoItem.cover,
       bvid: videoItem.bvid,
     );
-    return Card(
+    return Material(
+      type: MaterialType.transparency,
       child: InkWell(
         onTap: onPushDetail,
         onLongPress: onLongPress,
         onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
-        borderRadius: const .all(.circular(12)),
+        borderRadius: const BorderRadius.all(Radius.circular(12)),
         child: Column(
           crossAxisAlignment: .start,
           children: [
@@ -97,7 +98,7 @@ class VideoCardV extends StatelessWidget {
                   aspectRatio: Style.aspectRatio,
                   child: NetworkImgLayer.adaptive(
                     src: videoItem.cover,
-                    borderRadius: const .vertical(top: .circular(12)),
+                    borderRadius: const BorderRadius.all(Radius.circular(12)),
                   ),
                 ),
                 if (videoItem.duration > 0)
@@ -119,11 +120,21 @@ class VideoCardV extends StatelessWidget {
     );
   }
 
+  static final shortFormat = DateFormat('M月d日');
+  static final longFormat = DateFormat('yy-M-d');
+
   Widget content(BuildContext context) {
-    final theme = Theme.of(context);
+    final glasmio = GlasmioColors.of(context);
+    final String dateText = videoItem is RcmdVideoItemModel
+        ? DateFormatUtils.dateFormat(
+            videoItem.pubdate,
+            short: shortFormat,
+            long: longFormat,
+          )
+        : '';
     return Expanded(
       child: Padding(
-        padding: const .fromLTRB(6, 5, 6, 5),
+        padding: const EdgeInsets.fromLTRB(2, 7, 2, 0),
         child: Column(
           crossAxisAlignment: .start,
           children: [
@@ -132,102 +143,69 @@ class VideoCardV extends StatelessWidget {
                 videoItem.title,
                 maxLines: 2,
                 overflow: .ellipsis,
-                style: const TextStyle(height: 1.38),
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                  height: 1.32,
+                  color: glasmio.content,
+                ),
               ),
             ),
-            videoStat(theme),
             Row(
-              spacing: 2,
               children: [
-                if (videoItem.goto == 'bangumi')
-                  PBadge(
-                    text: videoItem.pgcBadge,
-                    isStack: false,
-                    size: .small,
-                    type: .line_primary,
-                    fontSize: 9,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 3,
+                    vertical: 0.5,
                   ),
-                if (videoItem.rcmdReason != null)
-                  PBadge(
-                    text: videoItem.rcmdReason,
-                    isStack: false,
-                    size: .small,
-                    type: .secondary,
+                  decoration: BoxDecoration(
+                    borderRadius: const BorderRadius.all(Radius.circular(3.5)),
+                    border: Border.all(
+                      color: glasmio.tertiaryContent.withValues(alpha: 0.7),
+                      width: 0.8,
+                    ),
                   ),
-                if (videoItem.goto == 'picture')
-                  const PBadge(
-                    text: '动态',
-                    isStack: false,
-                    size: .small,
-                    type: .line_primary,
-                    fontSize: 9,
+                  child: Text(
+                    'UP',
+                    style: TextStyle(
+                      fontSize: 8.5,
+                      fontWeight: FontWeight.w700,
+                      height: 1.05,
+                      color: glasmio.secondaryContent,
+                    ),
                   ),
-                if (videoItem.isFollowed)
-                  const PBadge(
-                    text: '已关注',
-                    isStack: false,
-                    size: .small,
-                    type: .secondary,
-                  ),
+                ),
+                const SizedBox(width: 4),
                 Expanded(
-                  flex: 1,
                   child: Text(
                     videoItem.owner.name.toString(),
                     maxLines: 1,
                     overflow: .ellipsis,
                     semanticsLabel: 'UP：${videoItem.owner.name}',
                     style: TextStyle(
-                      height: 1.5,
-                      fontSize: theme.textTheme.labelMedium!.fontSize,
-                      color: theme.colorScheme.outline,
+                      fontSize: 12,
+                      height: 1.25,
+                      color: glasmio.secondaryContent,
                     ),
                   ),
                 ),
-                if (videoItem.goto == 'av') const SizedBox(width: 10),
+                if (dateText.isNotEmpty) ...[
+                  const SizedBox(width: 6),
+                  Text(
+                    dateText,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      height: 1.25,
+                      color: glasmio.tertiaryContent,
+                    ),
+                  ),
+                ],
               ],
             ),
           ],
         ),
       ),
-    );
-  }
-
-  static final shortFormat = DateFormat('M-d');
-  static final longFormat = DateFormat('yy-M-d');
-
-  Widget videoStat(ThemeData theme) {
-    return Row(
-      children: [
-        StatWidget(
-          type: .play,
-          value: videoItem.stat.view,
-        ),
-        if (videoItem.goto != 'picture') ...[
-          const SizedBox(width: 4),
-          StatWidget(
-            type: .danmaku,
-            value: videoItem.stat.danmu,
-          ),
-        ],
-        if (videoItem is RcmdVideoItemModel) ...[
-          const Spacer(),
-          Text.rich(
-            maxLines: 1,
-            TextSpan(
-              style: TextStyle(
-                fontSize: theme.textTheme.labelSmall!.fontSize,
-                color: theme.colorScheme.outline.withValues(alpha: 0.8),
-              ),
-              text: DateFormatUtils.dateFormat(
-                videoItem.pubdate,
-                short: shortFormat,
-                long: longFormat,
-              ),
-            ),
-          ),
-          const SizedBox(width: 2),
-        ],
-      ],
     );
   }
 }

@@ -85,7 +85,7 @@ class DynamicPanel extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
               child: authorWidget,
             ),
             if (item.modules.moduleDispute case final moduleDispute?)
@@ -142,22 +142,21 @@ class DynamicPanel extends StatelessWidget {
         ),
       );
     }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12.0, 0.0, 12.0, 10.0),
-      child: Material(
-        color: glasmio.elevatedBackground,
-        shape: RoundedSuperellipseBorder(
-          borderRadius: const BorderRadius.all(Radius.circular(20.0)),
-          side: BorderSide(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        child,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16.0),
+          child: Divider(
+            height: 0.5,
+            thickness: 0.5,
             color: glasmio.separator.withValues(
-              alpha: glasmio.isDark ? 0.50 : 0.30,
+              alpha: glasmio.isDark ? 0.36 : 0.28,
             ),
-            width: 0.5,
           ),
         ),
-        clipBehavior: Clip.antiAlias,
-        child: child,
-      ),
+      ],
     );
   }
 

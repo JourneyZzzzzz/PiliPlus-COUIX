@@ -74,7 +74,7 @@ class FloatingNavigationBar extends StatefulWidget {
 
 class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     with SingleTickerProviderStateMixin {
-  static const double _kBarHeight = GlasmioSpacing.bottomBarHeight;
+  static const double _kBarHeight = 54.0;
   static const double _kSearchGap = 12.0;
   static const double _kInnerHPad = 5.0;
   static const double _kInnerVPad = 4.0;
@@ -495,10 +495,10 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     final double restingH = _kBarHeight - _kRestingLensVPad * 2;
     final double velStretchX = 1.0 + vel.abs() * 0.16;
     final double velSquashY = 1.0 - vel.abs() * 0.10;
-    // Glasmio navigation-drag.gif: lifted droplet visibly overhangs above & below
-    // the 60dp bar (~70dp tall) like a 3D crystal water bubble.
-    final double lensW = (restingW + 16.0 * lift) * velStretchX;
-    final double lensH = (restingH + 18.0 * lift) * velSquashY;
+    // iOS 26/27 crystal water droplet overhangs prominently above & below
+    // the sleek 54dp icon-only bar during press/drag.
+    final double lensW = (restingW + 22.0 * lift) * velStretchX;
+    final double lensH = (restingH + 22.0 * lift) * velSquashY;
 
     final double collapseT = reduced
         ? (widget.collapsed ? 1.0 : 0.0)
@@ -679,7 +679,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
                                 ),
                                 color: dark
                                     ? Colors.white.withValues(alpha: 0.13)
-                                    : Colors.black.withValues(alpha: 0.065),
+                                    : Colors.black.withValues(alpha: 0.055),
                                 border: Border.all(
                                   color: dark
                                       ? Colors.white.withValues(alpha: 0.08)
@@ -851,47 +851,26 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     required GlasmioColors glasmio,
     required bool reduced,
   }) {
-    final theme = Theme.of(context);
     final Color color = active
         ? glasmio.content
-        : glasmio.content.withValues(alpha: glasmio.isDark ? 0.64 : 0.72);
+        : glasmio.content.withValues(alpha: glasmio.isDark ? 0.68 : 0.78);
 
     return Semantics(
       button: true,
       selected: selected,
       label: item.tooltip ?? item.label,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          AnimatedScale(
-            duration: reduced
-                ? Duration.zero
-                : const Duration(milliseconds: 180),
-            curve: Curves.easeOutCubic,
-            scale: active && !reduced ? 1.06 : 1.0,
-            child: IconTheme(
-              data: IconThemeData(size: 23.0, color: color),
-              child: active ? (item.selectedIcon ?? item.icon) : item.icon,
-            ),
+      child: Center(
+        child: AnimatedScale(
+          duration: reduced
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          scale: active && !reduced ? 1.07 : 1.0,
+          child: IconTheme(
+            data: IconThemeData(size: 25.0, color: color),
+            child: active ? (item.selectedIcon ?? item.icon) : item.icon,
           ),
-          const SizedBox(height: 2.0),
-          ExcludeSemantics(
-            child: MediaQuery.withClampedTextScaling(
-              maxScaleFactor: 1.25,
-              child: Text(
-                item.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontSize: 10.5,
-                  height: 1.15,
-                  color: color,
-                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                ),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

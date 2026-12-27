@@ -242,12 +242,13 @@ void main() {
     float extent = max(min(opticalSize.x, opticalSize.y), 24.0);
     float refractScale = clamp(uOpticalParams.w, 0.0, 1.0) * saddle;
 
-    // 1. Inner circular-lens refraction on main optical buffer (NavigationGlassGeometry.kt).
-    float innerH = mix(min(extent * 0.27, 17.5), min(extent * 0.32, 19.0), clearFrac);
-    float innerA = mix(min(extent * 0.42, 27.0), min(extent * 0.48, 30.0), clearFrac) * refractScale;
+    // 1. Inner circular-lens refraction on main optical buffer:
+    //    crisp interior clarity with strong curved-bevel Snell displacement & prism rim.
+    float innerH = mix(min(extent * 0.29, 18.0), min(extent * 0.33, 20.0), clearFrac);
+    float innerA = mix(min(extent * 0.45, 28.0), min(extent * 0.50, 31.0), clearFrac) * refractScale;
     float dIn = nativeGlassDisplacement(sd, 1.0 / max(innerH, 1.0), innerA);
     vec2 innerPos = p - n * dIn;
-    vec2 prismDelta = n * (dIn * mix(0.032, 0.052, clearFrac));
+    vec2 prismDelta = n * (dIn * mix(0.048, 0.072, clearFrac));
     vec3 color = sampleSpectralMain(innerPos, prismDelta);
 
     // 2. Original-coordinate blur-fill stage (docs/native-materials.md & NavigationGlassFilter.kt):
@@ -327,11 +328,11 @@ void main() {
     float grazingBias = mix(-0.14, -0.30, dark);
     color *= 1.0 + (grazingBias * grazingMask) * (3.0 - 2.0 * color);
 
-    // Subtle full-perimeter Fresnel hair-contour in light mode so circular glass buttons
-    // remain crisp even over uniform #F2F2F6 surfaces (matching Glasmio controls.webp).
+    // Subtle full-perimeter Fresnel hair-contour in light mode so glass pills
+    // stay razor-sharp even over uniform #F2F2F6 / white surfaces.
     if (dark < 0.5) {
-        float rimContour = nativeHighlightStrip(depth, 0.65, 0.55, aa);
-        color *= 1.0 - rimContour * 0.055 * (1.0 - dark);
+        float rimContour = nativeHighlightStrip(depth, 0.72, 0.50, aa);
+        color *= 1.0 - rimContour * 0.095 * (1.0 - dark);
     }
 
     // 7. Upper CASDF NativeVibrantColorMatrix specular highlight (top-left key + bottom-right fill).

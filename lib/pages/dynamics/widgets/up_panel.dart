@@ -40,6 +40,24 @@ class _UpPanelState extends State<UpPanel> {
     final upData = widget.upData;
     final upList = upData.upList;
     final liveList = upData.liveUsers?.items;
+    if (isTop) {
+      return CustomScrollView(
+        scrollDirection: .horizontal,
+        physics: const AlwaysScrollableScrollPhysics(),
+        controller: controller.scrollController,
+        slivers: [
+          const SliverToBoxAdapter(child: SizedBox(width: 10)),
+          if (upList != null && upList.isNotEmpty)
+            SliverList.builder(
+              itemCount: upList.length,
+              itemBuilder: (context, index) {
+                return upItemBuild(theme, upList[index]);
+              },
+            ),
+          const SliverToBoxAdapter(child: SizedBox(width: 10)),
+        ],
+      );
+    }
     return CustomScrollView(
       scrollDirection: isTop ? .horizontal : .vertical,
       physics: const AlwaysScrollableScrollPhysics(),
@@ -149,7 +167,11 @@ class _UpPanelState extends State<UpPanel> {
 
   void _onSelect(UpItem item) {
     item.hasUpdate = false;
-    controller.onSelectUp(item.mid);
+    if (isTop && item.mid != -1 && controller.currentMid == item.mid) {
+      controller.onSelectUp(-1);
+    } else {
+      controller.onSelectUp(item.mid);
+    }
     setState(() {});
   }
 
@@ -197,8 +219,8 @@ class _UpPanelState extends State<UpPanel> {
           ),
         ),
         child: NetworkImgLayer(
-          width: 36,
-          height: 36,
+          width: isTop ? 48 : 36,
+          height: isTop ? 48 : 36,
           src: item.face,
           type: .avatar,
         ),
@@ -262,8 +284,8 @@ class _UpPanelState extends State<UpPanel> {
     }
 
     return SizedBox(
-      height: 80,
-      width: isTop ? 70 : null,
+      height: isTop ? 86 : 80,
+      width: isTop ? 74 : null,
       child: InkWell(
         borderRadius: const BorderRadius.all(Radius.circular(14.0)),
         onTap: () {
@@ -274,7 +296,6 @@ class _UpPanelState extends State<UpPanel> {
             _onSelect(item);
           }
         },
-        // onDoubleTap: isLive ? () => _onSelect(data) : null,
         onLongPress: !isAll ? toMemberPage : null,
         onSecondaryTap: !isAll && !PlatformUtils.isMobile ? toMemberPage : null,
         child: Opacity(
@@ -288,17 +309,17 @@ class _UpPanelState extends State<UpPanel> {
               Padding(
                 padding: const .symmetric(horizontal: 4),
                 child: Text(
-                  isTop ? '${item.uname}\n' : item.uname!,
-                  maxLines: 2,
+                  item.uname ?? '',
+                  maxLines: isTop ? 1 : 2,
                   textAlign: .center,
                   overflow: .ellipsis,
                   style: TextStyle(
                     color: isSelected
                         ? glasmio.accent
-                        : glasmio.secondaryContent,
+                        : glasmio.content.withValues(alpha: 0.84),
                     fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                    height: 1.12,
-                    fontSize: 11.5,
+                    height: 1.15,
+                    fontSize: 12.0,
                   ),
                 ),
               ),

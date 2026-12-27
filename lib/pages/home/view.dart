@@ -263,10 +263,10 @@ class _HomePageState extends CommonPageState<HomePage>
           GlasmioPopUpMenu(
             key: _menuKey,
             visible: _menuOpen,
-            anchorTop: topInset + 54.0,
+            anchorTop: topInset + 4.0,
             anchorLeft: 16.0,
-            width: 204.0,
-            itemHeight: 44.0,
+            width: 212.0,
+            itemHeight: 46.0,
             onProgressChanged: (v) => _menuProgress.value = v,
             items: [
               for (int i = 0; i < _homeController.tabs.length; i++)
@@ -332,23 +332,24 @@ class _HomePageState extends CommonPageState<HomePage>
               )
             : null,
         trailing: showRightControls
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  msgBadge(_mainController),
-                  const SizedBox(width: 8.0),
-                  userAvatar(
-                    colorScheme: _colorScheme,
-                    mainController: _mainController,
-                  ),
-                ],
+            ? userAvatar(
+                colorScheme: _colorScheme,
+                mainController: _mainController,
               )
             : null,
       );
     }
 
     if (_menuOpen) {
-      return buildHeaderRow(1.0);
+      return Align(
+        alignment: Alignment.centerRight,
+        child: showRightControls
+            ? userAvatar(
+                colorScheme: _colorScheme,
+                mainController: _mainController,
+              )
+            : const SizedBox.shrink(),
+      );
     }
 
     if (_homeController.hideTopBar) {
@@ -393,7 +394,7 @@ Widget userAvatar({
       () {
         if (mainController.accountService.isLogin.value) {
           return GlasmioGlassButton.icon(
-            size: 40.0,
+            size: 42.0,
             semanticLabel: '我的',
             onTap: mainController.toMinePage,
             child: Stack(
@@ -402,8 +403,8 @@ Widget userAvatar({
               children: [
                 NetworkImgLayer(
                   type: .avatar,
-                  width: 32,
-                  height: 32,
+                  width: 34,
+                  height: 34,
                   src: mainController.accountService.face.value,
                 ),
                 Positioned(

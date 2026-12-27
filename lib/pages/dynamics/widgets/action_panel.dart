@@ -17,143 +17,159 @@ class ActionPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final glasmio = GlasmioColors.of(context);
+    final bool dark = glasmio.isDark;
     final primary = glasmio.accent;
     final outline = glasmio.secondaryContent;
     final moduleStat = item.modules.moduleStat!;
     final forward = moduleStat.forward!;
     final comment = moduleStat.comment!;
     final like = moduleStat.like!;
-    final btnStyle = TextButton.styleFrom(
-      tapTargetSize: .shrinkWrap,
-      minimumSize: const Size(0, 38),
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      foregroundColor: outline,
-      shape: const StadiumBorder(),
-      textStyle: const TextStyle(
-        fontSize: 12.5,
-        fontWeight: FontWeight.w500,
-        fontFeatures: [FontFeature.tabularFigures()],
-      ),
-    );
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(
-          top: BorderSide(
-            color: glasmio.separator.withValues(alpha: 0.32),
-            width: 0.5,
+
+    final Color pillFill = dark
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.white.withValues(alpha: 0.56);
+    final Color pillBorder = dark
+        ? Colors.white.withValues(alpha: 0.14)
+        : Colors.black.withValues(alpha: 0.08);
+
+    Widget buildGlassPill({
+      required VoidCallback onTap,
+      required Widget icon,
+      required Widget label,
+      bool active = false,
+    }) {
+      return Expanded(
+        child: Material(
+          color: active
+              ? primary.withValues(alpha: dark ? 0.20 : 0.11)
+              : pillFill,
+          shape: StadiumBorder(
+            side: BorderSide(
+              color: active ? primary.withValues(alpha: 0.30) : pillBorder,
+              width: 0.65,
+            ),
           ),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        child: Row(
-      mainAxisAlignment: MainAxisAlignment.spaceAround,
-      children: [
-        Expanded(
-          child: Builder(
-            builder: (context) {
-              return TextButton.icon(
-                onPressed: () => showModalBottomSheet(
-                  context: context,
-                  isScrollControlled: true,
-                  useSafeArea: true,
-                  builder: (_) => RepostPanel(
-                    item: item,
-                    onSuccess: () {
-                      int count = forward.count ?? 0;
-                      forward.count = count + 1;
-                      if (context.mounted) {
-                        (context as Element?)?.markNeedsBuild();
-                      }
-                    },
-                    replyInfo: item.basic?.replyInfo,
-                    mentionItem: item.modules.moduleAuthor?.mentionItem,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: SizedBox(
+              height: 36.0,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                spacing: 6.0,
+                children: [
+                  icon,
+                  DefaultTextStyle(
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: active ? primary : outline,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                    child: label,
                   ),
-                ),
-                icon: Icon(
-                  FontAwesomeIcons.shareFromSquare,
-                  size: 16,
-                  color: outline,
-                  semanticLabel: "转发",
-                ),
-                style: btnStyle,
-                label: Text(
-                  forward.count != null
-                      ? NumUtils.numFormat(forward.count)
-                      : '转发',
-                ),
-              );
-            },
+                ],
+              ),
+            ),
           ),
         ),
-        Expanded(
-          child: TextButton.icon(
-            onPressed: () => PageUtils.pushDynDetail(
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16.0, 8.0, 16.0, 14.0),
+      child: Row(
+        spacing: 8.0,
+        children: [
+          Builder(
+            builder: (context) => buildGlassPill(
+              onTap: () => showModalBottomSheet(
+                context: context,
+                isScrollControlled: true,
+                useSafeArea: true,
+                builder: (_) => RepostPanel(
+                  item: item,
+                  onSuccess: () {
+                    int count = forward.count ?? 0;
+                    forward.count = count + 1;
+                    if (context.mounted) {
+                      (context as Element?)?.markNeedsBuild();
+                    }
+                  },
+                  replyInfo: item.basic?.replyInfo,
+                  mentionItem: item.modules.moduleAuthor?.mentionItem,
+                ),
+              ),
+              icon: Icon(
+                FontAwesomeIcons.shareFromSquare,
+                size: 14,
+                color: outline,
+                semanticLabel: "转发",
+              ),
+              label: Text(
+                forward.count != null
+                    ? NumUtils.numFormat(forward.count)
+                    : '转发',
+              ),
+            ),
+          ),
+          buildGlassPill(
+            onTap: () => PageUtils.pushDynDetail(
               item,
               isPush: true,
               viewComment: true,
             ),
             icon: Icon(
               FontAwesomeIcons.comment,
-              size: 16,
+              size: 14,
               color: outline,
               semanticLabel: "评论",
             ),
-            style: btnStyle,
             label: Text(
-              comment.count != null ? NumUtils.numFormat(comment.count) : '评论',
+              comment.count != null
+                  ? NumUtils.numFormat(comment.count)
+                  : '评论',
             ),
           ),
-        ),
-        Expanded(
-          child: Builder(
+          Builder(
             builder: (context) {
-              final IconData icon;
-              final Color color;
-              final String label;
-              if (like.status ?? false) {
-                icon = FontAwesomeIcons.solidThumbsUp;
-                color = primary;
-                label = '已赞';
-              } else {
-                icon = FontAwesomeIcons.thumbsUp;
-                color = outline;
-                label = '点赞';
-              }
-              final likeIcon = Icon(
-                icon,
-                size: 16,
-                color: color,
-                semanticLabel: label,
-              );
-              return TextButton.icon(
-                onPressed: () => RequestUtils.onLikeDynamic(
+              final bool isLiked = like.status ?? false;
+              final Color color = isLiked ? primary : outline;
+              return buildGlassPill(
+                active: isLiked,
+                onTap: () => RequestUtils.onLikeDynamic(
                   item,
-                  likeIcon.color == primary,
+                  isLiked,
                   () {
                     if (context.mounted) {
                       (context as Element?)?.markNeedsBuild();
                     }
                   },
                 ),
-                icon: likeIcon,
-                style: btnStyle,
+                icon: Icon(
+                  isLiked
+                      ? FontAwesomeIcons.solidThumbsUp
+                      : FontAwesomeIcons.thumbsUp,
+                  size: 14,
+                  color: color,
+                  semanticLabel: isLiked ? '已赞' : '点赞',
+                ),
                 label: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 400),
+                  duration: const Duration(milliseconds: 280),
                   transitionBuilder: (child, animation) =>
                       ScaleTransition(scale: animation, child: child),
                   child: Text(
-                    like.count != null ? NumUtils.numFormat(like.count) : '点赞',
+                    like.count != null
+                        ? NumUtils.numFormat(like.count)
+                        : '点赞',
                     key: ValueKey<int?>(like.count),
-                    style: TextStyle(color: like.status! ? primary : outline),
+                    style: TextStyle(color: color),
                   ),
                 ),
               );
             },
           ),
-        ),
-      ],
-        ),
+        ],
       ),
     );
   }

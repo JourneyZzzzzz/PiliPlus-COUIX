@@ -149,7 +149,7 @@ void main() {
 
     float dark = clamp(uDark, 0.0, 1.0);
     float dpr = max(uDpr, 1.0);
-    float aa = max((abs(n.x) + abs(n.y)) / dpr, 0.35);
+    float aa = max(1.0 / dpr, 0.25);
     float coverage = clamp(0.5 - sd / aa, 0.0, 1.0);
 
     // Clean airy drop shadow under the floating crystal droplet.
@@ -169,40 +169,41 @@ void main() {
 
     float depth = max(-sd, 0.0);
 
-    // 1. Crystal-clear center optical magnification (16% zoom).
-    float magnify = 1.0 + 0.16 * lift;
+    // 1. Crystal-clear center optical magnification (18% zoom, zero fog).
+    float magnify = 1.0 + 0.18 * lift;
     vec2 magnifiedPos = uLensCenter + (p - uLensCenter) / magnify;
 
-    // 2. Fold-free monotonic convex water-droplet bevel:
-    //    H=14dp, p=1.65, A=7.8dp -> max slope 1.65*7.8/14 = 0.92 < 1.0 (zero double-rim folding!).
-    float innerH = 14.0;
+    // 2. Fold-free monotonic convex water-droplet bevel matching iOS 26/27:
+    //    H=16.5dp, p=1.55, A=10.2dp -> max slope 1.55*10.2/16.5 = 0.958 < 1.0
+    //    (dramatic curved rim refraction with zero double-rim folding).
+    float innerH = 16.5;
     float u = clamp(depth / innerH, 0.0, 1.0);
-    float bevel = pow(1.0 - u, 1.65);
-    float dIn = 7.8 * bevel * lift;
+    float bevel = pow(1.0 - u, 1.55);
+    float dIn = 10.2 * bevel * lift;
     vec2 refractedPos = magnifiedPos - n * dIn;
 
-    // 3. Delicate 7-band chromatic rainbow shimmer strictly along the curved bubble lip.
-    vec2 aberDelta = n * ((2.6 + abs(uVelocity) * 1.6) * bevel * bevel * lift);
+    // 3. Vivid 7-band chromatic rainbow dispersion strictly along the curved bubble lip.
+    vec2 aberDelta = n * ((4.8 + abs(uVelocity) * 2.4) * bevel * bevel * lift);
     vec4 sampled = sampleSpectral(refractedPos, aberDelta);
     vec3 color = sampled.rgb;
 
-    // Clean luminous crystal clarity inside the droplet (no double-saturated mud!).
+    // Crystal clarity inside the droplet (vivid optical sheen, no milky veil).
     float lum = dot(color, vec3(0.2126, 0.7152, 0.0722));
-    color = clamp(vec3(lum) + (color - vec3(lum)) * (1.0 + 0.06 * lift), 0.0, 1.0);
-    color = mix(color, vec3(1.0), mix(0.06, 0.02, dark) * lift);
+    color = clamp(vec3(lum) + (color - vec3(lum)) * (1.0 + 0.12 * lift), 0.0, 1.0);
+    color = mix(color, vec3(1.0), mix(0.03, 0.015, dark) * lift);
 
-    // 4. Clean luminous crystal caustic on upper-left bevel + subtle airy depth on lower-right.
-    float innerRingBand = smoothstep(0.6, 2.2, depth) * (1.0 - smoothstep(2.6, 6.2, depth));
+    // 4. Clean luminous crystal caustic on upper-left bevel + subtle depth on lower-right.
+    float innerRingBand = smoothstep(0.5, 2.0, depth) * (1.0 - smoothstep(2.4, 6.4, depth));
     vec2 topLight = normalize(vec2(-0.42, -0.91));
     float align = dot(n, topLight);
     float shadowSide = clamp(-align, 0.0, 1.0);
-    color *= 1.0 - innerRingBand * mix(0.05, 0.10, dark) * shadowSide * lift;
-    color = mix(color, vec3(1.0), innerRingBand * max(align, 0.0) * mix(0.32, 0.24, dark) * lift);
+    color *= 1.0 - innerRingBand * mix(0.07, 0.12, dark) * shadowSide * lift;
+    color = mix(color, vec3(1.0), innerRingBand * max(align, 0.0) * mix(0.40, 0.28, dark) * lift);
 
-    // Crisp hairline exterior glass edge (visible on light & dark backgrounds).
-    float outerEdge = nativeHighlightStrip(depth, 0.80, 0.45, aa);
-    vec3 edgeColor = mix(vec3(0.52, 0.54, 0.60), vec3(1.0), dark);
-    color = mix(color, edgeColor, outerEdge * mix(0.24, 0.26, dark) * lift);
+    // Razor-sharp hairline exterior glass contour.
+    float outerEdge = nativeHighlightStrip(depth, 0.85, 0.40, aa);
+    vec3 edgeColor = mix(vec3(0.46, 0.48, 0.54), vec3(1.0), dark);
+    color = mix(color, edgeColor, outerEdge * mix(0.32, 0.30, dark) * lift);
 
     // 5. Authentic Glasmio ClearHighlight vibrant double specular arc (top-left + bottom-right).
     float specDepth = max(depth - 0.30, 0.0);

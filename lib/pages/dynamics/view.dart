@@ -36,14 +36,62 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
     super.dispose();
   }
 
-  Widget _createDynamicBtn(GlasmioColors glasmio) => GlasmioGlassButton.icon(
-    size: GlasmioSpacing.headerButtonSize,
-    semanticLabel: '发布动态',
-    onTap: () => CreateDynPanel.onCreateDyn(context),
-    child: Icon(
-      Icons.add_rounded,
-      size: 22,
-      color: glasmio.content,
+  Widget _createDynamicBtn(GlasmioColors glasmio) => DecoratedBox(
+    decoration: BoxDecoration(
+      borderRadius: const BorderRadius.all(Radius.circular(22.0)),
+      boxShadow: [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: glasmio.isDark ? 0.28 : 0.05),
+          blurRadius: 12.0,
+          spreadRadius: -2.0,
+          offset: const Offset(0.0, 3.0),
+        ),
+      ],
+    ),
+    child: SizedBox(
+      height: GlasmioSpacing.headerButtonSize,
+      child: GlasmioSurface(
+        cornerRadius: 22.0,
+        material: GlasmioMaterialPreset.regularSmall,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4.0),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                iconSize: 21,
+                padding: const EdgeInsets.all(6),
+                constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                style: const ButtonStyle(tapTargetSize: .shrinkWrap),
+                tooltip: '全部动态 / 刷新',
+                onPressed: () {
+                  if (_dynamicsController.currentMid != -1) {
+                    _dynamicsController.onSelectUp(-1);
+                  } else {
+                    _dynamicsController.animateToTop();
+                  }
+                },
+                icon: Icon(
+                  Icons.format_list_bulleted_rounded,
+                  color: glasmio.content,
+                ),
+              ),
+              IconButton(
+                iconSize: 22,
+                padding: const EdgeInsets.all(6),
+                constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                style: const ButtonStyle(tapTargetSize: .shrinkWrap),
+                tooltip: '发布动态',
+                onPressed: () => CreateDynPanel.onCreateDyn(context),
+                icon: Icon(
+                  Icons.filter_list_rounded,
+                  color: glasmio.content,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     ),
   );
 
@@ -87,22 +135,37 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
     );
 
     if (isTop) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(12.0, 6.0, 12.0, 8.0),
-        child: Material(
-          color: glasmio.elevatedBackground,
-          shape: RoundedSuperellipseBorder(
-            borderRadius: const BorderRadius.all(Radius.circular(22.0)),
-            side: BorderSide(
-              color: glasmio.separator.withValues(
-                alpha: glasmio.isDark ? 0.50 : 0.32,
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16.0, 2.0, 16.0, 2.0),
+            child: Text(
+              '最常访问',
+              style: TextStyle(
+                fontSize: 13.0,
+                fontWeight: FontWeight.w500,
+                color: glasmio.secondaryContent,
               ),
-              width: 0.5,
             ),
           ),
-          clipBehavior: Clip.antiAlias,
-          child: scrollArea,
-        ),
+          SizedBox(
+            height: 88,
+            child: NotificationListener<ScrollEndNotification>(
+              onNotification: (notification) {
+                final metrics = notification.metrics;
+                if (metrics.pixels >= metrics.maxScrollExtent - 300) {
+                  _dynamicsController.onLoadMore();
+                }
+                return false;
+              },
+              child: Obx(
+                () => _buildUpPanel(_dynamicsController.loadingState.value),
+              ),
+            ),
+          ),
+        ],
       );
     }
 

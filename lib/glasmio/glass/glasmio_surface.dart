@@ -492,7 +492,7 @@ class _BackdropCaptureResult {
 
 class _GlasmioSurfaceLayer extends OffsetLayer {
   static const double _kBackdropPadding = 44.0;
-  static const double _kLensSnapshotPadding = 26.0;
+  static const double _kLensSnapshotPadding = 32.0;
 
   RenderBox? _ownerRenderBox;
   set ownerRenderBox(RenderBox? value) => _ownerRenderBox = value;
@@ -686,7 +686,7 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
         _lens.lift > 0.005 &&
         _lens.width > 2.0 &&
         _lens.height > 2.0) {
-      final ui.Image? barSnapshot = _captureContentForLens(barPicture);
+      final _LensSnapshot? barSnapshot = _captureContentForLens(barPicture);
       if (barSnapshot != null) {
         try {
           final ui.Picture lensPicture = _recordLensPicture(
@@ -697,7 +697,7 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
           _lastLensPicture = lensPicture;
           builder.addPicture(Offset.zero, lensPicture);
         } finally {
-          barSnapshot.dispose();
+          barSnapshot.image.dispose();
         }
       }
     } else {
@@ -767,9 +767,11 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
       );
     }
 
-    // Native Glasmio capture scale (docs/native-materials.md): 0.5x on small
-    // controls, clamped to keep mip-equivalent blur crisp & lightweight.
-    final double sampleScale = (_devicePixelRatio * 0.42).clamp(0.85, 1.25);
+    // High-clarity small controls keep crisp text legibility through thin glass;
+    // heavier blurred menus stay lightweight at 0.5x DPR.
+    final double sampleScale = _recipe.mainBlurSigma <= 1.5
+        ? (_devicePixelRatio * 0.68).clamp(1.6, 2.6)
+        : (_devicePixelRatio * 0.50).clamp(1.2, 1.85);
     final GlasmioDualBackdropImages? captured = controller.captureDualBackdrop(
       logicalRect: captureRect,
       sampleScale: sampleScale,
@@ -902,29 +904,74 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
     return recorder.endRecording();
   }
 
-  ui.Image? _captureContentForLens(ui.Picture? barGlassPicture) {
+  _LensSnapshot? _captureContentForLens(ui.Picture? barGlassPicture) {
     const double pad = _kLensSnapshotPadding;
-    final double scale = _devicePixelRatio.clamp(1.0, 2.0);
     final double snapW = _size.width + pad * 2.0;
     final double snapH = _size.height + pad * 2.0;
+    // Full high-DPI snapshot (capped to 2048px) eliminates jagged aliasing when
+    // the crystal droplet magnifies by 1.18x on 3x-4x DPR screens.
+    final double maxScale = (2048.0 / (snapW > snapH ? snapW : snapH)).clamp(
+      1.0,
+      3.5,
+    );
+    final double scale = _devicePixelRatio.clamp(2.0, maxScale);
     final int imgW = (snapW * scale).ceil().clamp(1, 2048);
     final int imgH = (snapH * scale).ceil().clamp(1, 2048);
+    final Size actualLogicalSize = Size(imgW / scale, imgH / scale);
 
     ui.Picture? backdropFillPicture;
     ui.Image? rawOverhangBg;
-    final cachedRect = _cachedCaptureRect;
     final controller = _controller;
-    if (cachedRect != null && controller != null && controller.isAvailable) {
-      rawOverhangBg = controller.captureRawBackdrop(
-        logicalRect: cachedRect,
-        sampleScale: (_devicePixelRatio * 0.42).clamp(0.85, 1.25),
-        surfaceColor: _surfaceColor,
-      );
+    final owner = _ownerRenderBox;
+    Rect? rawCaptureRect;
+    Offset rawCaptureOrigin = Offset.zero;
+    double rawScale = (_devicePixelRatio * 0.80).clamp(2.0, 3.2);
+    if (controller != null && owner != null && controller.isAvailable) {
+      final Rect? surfaceRect = controller.rectInBackdrop(owner, _size);
+      final Size hostSize = controller.backdropSize;
+      if (surfaceRect != null &&
+          !surfaceRect.isEmpty &&
+          hostSize.width > 1.0 &&
+          hostSize.height > 1.0) {
+        final Rect desired = surfaceRect.inflate(pad + 6.0);
+        rawCaptureRect = Rect.fromLTRB(
+          desired.left.clamp(0.0, hostSize.width),
+          desired.top.clamp(0.0, hostSize.height),
+          desired.right.clamp(0.0, hostSize.width),
+          desired.bottom.clamp(0.0, hostSize.height),
+        );
+        if (rawCaptureRect.width > 1.0 && rawCaptureRect.height > 1.0) {
+          rawCaptureOrigin = surfaceRect.topLeft - rawCaptureRect.topLeft;
+          final double maxRaw = (2048.0 /
+                  (rawCaptureRect.width > rawCaptureRect.height
+                      ? rawCaptureRect.width
+                      : rawCaptureRect.height))
+              .clamp(1.0, 3.2);
+          rawScale = rawScale.clamp(1.5, maxRaw);
+          rawOverhangBg = controller.captureRawBackdrop(
+            logicalRect: rawCaptureRect,
+            sampleScale: rawScale,
+            surfaceColor: _surfaceColor,
+          );
+        }
+      }
     }
+
     final ui.Image? bgImage = rawOverhangBg ?? _cachedBackdropImages?.mainBlur;
-    if (bgImage != null && cachedRect != null) {
-      final Size bgLogical = _cachedBackdropImages?.capturedLogicalSize ??
-          cachedRect.size;
+    if (bgImage != null) {
+      final double bgW = rawOverhangBg != null
+          ? rawOverhangBg.width / rawScale
+          : (_cachedBackdropImages?.capturedLogicalSize.width ??
+              _cachedCaptureRect?.width ??
+              snapW);
+      final double bgH = rawOverhangBg != null
+          ? rawOverhangBg.height / rawScale
+          : (_cachedBackdropImages?.capturedLogicalSize.height ??
+              _cachedCaptureRect?.height ??
+              snapH);
+      final Offset origin = rawOverhangBg != null
+          ? rawCaptureOrigin
+          : _cachedCaptureOrigin;
       final bgRecorder = ui.PictureRecorder();
       Canvas(bgRecorder).drawImageRect(
         bgImage,
@@ -935,12 +982,12 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
           bgImage.height.toDouble(),
         ),
         Rect.fromLTWH(
-          -_cachedCaptureOrigin.dx,
-          -_cachedCaptureOrigin.dy,
-          bgLogical.width,
-          bgLogical.height,
+          -origin.dx,
+          -origin.dy,
+          bgW,
+          bgH,
         ),
-        Paint()..filterQuality = FilterQuality.low,
+        Paint()..filterQuality = FilterQuality.high,
       );
       backdropFillPicture = bgRecorder.endRecording();
     }
@@ -958,7 +1005,9 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
     if (backdropFillPicture != null) {
       snapBuilder.addPicture(Offset.zero, backdropFillPicture);
     }
-    if (barGlassPicture != null) {
+    // Keep the lifted droplet crystal-clear over raw unblurred backdrop + icons;
+    // only fall back to barGlassPicture if no raw backdrop was captured.
+    if (rawOverhangBg == null && barGlassPicture != null) {
       snapBuilder.addPicture(Offset.zero, barGlassPicture);
     }
     addChildrenToScene(snapBuilder);
@@ -966,7 +1015,10 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
 
     final ui.Scene scene = snapBuilder.build();
     try {
-      return scene.toImageSync(imgW, imgH);
+      return _LensSnapshot(
+        image: scene.toImageSync(imgW, imgH),
+        logicalSize: actualLogicalSize,
+      );
     } catch (_) {
       return null;
     } finally {
@@ -978,11 +1030,11 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
 
   ui.Picture _recordLensPicture(
     ui.FragmentProgram program,
-    ui.Image barSnapshot,
+    _LensSnapshot barSnapshot,
   ) {
     const double pad = _kLensSnapshotPadding;
-    final double snapW = _size.width + pad * 2.0;
-    final double snapH = _size.height + pad * 2.0;
+    final double snapW = barSnapshot.logicalSize.width;
+    final double snapH = barSnapshot.logicalSize.height;
 
     final ui.FragmentShader shader = program.fragmentShader()
       ..setFloat(0, -pad)
@@ -997,7 +1049,7 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
       ..setFloat(9, _dark ? 1.0 : 0.0)
       ..setFloat(10, _devicePixelRatio)
       ..setFloat(11, _lens.velocity.clamp(-1.0, 1.0))
-      ..setImageSampler(0, barSnapshot);
+      ..setImageSampler(0, barSnapshot.image);
 
     final recorder = ui.PictureRecorder();
     Canvas(recorder).drawRect(
@@ -1006,4 +1058,14 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
     );
     return recorder.endRecording();
   }
+}
+
+class _LensSnapshot {
+  const _LensSnapshot({
+    required this.image,
+    required this.logicalSize,
+  });
+
+  final ui.Image image;
+  final Size logicalSize;
 }
