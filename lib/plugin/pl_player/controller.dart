@@ -1646,11 +1646,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   bool get isCloseAll => _isCloseAll;
 
   Future<void>? resetScreenRotation() {
-    if (horizontalScreen) {
-      return fullMode();
-    } else {
-      return portraitUpMode();
-    }
+    // Always restore unconstrained orientation so foldables and tablets are
+    // never trapped in OEM portrait letterbox windows after exiting playback.
+    return fullMode();
   }
 
   void onCloseAll() {

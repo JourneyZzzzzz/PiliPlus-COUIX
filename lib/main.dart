@@ -116,7 +116,7 @@ void main() async {
   if (PlatformUtils.isMobile) {
     if (Platform.isAndroid) MaxScreenSize.init();
     await Future.wait([
-      if (GlobalData().horizontalScreen) ?fullMode() else ?portraitUpMode(),
+      ?fullMode(),
       setupServiceLocator(),
       if (Platform.isIOS) IOSPipHelper.init(),
     ]);
