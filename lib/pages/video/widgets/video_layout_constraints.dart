@@ -17,6 +17,7 @@
 
 // ignore_for_file: constant_identifier_names
 
+import 'package:PiliPlus/glasmio/core/glasmio_adaptive.dart';
 import 'package:PiliPlus/utils/extension/size_ext.dart';
 import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:flutter/rendering.dart' show BoxConstraints;
@@ -28,21 +29,11 @@ VideoLayoutType defineVideoLayoutType(
   required bool horizontalScreen,
   required bool isVertical,
 }) {
+  if (GlasmioAdaptivePolicy.shouldUseVideoSplit(constraints.biggest)) {
+    return .HLH;
+  }
   if (!horizontalScreen) return .V;
-
-  // TODO(dom): refa
   return constraints.isPortrait ? .V : .HLH;
-
-  // final maxWidth = constraints.maxWidth;
-  // final maxHeight = constraints.maxHeight;
-
-  // if (maxWidth / maxHeight >= kScreenRatio) {
-  //   return isVertical ? .HLV : .HLH;
-  // }
-  // if (maxWidth / Style.aspectRatio16x9 < 0.4 * maxHeight) {
-  //   return .V;
-  // }
-  // return isVertical ? .HSV : .HSH;
 }
 
 class VideoLayoutConstraints extends BoxConstraints {

@@ -230,7 +230,12 @@ class _HomePageState extends CommonPageState<HomePage>
   Widget build(BuildContext context) {
     super.build(context);
     final glasmio = GlasmioColors.of(context);
-    final double topInset = MediaQuery.viewPaddingOf(context).top;
+    final Size screenSize = MediaQuery.sizeOf(context);
+    final EdgeInsets viewPad = MediaQuery.viewPaddingOf(context);
+    final double topInset = viewPad.top;
+    final double hInset = GlasmioAdaptivePolicy.horizontalInset(screenSize);
+    final double leftPad = viewPad.left + hInset;
+    final double rightPad = viewPad.right + hInset;
     final double staticHeaderHeight = topInset + _kHeaderHeight;
 
     final body = onBuild(
@@ -259,8 +264,8 @@ class _HomePageState extends CommonPageState<HomePage>
         children: [
           Positioned(
             top: topInset + 6.0,
-            left: 16.0,
-            right: 16.0,
+            left: leftPad,
+            right: rightPad,
             height: 44.0,
             child: _buildMorphingHeader(glasmio),
           ),
@@ -268,7 +273,7 @@ class _HomePageState extends CommonPageState<HomePage>
             key: _menuKey,
             visible: _menuOpen,
             anchorTop: topInset + 4.0,
-            anchorLeft: 16.0,
+            anchorLeft: leftPad,
             width: 212.0,
             itemHeight: 46.0,
             onProgressChanged: (v) => _menuProgress.value = v,

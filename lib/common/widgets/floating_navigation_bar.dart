@@ -875,3 +875,262 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     );
   }
 }
+
+/// Floating right-edge vertical Liquid Glass navigation rail for landscape and
+/// unfolded foldable displays (modeled on cilicili's trailing glass rail).
+///
+/// Renders a vertical [GlasmioSurface] icon capsule plus an independent bottom
+/// circular Search orb, floating over the full-bleed [GlasmioBackdropSource].
+class FloatingSideRail extends StatefulWidget {
+  const FloatingSideRail({
+    super.key,
+    required this.selectedIndex,
+    required this.destinations,
+    this.onDestinationSelected,
+    this.onSearchTap,
+  }) : assert(destinations.length >= 2),
+       assert(0 <= selectedIndex && selectedIndex < destinations.length);
+
+  final int selectedIndex;
+  final List<FloatingNavigationDestination> destinations;
+  final ValueChanged<int>? onDestinationSelected;
+  final VoidCallback? onSearchTap;
+
+  @override
+  State<FloatingSideRail> createState() => _FloatingSideRailState();
+}
+
+class _FloatingSideRailState extends State<FloatingSideRail>
+    with SingleTickerProviderStateMixin {
+  static const double _kRailWidth = 54.0;
+  static const double _kItemHeight = 48.0;
+  static const double _kInnerVPad = 5.0;
+  static const double _kInnerHPad = 4.0;
+  static const double _kOrbGap = 12.0;
+
+  late final Ticker _ticker;
+  Duration _lastTick = Duration.zero;
+  late final GlasmioSpring1D _posSpring;
+  bool _searchPressed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _posSpring = GlasmioSpring1D(
+      value: widget.selectedIndex.toDouble(),
+      stiffness: 420.0,
+      damping: 30.0,
+      tolerance: 0.001,
+    );
+    _ticker = createTicker(_onTick);
+  }
+
+  @override
+  void didUpdateWidget(FloatingSideRail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selectedIndex != widget.selectedIndex) {
+      _posSpring.target = widget.selectedIndex.toDouble();
+      if (!_ticker.isActive) {
+        _lastTick = Duration.zero;
+        _ticker.start();
+      }
+    }
+  }
+
+  void _onTick(Duration elapsed) {
+    final double dt = _lastTick == Duration.zero
+        ? (1.0 / 60.0)
+        : ((elapsed - _lastTick).inMicroseconds / 1000000.0).clamp(
+            1.0 / 240.0,
+            1.0 / 24.0,
+          );
+    _lastTick = elapsed;
+    final bool moving = _posSpring.step(dt);
+    if (mounted) setState(() {});
+    if (!moving && _ticker.isActive) {
+      _ticker.stop();
+      _lastTick = Duration.zero;
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  void _select(int index) {
+    if (enableFeedback) {
+      HapticFeedback.selectionClick();
+    }
+    _posSpring.target = index.toDouble();
+    if (!_ticker.isActive) {
+      _lastTick = Duration.zero;
+      _ticker.start();
+    }
+    widget.onDestinationSelected?.call(index);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final glasmio = GlasmioColors.of(context);
+    final bool dark = glasmio.isDark;
+    final bool reduced = MediaQuery.disableAnimationsOf(context);
+    final EdgeInsets viewPad = MediaQuery.viewPaddingOf(context);
+    final int count = widget.destinations.length;
+    final double capsuleH = count * _kItemHeight + _kInnerVPad * 2.0;
+    final double clampedPos = (reduced
+            ? widget.selectedIndex.toDouble()
+            : _posSpring.value)
+        .clamp(0.0, (count - 1).toDouble());
+    final int activeVisual = clampedPos.round().clamp(0, count - 1);
+
+    final List<BoxShadow> glassShadow = [
+      BoxShadow(
+        color: Colors.black.withValues(alpha: dark ? 0.34 : 0.085),
+        blurRadius: 18.0,
+        spreadRadius: -3.0,
+        offset: const Offset(0.0, 6.0),
+      ),
+    ];
+
+    return Padding(
+      padding: EdgeInsets.only(
+        right: viewPad.right + 12.0,
+        bottom: viewPad.bottom + 14.0,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: const BorderRadius.all(
+                Radius.circular(_kRailWidth * 0.5),
+              ),
+              boxShadow: glassShadow,
+            ),
+            child: SizedBox(
+              width: _kRailWidth,
+              height: capsuleH,
+              child: GlasmioSurface(
+                cornerRadius: _kRailWidth * 0.5,
+                material: GlasmioMaterialPreset.regularSmall,
+                disableGlass: reduced,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Stack(
+                    children: [
+                      Positioned(
+                        left: _kInnerHPad,
+                        right: _kInnerHPad,
+                        top: _kInnerVPad + clampedPos * _kItemHeight,
+                        height: _kItemHeight,
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: const BorderRadius.all(
+                                Radius.circular(23.0),
+                              ),
+                              color: dark
+                                  ? Colors.white.withValues(alpha: 0.14)
+                                  : Colors.black.withValues(alpha: 0.075),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: _kInnerVPad,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (int i = 0; i < count; i++)
+                              SizedBox(
+                                width: _kRailWidth,
+                                height: _kItemHeight,
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () => _select(i),
+                                  child: Semantics(
+                                    button: true,
+                                    selected: i == widget.selectedIndex,
+                                    label:
+                                        widget.destinations[i].tooltip ??
+                                        widget.destinations[i].label,
+                                    child: Center(
+                                      child: IconTheme(
+                                        data: IconThemeData(
+                                          size: 24.0,
+                                          color: i == activeVisual
+                                              ? glasmio.content
+                                              : glasmio.content.withValues(
+                                                  alpha: dark ? 0.68 : 0.78,
+                                                ),
+                                        ),
+                                        child: i == activeVisual
+                                            ? (widget
+                                                      .destinations[i]
+                                                      .selectedIcon ??
+                                                  widget.destinations[i].icon)
+                                            : widget.destinations[i].icon,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (widget.onSearchTap != null) ...[
+            const SizedBox(height: _kOrbGap),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                boxShadow: glassShadow,
+              ),
+              child: SizedBox.square(
+                dimension: _kRailWidth,
+                child: GlasmioSurface(
+                  cornerRadius: _kRailWidth * 0.5,
+                  material: GlasmioMaterialPreset.regularSmall,
+                  pressProgress: _searchPressed ? 0.8 : 0.0,
+                  disableGlass: reduced,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: (_) => setState(() => _searchPressed = true),
+                    onTapCancel: () => setState(() => _searchPressed = false),
+                    onTapUp: (_) {
+                      setState(() => _searchPressed = false);
+                      if (enableFeedback) {
+                        HapticFeedback.selectionClick();
+                      }
+                      widget.onSearchTap?.call();
+                    },
+                    child: Semantics(
+                      button: true,
+                      label: '搜索',
+                      child: Center(
+                        child: Icon(
+                          Icons.search_rounded,
+                          size: 23.0,
+                          color: glasmio.content.withValues(alpha: 0.88),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

@@ -28,11 +28,13 @@ class MainLayout
     required this.sideBar,
     required this.bottomNav,
     required this.body,
+    this.alignBottomNavEnd = false,
   });
 
   final Widget? sideBar;
   final Widget? bottomNav;
   final Widget body;
+  final bool alignBottomNavEnd;
 
   @override
   Iterable<MainType> get slots => MainType.values;
@@ -48,7 +50,15 @@ class MainLayout
   SlottedContainerRenderObjectMixin<MainType, RenderBox> createRenderObject(
     BuildContext context,
   ) {
-    return _RenderMainLayout();
+    return _RenderMainLayout(alignBottomNavEnd: alignBottomNavEnd);
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderMainLayout renderObject,
+  ) {
+    renderObject.alignBottomNavEnd = alignBottomNavEnd;
   }
 }
 
@@ -56,6 +66,15 @@ class _RenderMainLayout extends RenderBox
     with
         SlottedContainerRenderObjectMixin<MainType, RenderBox>,
         SlottedLayoutMixin {
+  _RenderMainLayout({required bool alignBottomNavEnd})
+    : _alignBottomNavEnd = alignBottomNavEnd;
+
+  bool _alignBottomNavEnd;
+  set alignBottomNavEnd(bool value) {
+    if (_alignBottomNavEnd == value) return;
+    _alignBottomNavEnd = value;
+    markNeedsLayout();
+  }
   RenderBox? get sideBar => childForSlot(.sideBar);
   RenderBox? get bottomNav => childForSlot(.bottomNav);
   RenderBox get body => childForSlot(.body)!;
@@ -94,7 +113,9 @@ class _RenderMainLayout extends RenderBox
         setOffset(
           bottomNav,
           Offset(
-            (constraints.maxWidth - bottomNavSize.width) / 2,
+            _alignBottomNavEnd
+                ? constraints.maxWidth - bottomNavSize.width
+                : (constraints.maxWidth - bottomNavSize.width) / 2,
             constraints.maxHeight - bottomNavSize.height,
           ),
         );

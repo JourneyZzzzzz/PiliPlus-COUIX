@@ -248,6 +248,26 @@ class _MainAppState extends PopScopeState<MainApp>
     return bottomNav;
   }
 
+  Widget? get _floatingSideRail {
+    if (_mainController.navigationBars.length <= 1) return null;
+    return Obx(
+      () => FloatingSideRail(
+        selectedIndex: _mainController.selectedIndex.value,
+        onDestinationSelected: _mainController.setIndex,
+        onSearchTap: () => Get.toNamed('/search'),
+        destinations: _mainController.navigationBars
+            .map(
+              (e) => FloatingNavigationDestination(
+                label: e.label,
+                icon: _buildIcon(type: e),
+                selectedIcon: _buildIcon(type: e, selected: true),
+              ),
+            )
+            .toList(),
+      ),
+    );
+  }
+
   Widget _sideBar() {
     if (_mainController.navigationBars.length > 1) {
       if (MediaQuery.isTabletOf(context) && _mainController.optTabletNav) {
@@ -336,7 +356,7 @@ class _MainAppState extends PopScopeState<MainApp>
       child = TabBarView(
         controller: _mainController.controller,
         physics: const NeverScrollableScrollPhysics(),
-        scrollDirection: _mainController.useBottomNav ? .horizontal : .vertical,
+        scrollDirection: _mainController.useSideBar ? .vertical : .horizontal,
         children: pages,
       );
     } else {
@@ -349,18 +369,9 @@ class _MainAppState extends PopScopeState<MainApp>
 
     Widget? sideBar;
     Widget? bottomNav;
+    bool alignBottomNavEnd = false;
     final EdgeInsets padding;
-    if (_mainController.useBottomNav) {
-      bottomNav = _bottomNav;
-      if (bottomNav != null) {
-        bottomNav = MediaQuery.removePadding(
-          context: context,
-          removeTop: true,
-          child: bottomNav,
-        );
-      }
-      padding = _padding.copyWith(top: 0, bottom: 0);
-    } else {
+    if (_mainController.useSideBar) {
       sideBar = DecoratedBox(
         decoration: BoxDecoration(
           border: Border(
@@ -372,6 +383,22 @@ class _MainAppState extends PopScopeState<MainApp>
         child: _sideBar(),
       );
       padding = .only(top: _padding.top, right: _padding.right);
+    } else if (_mainController.isPortrait) {
+      bottomNav = _bottomNav;
+      if (bottomNav != null) {
+        bottomNav = MediaQuery.removePadding(
+          context: context,
+          removeTop: true,
+          child: bottomNav,
+        );
+      }
+      padding = EdgeInsets.zero;
+    } else {
+      // Landscape / unfolded Fold: float right-edge vertical Liquid Glass rail
+      // over the full-bleed multi-column feed (matching cilicili's layout).
+      bottomNav = _floatingSideRail;
+      alignBottomNavEnd = true;
+      padding = EdgeInsets.zero;
     }
 
     child = GlasmioBackdropScope(
@@ -381,6 +408,7 @@ class _MainAppState extends PopScopeState<MainApp>
         child: MainLayout(
           sideBar: sideBar,
           bottomNav: bottomNav,
+          alignBottomNavEnd: alignBottomNavEnd,
           body: GlasmioBackdropSource(
             controller: _glassBackdropController,
             child: Padding(padding: padding, child: child),

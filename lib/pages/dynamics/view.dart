@@ -409,8 +409,16 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
           children: [
             Positioned(
               top: topInset + 6.0,
-              left: 16.0,
-              right: 16.0,
+              left:
+                  MediaQuery.viewPaddingOf(context).left +
+                  GlasmioAdaptivePolicy.horizontalInset(
+                    MediaQuery.sizeOf(context),
+                  ),
+              right:
+                  MediaQuery.viewPaddingOf(context).right +
+                  GlasmioAdaptivePolicy.horizontalInset(
+                    MediaQuery.sizeOf(context),
+                  ),
               child: SizedBox(
                 height: GlasmioSpacing.headerButtonSize,
                 child: Row(
@@ -451,7 +459,11 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
               return GlasmioPopUpMenu(
                 visible: _feedMenuOpen,
                 anchorTop: topInset + 54.0,
-                anchorRight: 16.0,
+                anchorRight:
+                    MediaQuery.viewPaddingOf(context).right +
+                    GlasmioAdaptivePolicy.horizontalInset(
+                      MediaQuery.sizeOf(context),
+                    ),
                 width: 192.0,
                 itemHeight: 44.0,
                 items: [

@@ -52,9 +52,21 @@ class _CommonSettingState extends State<CommonSetting> {
   Widget build(BuildContext context) {
     final glasmio = GlasmioColors.of(context);
     final showAppBar = widget.showAppBar;
+    final Size screenSize = MediaQuery.sizeOf(context);
+    final EdgeInsets viewPad = MediaQuery.viewPaddingOf(context);
     final double topInset = MediaQuery.paddingOf(context).top;
     const double headerHeight = 56.0;
     final double totalHeaderHeight = topInset + headerHeight;
+    final double availW =
+        (screenSize.width - viewPad.left - viewPad.right).clamp(280.0, 4096.0);
+    final double extraMargin = showAppBar
+        ? (GlasmioAdaptivePolicy.readableHorizontalMargin(
+                    availW,
+                    baseInset: 16.0,
+                  ) -
+                  16.0)
+              .clamp(0.0, 600.0)
+        : 0.0;
 
     final Widget scrollContent = NotificationListener<ScrollNotification>(
       onNotification: (notification) {
@@ -82,7 +94,12 @@ class _CommonSettingState extends State<CommonSetting> {
             right: showAppBar,
             sliver: SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.only(bottom: 24),
+                padding: EdgeInsets.fromLTRB(
+                  extraMargin,
+                  0,
+                  extraMargin,
+                  24,
+                ),
                 child: GlasmioGroupedCard(
                   children: [
                     for (final item in settings) item.widget,
@@ -111,8 +128,8 @@ class _CommonSettingState extends State<CommonSetting> {
         ),
         overlayContent: Positioned(
           top: topInset + 6.0,
-          left: 16.0,
-          right: 16.0,
+          left: viewPad.left + extraMargin + 16.0,
+          right: viewPad.right + extraMargin + 16.0,
           child: SizedBox(
             height: GlasmioSpacing.headerButtonSize,
             child: Row(
