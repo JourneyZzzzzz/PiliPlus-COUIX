@@ -117,7 +117,7 @@ abstract final class FoldableUtils {
       Rxn<FoldableNativeMetrics>();
 
   /// Increments whenever native display state or user foldable preferences change.
-  static final RxInt revision = 0.obs;
+  static final RxInt revision = RxInt(0);
 
   static bool _isTabletopHover = false;
   static bool _isVideoPageActive = false;

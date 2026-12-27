@@ -195,6 +195,8 @@ class _RenderVideoLayout extends RenderBox
       throw ArgumentError('VideoLayout does not handle VideoLayoutType.V');
     }
 
+    final player = this.player;
+
     // Half-folded horizontal tabletop hover: upper screen = video player,
     // lower screen = PiliPlus native intro/comments/playlist tabs.
     if (_isTabletop) {
@@ -222,6 +224,7 @@ class _RenderVideoLayout extends RenderBox
 
       final double lowerWidth = math.max(0.0, maxWidth - padding.horizontal);
       final double lowerHeight = math.max(0.0, maxHeight - hingeBottom);
+      final body = this.body;
       body.layout(BoxConstraints.tight(Size(lowerWidth, lowerHeight)));
       setOffset(body, Offset(padding.left, hingeBottom));
 
@@ -300,7 +303,6 @@ class _RenderVideoLayout extends RenderBox
       );
     }
 
-    final player = this.player;
     final playerSize = Size(
       isFullScreen ? playerWidth : math.max(0.0, playerWidth - padding.left),
       math.max(0.0, playerHeight),
