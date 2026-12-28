@@ -37,9 +37,13 @@ class _SearchResultPageState extends State<SearchResultPage>
       tag: _tag,
     );
 
+    final Object? rawInitIndex = Get.arguments?['initIndex'];
+    final int initialIndex = rawInitIndex is int
+        ? rawInitIndex.clamp(0, SearchType.actives.length - 1)
+        : 0;
     _tabController = TabController(
       vsync: this,
-      initialIndex: Get.arguments?['initIndex'] ?? 0,
+      initialIndex: initialIndex,
       length: SearchType.actives.length,
     );
 
@@ -128,7 +132,7 @@ class _SearchResultPageState extends State<SearchResultPage>
                   .map(
                     (item) => Obx(
                       () {
-                        int count = _searchResultController.count[item.index];
+                        final int count = _searchResultController.countOf(item);
                         return Tab(
                           text:
                               '${item.label}${count != -1 ? ' ${count > 99 ? '99+' : count}' : ''}',
@@ -159,12 +163,12 @@ class _SearchResultPageState extends State<SearchResultPage>
               unselectedLabelColor: glasmio.secondaryContent,
               tabAlignment: TabAlignment.start,
               onTap: (index) {
-                if (!_tabController.indexIsChanging) {
-                  if (_searchResultController.toTopIndex.value == index) {
-                    _searchResultController.toTopIndex.refresh();
-                  } else {
-                    _searchResultController.toTopIndex.value = index;
-                  }
+                if (!_tabController.indexIsChanging &&
+                    index >= 0 &&
+                    index < SearchType.actives.length) {
+                  _searchResultController.triggerToTop(
+                    SearchType.actives[index],
+                  );
                 }
               },
             ),
