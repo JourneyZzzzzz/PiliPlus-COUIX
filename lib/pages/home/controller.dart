@@ -69,10 +69,10 @@ class HomeController extends GetxController
               .whereType<int>()
               .where((i) => i >= 0 && i < HomeTabType.values.length)
               .map((i) => HomeTabType.values[i])
-              .where((t) => t != HomeTabType.bangumi && t != HomeTabType.cinema)
+              .where((t) => t != HomeTabType.bangumi)
               .toList()
         : HomeTabType.values
-              .where((t) => t != HomeTabType.bangumi && t != HomeTabType.cinema)
+              .where((t) => t != HomeTabType.bangumi)
               .toList();
     this.tabs = resolved.isEmpty ? [HomeTabType.rcmd] : resolved;
 
