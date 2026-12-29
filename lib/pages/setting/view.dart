@@ -48,68 +48,45 @@ class _SettingPageState extends State<SettingPage> {
   late bool _isPortrait;
   late ThemeData theme;
 
-  static const List<_SettingsModel> _coreItems = [
+  static const List<_SettingsModel> _experienceItems = [
     _SettingsModel(
-      type: .privacySetting,
-      subtitle: '账号、黑名单',
-      icon: Icons.privacy_tip_rounded,
-      badgeColor: Color(0xFF007AFF),
-    ),
-    _SettingsModel(
-      type: .recommendSetting,
-      subtitle: '推荐来源（web/app）、刷新保留内容、过滤器',
-      icon: Icons.explore_rounded,
-      badgeColor: Color(0xFF5856D6),
-    ),
-    _SettingsModel(
-      type: .videoSetting,
-      subtitle: '画质、音质、解码、缓冲、音频输出等',
-      icon: Icons.video_settings_rounded,
-      badgeColor: Color(0xFFFF2D55),
+      type: .styleSetting,
+      subtitle: '主题、首页与动态列数、图片质量、字体、帧率',
+      icon: Icons.palette_rounded,
+      badgeColor: Color(0xFF34C759),
     ),
     _SettingsModel(
       type: .playSetting,
-      subtitle: '双击/长按、全屏、后台播放、弹幕、字幕、底部进度条等',
-      icon: Icons.touch_app_rounded,
+      subtitle: '倍速、空降助手、画质音质、硬解、手势与画中画',
+      icon: Icons.play_circle_filled_rounded,
       badgeColor: Color(0xFFFF9500),
     ),
     _SettingsModel(
-      type: .dmSetting,
-      subtitle: '点击弹幕、弹幕行高、彩色弹幕、合并弹幕',
+      type: .interactionSetting,
+      subtitle: '弹幕、评论、动态过滤、快速收藏、AI总结',
       icon: CustomIcons.dm_settings,
       badgeColor: Color(0xFFAF52DE),
     ),
   ];
 
-  static const List<_SettingsModel> _contentItems = [
+  static const List<_SettingsModel> _contentSystemItems = [
     _SettingsModel(
-      type: .replySetting,
-      subtitle: '过滤、屏蔽、记录、默认展示等',
-      icon: Icons.comment_rounded,
-      badgeColor: Color(0xFF30B0C7),
+      type: .recommendSetting,
+      subtitle: '推荐来源、关键词与时长过滤、搜索建议',
+      icon: Icons.explore_rounded,
+      badgeColor: Color(0xFF5856D6),
     ),
     _SettingsModel(
-      type: .dynSetting,
-      subtitle: '过滤、屏蔽、默认展示等',
-      icon: CustomIcons.motion_photos_on_outlined,
-      badgeColor: Color(0xFF32ADE6),
-    ),
-    _SettingsModel(
-      type: .styleSetting,
-      subtitle: '横屏适配（平板）、侧栏、列宽、首页、动态红点、深浅模式、字号、图片、帧率等',
-      icon: Icons.style_rounded,
-      badgeColor: Color(0xFF34C759),
-    ),
-    _SettingsModel(
-      type: .extraSetting,
-      subtitle: '震动、搜索、收藏、ai、评论、动态、代理、更新检查等',
-      icon: Icons.extension_rounded,
-      badgeColor: Color(0xFFFFCC00),
+      type: .privacySetting,
+      subtitle: '黑名单、代理、缓存上限、震动反馈、检查更新',
+      icon: Icons.shield_rounded,
+      badgeColor: Color(0xFF007AFF),
     ),
   ];
 
   static const _SettingsModel _webdavItem = _SettingsModel(
     type: .webdavSetting,
+    subtitle: '设置备份与云端同步',
     icon: MdiIcons.databaseCogOutline,
     badgeColor: Color(0xFF5AC8FA),
   );
@@ -337,17 +314,17 @@ class _SettingPageState extends State<SettingPage> {
             children: [
               SizedBox(height: totalHeaderHeight + 8),
               _buildSearchItem(glasmio),
-              const GlasmioSectionTitle('播放与核心'),
+              const GlasmioSectionTitle('常规与体验'),
               GlasmioGroupedCard(
                 dividerIndent: 58,
-                children: _coreItems.map(buildSettingTile).toList(),
+                children: _experienceItems.map(buildSettingTile).toList(),
               ),
-              const GlasmioSectionTitle('内容与外观'),
+              const GlasmioSectionTitle('内容与系统'),
               GlasmioGroupedCard(
                 dividerIndent: 58,
-                children: _contentItems.map(buildSettingTile).toList(),
+                children: _contentSystemItems.map(buildSettingTile).toList(),
               ),
-              const GlasmioSectionTitle('数据与账号'),
+              const GlasmioSectionTitle('备份与关于'),
               GlasmioGroupedCard(
                 dividerIndent: 58,
                 children: [
