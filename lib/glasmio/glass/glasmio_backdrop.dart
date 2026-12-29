@@ -94,11 +94,13 @@ class _SharedBackdropKey {
     required this.mainSigmaTenths,
     required this.fillSigmaTenths,
     required this.surfaceColor,
+    required this.bandBucket,
   });
 
   final int mainSigmaTenths;
   final int fillSigmaTenths;
   final Color surfaceColor;
+  final int bandBucket;
 
   @override
   bool operator ==(Object other) =>
@@ -106,11 +108,12 @@ class _SharedBackdropKey {
       (other is _SharedBackdropKey &&
           other.mainSigmaTenths == mainSigmaTenths &&
           other.fillSigmaTenths == fillSigmaTenths &&
-          other.surfaceColor == surfaceColor);
+          other.surfaceColor == surfaceColor &&
+          other.bandBucket == bandBucket);
 
   @override
   int get hashCode =>
-      Object.hash(mainSigmaTenths, fillSigmaTenths, surfaceColor);
+      Object.hash(mainSigmaTenths, fillSigmaTenths, surfaceColor, bandBucket);
 }
 
 class _SharedBackdropSlot {
@@ -153,6 +156,10 @@ class GlasmioBackdropController {
     for (final cb in callbacks) {
       cb();
     }
+  }
+
+  void suppressNextRevisionBumpIfMatches(int capturedRevision) {
+    _sourceLayer?.suppressNextRevisionBumpIfMatches(capturedRevision);
   }
 
   void _attach(
@@ -203,7 +210,10 @@ class GlasmioBackdropController {
   Size get backdropSize => _sourceRenderObject?.size ?? Size.zero;
 
   /// Computes the tight union rect in backdrop coordinates covering all
-  /// currently attached glass surfaces on this controller, inflated by [padding].
+  /// visible glass surfaces in the same horizontal chrome band (vertical gap
+  /// <= 160dp, so top-bar and bottom-bar chrome cluster into independent tiny
+  /// bands on phones while unifying all top-bar pills on tablets), inflated by
+  /// [padding].
   Rect? computeSharedCaptureRect(
     Rect fallbackSurfaceRect, {
     double padding = 44.0,
@@ -217,7 +227,15 @@ class GlasmioBackdropController {
       final Size s = consumer.size;
       if (s.width <= 1.0 || s.height <= 1.0) continue;
       final Rect? r = rectInBackdrop(consumer, s);
-      if (r != null && !r.isEmpty && r.overlaps(Offset.zero & hostSize)) {
+      if (r == null || r.isEmpty || !r.overlaps(Offset.zero & hostSize)) {
+        continue;
+      }
+      final double vGap = r.bottom < fallbackSurfaceRect.top
+          ? (fallbackSurfaceRect.top - r.bottom)
+          : (fallbackSurfaceRect.bottom < r.top
+                ? (r.top - fallbackSurfaceRect.bottom)
+                : 0.0);
+      if (vGap <= 160.0) {
         unionRect = unionRect.expandToInclude(r);
       }
     }
@@ -249,6 +267,7 @@ class GlasmioBackdropController {
     return layer.resolveSharedBackdrop(
       surfaceRect: surfaceRect,
       sharedCaptureRect: sharedCaptureRect,
+      hostHeight: backdropSize.height,
       mainBlurSigmaLogical: mainBlurSigmaLogical,
       fillBlurSigmaLogical: fillBlurSigmaLogical,
       surfaceColor: surfaceColor,
@@ -315,9 +334,83 @@ class GlasmioBackdropScope extends InheritedWidget {
       !identical(controller, oldWidget.controller);
 }
 
+/// Advertises an enclosing [GlasmioBackdropSource]'s controller exclusively to
+/// nested [GlasmioBackdropHost] widgets so tab pages inside `MainApp` unify
+/// onto a single top-level backdrop source instead of creating duplicate nested
+/// sources, while keeping [GlasmioBackdropScope] shadowed to `null` for any
+/// unguarded [GlasmioSurface] inside `sampledContent`.
+class _GlasmioAncestorBackdropSource extends InheritedWidget {
+  const _GlasmioAncestorBackdropSource({
+    required this.controller,
+    required super.child,
+  });
+
+  final GlasmioBackdropController controller;
+
+  static GlasmioBackdropController? maybeOf(BuildContext context) {
+    return context
+        .dependOnInheritedWidgetOfExactType<_GlasmioAncestorBackdropSource>()
+        ?.controller;
+  }
+
+  @override
+  bool updateShouldNotify(_GlasmioAncestorBackdropSource oldWidget) =>
+      !identical(controller, oldWidget.controller);
+}
+
+/// Excludes an overlay subtree (headers, pills, menus) from ancestor
+/// [GlasmioBackdropSource] offscreen snapshots so nested pages can share one
+/// global backdrop source with zero self-capture or ghosting.
+class GlasmioBackdropExclude extends SingleChildRenderObjectWidget {
+  const GlasmioBackdropExclude({
+    super.key,
+    required super.child,
+  });
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderGlasmioBackdropExclude();
+}
+
+class _RenderGlasmioBackdropExclude extends RenderProxyBox {
+  @override
+  bool get alwaysNeedsCompositing => true;
+
+  @override
+  bool get isRepaintBoundary => true;
+
+  @override
+  OffsetLayer updateCompositedLayer({
+    required covariant _GlasmioBackdropExcludeLayer? oldLayer,
+  }) {
+    return oldLayer ?? _GlasmioBackdropExcludeLayer();
+  }
+}
+
+class _GlasmioBackdropExcludeLayer extends OffsetLayer {
+  @override
+  void addToScene(ui.SceneBuilder builder) {
+    if (GlasmioBackdropCaptureGuard.isCapturing) {
+      return;
+    }
+    engineLayer = builder.pushOffset(
+      offset.dx,
+      offset.dy,
+      oldLayer: engineLayer as ui.OffsetEngineLayer?,
+    );
+    addChildrenToScene(builder);
+    builder.pop();
+  }
+}
+
 /// Explicit two-slot host from docs/backdrop.md:
 /// - [sampledContent] records page/background content (never sees [_controller]).
 /// - [overlayContent] draws glass surfaces above that recorded source.
+///
+/// When hosted inside an ancestor [GlasmioBackdropSource] (such as `MainApp`),
+/// automatically unifies onto that single shared source and excludes
+/// [overlayContent] from backdrop snapshots so all tab-level and shell-level
+/// glass chrome shares one unified capture pipeline.
 class GlasmioBackdropHost extends StatefulWidget {
   const GlasmioBackdropHost({
     super.key,
@@ -337,6 +430,27 @@ class _GlasmioBackdropHostState extends State<GlasmioBackdropHost> {
 
   @override
   Widget build(BuildContext context) {
+    final ancestorController = _GlasmioAncestorBackdropSource.maybeOf(context);
+    if (ancestorController != null) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          widget.sampledContent,
+          Positioned.fill(
+            child: GlasmioBackdropExclude(
+              child: GlasmioBackdropScope(
+                controller: ancestorController,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [widget.overlayContent],
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -371,9 +485,12 @@ class GlasmioBackdropSource extends StatelessWidget {
   Widget build(BuildContext context) {
     return _GlasmioBackdropSourceObject(
       controller: controller,
-      child: GlasmioBackdropScope(
-        controller: null,
-        child: child,
+      child: _GlasmioAncestorBackdropSource(
+        controller: controller,
+        child: GlasmioBackdropScope(
+          controller: null,
+          child: child,
+        ),
       ),
     );
   }
@@ -447,8 +564,15 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
 
   int _contentRevision = 0;
   int get contentRevision => _contentRevision;
+  bool _suppressNextRevisionBump = false;
   bool _isCapturing = false;
   bool _disposed = false;
+
+  void suppressNextRevisionBumpIfMatches(int capturedRevision) {
+    if (_contentRevision == capturedRevision) {
+      _suppressNextRevisionBump = true;
+    }
+  }
 
   final Map<_SharedBackdropKey, _SharedBackdropSlot> _sharedSlots =
       <_SharedBackdropKey, _SharedBackdropSlot>{};
@@ -474,22 +598,32 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
     );
     addChildrenToScene(builder);
     builder.pop();
-    _contentRevision++;
+    if (_suppressNextRevisionBump) {
+      _suppressNextRevisionBump = false;
+    } else {
+      _contentRevision++;
+    }
   }
 
   GlasmioDualBackdropImages? resolveSharedBackdrop({
     required Rect surfaceRect,
     required Rect sharedCaptureRect,
+    required double hostHeight,
     required double mainBlurSigmaLogical,
     required double fillBlurSigmaLogical,
     required Color surfaceColor,
     required double devicePixelRatio,
     required VoidCallback onReady,
   }) {
+    final int bandBucket =
+        ((sharedCaptureRect.center.dy / math.max(hostHeight, 1.0)) * 3.0)
+            .floor()
+            .clamp(0, 2);
     final key = _SharedBackdropKey(
       mainSigmaTenths: (mainBlurSigmaLogical * 10.0).round(),
       fillSigmaTenths: (fillBlurSigmaLogical * 10.0).round(),
       surfaceColor: surfaceColor,
+      bandBucket: bandBucket,
     );
     final slot = _sharedSlots.putIfAbsent(key, _SharedBackdropSlot.new);
     final GlasmioDualBackdropImages? existing = slot.images;
@@ -554,9 +688,14 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
                 return;
               }
               if (captured == null) return;
+              final bool idleDuringCapture =
+                  _contentRevision == capturedRevision;
               final GlasmioDualBackdropImages? old = slot.images;
               slot.images = captured;
               slot.revision = capturedRevision;
+              if (idleDuringCapture) {
+                _suppressNextRevisionBump = true;
+              }
               if (old != null) {
                 SchedulerBinding.instance.addPostFrameCallback((_) {
                   old.dispose();
