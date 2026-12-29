@@ -10,32 +10,37 @@ import 'package:PiliPlus/pages/setting/models/style_settings.dart';
 import 'package:PiliPlus/pages/setting/models/video_settings.dart';
 
 enum SettingType {
-  privacySetting('隐私设置'),
-  recommendSetting('推荐流设置'),
-  videoSetting('音视频设置'),
-  playSetting('播放器设置'),
-  dmSetting('弹幕设置'),
-  replySetting('评论设置'),
-  dynSetting('动态设置'),
-  styleSetting('外观设置'),
-  extraSetting('其它设置'),
-  webdavSetting('WebDAV 设置'),
+  styleSetting('外观与布局'),
+  playSetting('播放与画质'),
+  interactionSetting('弹幕与互动'),
+  recommendSetting('推荐与搜索'),
+  privacySetting('隐私与网络'),
+  webdavSetting('WebDAV 与备份'),
   about('关于'),
   ;
 
   final String title;
   const SettingType(this.title);
 
+  static const List<SettingType> searchableTypes = [
+    SettingType.styleSetting,
+    SettingType.playSetting,
+    SettingType.interactionSetting,
+    SettingType.recommendSetting,
+    SettingType.privacySetting,
+  ];
+
   List<SettingsModel> get settings => switch (this) {
-    .privacySetting => privacySettings,
-    .recommendSetting => recommendSettings,
-    .videoSetting => videoSettings,
-    .playSetting => playSettings,
-    .dmSetting => dmSettings,
-    .dynSetting => dynSettings,
-    .replySetting => replySettings,
     .styleSetting => styleSettings,
-    .extraSetting => extraSettings,
+    .playSetting => [...playSettings, ...videoSettings],
+    .interactionSetting => [
+      ...dmSettings,
+      ...replySettings,
+      ...dynSettings,
+      ...interactionExtraSettings,
+    ],
+    .recommendSetting => [...recommendSettings, ...searchSettings],
+    .privacySetting => [...privacySettings, ...extraSettings],
     .webdavSetting || .about => throw UnimplementedError(),
   };
 }
