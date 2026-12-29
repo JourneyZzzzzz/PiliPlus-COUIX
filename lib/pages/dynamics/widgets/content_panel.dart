@@ -30,6 +30,7 @@ Widget content(
     floor: floor,
     isDetail: isDetail,
     isSave: isSave,
+    isCompactCard: isCompactCard,
     item: item,
   );
   final moduleDynamic = item.modules.moduleDynamic;
@@ -107,6 +108,15 @@ Widget content(
                           text,
                           item.modules.moduleDynamic,
                         ),
+                )
+              : isCompactCard
+              ? Text.rich(
+                  richNodes,
+                  style: floor == 1
+                      ? const TextStyle(fontSize: 15)
+                      : const TextStyle(fontSize: 14),
+                  maxLines: compactMaxLines,
+                  overflow: TextOverflow.ellipsis,
                 )
               : TextMore.rich(
                   style: floor == 1

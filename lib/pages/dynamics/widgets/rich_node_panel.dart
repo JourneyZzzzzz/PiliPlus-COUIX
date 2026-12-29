@@ -28,6 +28,7 @@ TextSpan? richNode(
   required int floor,
   required bool isDetail,
   required bool isSave,
+  bool isCompactCard = false,
   required DynamicItemModel item,
 }) {
   try {
@@ -114,8 +115,10 @@ TextSpan? richNode(
               TextSpan(
                 text: '${spanChildren.isNotEmpty ? ' ' : ''}${i.text}',
                 style: style,
-                recognizer: NoDeadlineTapGestureRecognizer()
-                  ..onTap = () => Get.toNamed('/member?mid=${i.rid}'),
+                recognizer: isCompactCard
+                    ? null
+                    : (NoDeadlineTapGestureRecognizer()
+                        ..onTap = () => Get.toNamed('/member?mid=${i.rid}')),
               ),
             );
             break;
@@ -125,16 +128,18 @@ TextSpan? richNode(
               TextSpan(
                 text: i.origText,
                 style: style,
-                recognizer: NoDeadlineTapGestureRecognizer()
-                  ..onTap = () => Get.toNamed(
-                    '/searchResult',
-                    parameters: {
-                      'keyword': i.origText!.substring(
-                        1,
-                        i.origText!.length - 1,
-                      ),
-                    },
-                  ),
+                recognizer: isCompactCard
+                    ? null
+                    : (NoDeadlineTapGestureRecognizer()
+                        ..onTap = () => Get.toNamed(
+                          '/searchResult',
+                          parameters: {
+                            'keyword': i.origText!.substring(
+                              1,
+                              i.origText!.length - 1,
+                            ),
+                          },
+                        )),
               ),
             );
             break;
@@ -159,7 +164,7 @@ TextSpan? richNode(
                 TextSpan(
                   text: i.text,
                   style: style,
-                  recognizer: hasLink
+                  recognizer: hasLink && !isCompactCard
                       ? (NoDeadlineTapGestureRecognizer()
                           ..onTap = () => PageUtils.handleWebview(i.jumpUrl!))
                       : null,
@@ -183,12 +188,14 @@ TextSpan? richNode(
                 TextSpan(
                   text: '投票：${i.text}',
                   style: style,
-                  recognizer: NoDeadlineTapGestureRecognizer()
-                    ..onTap = () => showVoteDialog(
-                      context,
-                      int.parse(i.rid!),
-                      dynamicId: parseIntOrNull(item.basic?.commentIdStr),
-                    ),
+                  recognizer: isCompactCard
+                      ? null
+                      : (NoDeadlineTapGestureRecognizer()
+                          ..onTap = () => showVoteDialog(
+                            context,
+                            int.parse(i.rid!),
+                            dynamicId: parseIntOrNull(item.basic?.commentIdStr),
+                          )),
                 ),
               );
             break;
@@ -209,14 +216,16 @@ TextSpan? richNode(
                 TextSpan(
                   text: '${i.origText} ',
                   style: style,
-                  recognizer: NoDeadlineTapGestureRecognizer()
-                    ..onTap = () => Get.toNamed(
-                      '/webview',
-                      parameters: {
-                        'url':
-                            'https://www.bilibili.com/h5/lottery/result?business_id=${item.idStr}',
-                      },
-                    ),
+                  recognizer: isCompactCard
+                      ? null
+                      : (NoDeadlineTapGestureRecognizer()
+                          ..onTap = () => Get.toNamed(
+                            '/webview',
+                            parameters: {
+                              'url':
+                                  'https://www.bilibili.com/h5/lottery/result?business_id=${item.idStr}',
+                            },
+                          )),
                 ),
               );
             break;
@@ -236,7 +245,7 @@ TextSpan? richNode(
                 TextSpan(
                   text: '${i.text} ',
                   style: style,
-                  recognizer: i.jumpUrl == null
+                  recognizer: i.jumpUrl == null || isCompactCard
                       ? null
                       : (NoDeadlineTapGestureRecognizer()
                           ..onTap = () => PageUtils.handleWebview(i.jumpUrl!)),
@@ -260,25 +269,27 @@ TextSpan? richNode(
                 TextSpan(
                   text: '${i.text} ',
                   style: style,
-                  recognizer: NoDeadlineTapGestureRecognizer()
-                    ..onTap = () async {
-                      try {
-                        final res = await SearchHttp.ab2cWithDimension(
-                          bvid: i.rid,
-                        );
-                        final cid = res?.cid;
-                        if (cid != null) {
-                          PageUtils.toVideoPage(
-                            bvid: i.rid,
-                            cid: cid,
-                            dimension: res!.dimension,
-                            // title: res.title,
-                          );
-                        }
-                      } catch (err) {
-                        SmartDialog.showToast(err.toString());
-                      }
-                    },
+                  recognizer: isCompactCard
+                      ? null
+                      : (NoDeadlineTapGestureRecognizer()
+                          ..onTap = () async {
+                            try {
+                              final res = await SearchHttp.ab2cWithDimension(
+                                bvid: i.rid,
+                              );
+                              final cid = res?.cid;
+                              if (cid != null) {
+                                PageUtils.toVideoPage(
+                                  bvid: i.rid,
+                                  cid: cid,
+                                  dimension: res!.dimension,
+                                  // title: res.title,
+                                );
+                              }
+                            } catch (err) {
+                              SmartDialog.showToast(err.toString());
+                            }
+                          }),
                 ),
               );
             break;
@@ -361,7 +372,7 @@ TextSpan? richNode(
                 TextSpan(
                   text: i.text,
                   style: style,
-                  recognizer: i.jumpUrl == null
+                  recognizer: i.jumpUrl == null || isCompactCard
                       ? null
                       : (NoDeadlineTapGestureRecognizer()
                           ..onTap = () => PageUtils.handleWebview(i.jumpUrl!)),
@@ -373,7 +384,7 @@ TextSpan? richNode(
               TextSpan(
                 text: i.text,
                 style: style,
-                recognizer: i.jumpUrl == null
+                recognizer: i.jumpUrl == null || isCompactCard
                     ? null
                     : (NoDeadlineTapGestureRecognizer()
                         ..onTap = () => PageUtils.handleWebview(i.jumpUrl!)),
@@ -387,9 +398,11 @@ TextSpan? richNode(
           TextSpan(
             text: '\n${DynamicOpusModel.redirectText}',
             style: style,
-            recognizer: (NoDeadlineTapGestureRecognizer()
-              ..onTap = () =>
-                  ArticlePage.toArticlePage(id: item.idStr, type: .opus)),
+            recognizer: isCompactCard
+                ? null
+                : (NoDeadlineTapGestureRecognizer()
+                    ..onTap = () =>
+                        ArticlePage.toArticlePage(id: item.idStr, type: .opus)),
           ),
         );
       }

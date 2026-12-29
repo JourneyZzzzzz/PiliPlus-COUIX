@@ -15,6 +15,7 @@ Widget forwardPanel(
   required DynamicItemModel orig,
   required bool isSave,
   required bool isDetail,
+  bool isCompactCard = false,
 }) {
   final moduleDynamic = orig.modules.moduleDynamic;
   final major = moduleDynamic?.major;
@@ -40,6 +41,7 @@ Widget forwardPanel(
           theme: theme,
           isSave: isSave,
           isDetail: isDetail,
+          isCompactCard: isCompactCard,
           item: orig,
           floor: floor + 1,
         ),
@@ -92,6 +94,16 @@ Widget forwardPanel(
         bvid: bvid,
       );
     }
+  }
+
+  if (isCompactCard) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => PageUtils.pushDynDetail(orig),
+      onLongPress: showMore,
+      onSecondaryTap: PlatformUtils.isMobile ? null : showMore,
+      child: child,
+    );
   }
 
   return InkWell(

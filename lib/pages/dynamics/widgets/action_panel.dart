@@ -159,18 +159,25 @@ class ActionPanel extends StatelessWidget {
                   color: color,
                   semanticLabel: isLiked ? '已赞' : '点赞',
                 ),
-                label: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 280),
-                  transitionBuilder: (child, animation) =>
-                      ScaleTransition(scale: animation, child: child),
-                  child: Text(
-                    like.count != null
-                        ? NumUtils.numFormat(like.count)
-                        : '点赞',
-                    key: ValueKey<int?>(like.count),
-                    style: TextStyle(color: color),
-                  ),
-                ),
+                label: isCompact
+                    ? Text(
+                        like.count != null
+                            ? NumUtils.numFormat(like.count)
+                            : '点赞',
+                        style: TextStyle(color: color),
+                      )
+                    : AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 280),
+                        transitionBuilder: (child, animation) =>
+                            ScaleTransition(scale: animation, child: child),
+                        child: Text(
+                          like.count != null
+                              ? NumUtils.numFormat(like.count)
+                              : '点赞',
+                          key: ValueKey<int?>(like.count),
+                          style: TextStyle(color: color),
+                        ),
+                      ),
               );
             },
           ),

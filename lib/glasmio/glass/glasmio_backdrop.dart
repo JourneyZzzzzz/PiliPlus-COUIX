@@ -560,7 +560,9 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
   // Scrolling UI runs at full 120Hz with zero blocking; a trailing timer
   // snaps to the exact resting frame once scrolling stops.
   static const int _kMinSharedRecaptureIntervalUs = 33000;
+  static const int _kMinWidePadRecaptureIntervalUs = 48000;
   static const double _kMaxSharedTextureDim = 720.0;
+  static const double _kMaxWidePadTextureDim = 512.0;
 
   int _contentRevision = 0;
   int get contentRevision => _contentRevision;
@@ -640,14 +642,17 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
         slot.revision != _contentRevision;
 
     if (needsCapture && !slot.inFlight && !_isCapturing && firstChild != null) {
+      final bool isWideBand = sharedCaptureRect.width > 640.0;
+      final int minIntervalUs = isWideBand
+          ? _kMinWidePadRecaptureIntervalUs
+          : _kMinSharedRecaptureIntervalUs;
       final int nowUs = DateTime.now().microsecondsSinceEpoch;
       final int elapsedUs = nowUs - slot.lastCaptureUs;
       if (existing != null &&
           coversSurface &&
-          elapsedUs < _kMinSharedRecaptureIntervalUs) {
+          elapsedUs < minIntervalUs) {
         if (slot.trailingTimer == null) {
-          final int waitUs =
-              (_kMinSharedRecaptureIntervalUs - elapsedUs) + 2000;
+          final int waitUs = (minIntervalUs - elapsedUs) + 2000;
           slot.trailingTimer = Timer(Duration(microseconds: waitUs), () {
             slot.trailingTimer = null;
             if (!_disposed) onReady();
@@ -661,7 +666,10 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
           sharedCaptureRect.width,
           sharedCaptureRect.height,
         );
-        final double capByMaxDim = _kMaxSharedTextureDim / math.max(maxDim, 1.0);
+        final double textureDimCap = isWideBand
+            ? _kMaxWidePadTextureDim
+            : _kMaxSharedTextureDim;
+        final double capByMaxDim = textureDimCap / math.max(maxDim, 1.0);
         final double baseScale = (devicePixelRatio * 0.36).clamp(0.55, 1.05);
         final double sampleScale = math.min(baseScale, capByMaxDim).clamp(
           0.35,
