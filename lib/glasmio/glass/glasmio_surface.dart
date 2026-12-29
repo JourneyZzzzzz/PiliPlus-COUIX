@@ -905,6 +905,7 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
               _cachedCaptureRect = targetRect;
               _cachedCaptureOrigin = targetOrigin;
               _cachedSurfaceScale = targetScale;
+              controller.suppressNextRevisionBumpIfMatches(revision);
               if (old != null) {
                 SchedulerBinding.instance.addPostFrameCallback((_) {
                   old.dispose();
