@@ -27,6 +27,7 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
   UpPanelPosition get upPanelPosition => _dynamicsController.upPanelPosition;
   late final MainController _mainController = Get.find<MainController>();
   final ValueNotifier<double> _compactProgress = ValueNotifier<double>(0.0);
+  final List<bool> _mountedTabs = <bool>[true, false, false, false];
   bool _feedMenuOpen = false;
 
   void _setFeedMenuOpen(bool open) {
@@ -443,8 +444,8 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
     Widget? leading;
     Widget actions;
 
-    // Lightweight feed switching (All / Video / Article / Selected UP) driven
-    // by the top-right Liquid Glass dual-icon capsule.
+    // Lazily mount DynamicsTabPage tabs on first visit so switching into
+    // Dynamics only instantiates and fetches the active feed instead of all 4.
     Widget child = Obx(() {
       final int idx = _dynamicsController.isUpMode.value
           ? 3
@@ -453,13 +454,22 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
               DynamicsTabType.article => 2,
               _ => 0,
             };
+      _mountedTabs[idx] = true;
       return IndexedStack(
         index: idx,
-        children: const [
-          DynamicsTabPage(dynamicsType: DynamicsTabType.all),
-          DynamicsTabPage(dynamicsType: DynamicsTabType.video),
-          DynamicsTabPage(dynamicsType: DynamicsTabType.article),
-          DynamicsTabPage(dynamicsType: DynamicsTabType.up),
+        children: [
+          _mountedTabs[0]
+              ? const DynamicsTabPage(dynamicsType: DynamicsTabType.all)
+              : const SizedBox.shrink(),
+          _mountedTabs[1]
+              ? const DynamicsTabPage(dynamicsType: DynamicsTabType.video)
+              : const SizedBox.shrink(),
+          _mountedTabs[2]
+              ? const DynamicsTabPage(dynamicsType: DynamicsTabType.article)
+              : const SizedBox.shrink(),
+          _mountedTabs[3]
+              ? const DynamicsTabPage(dynamicsType: DynamicsTabType.up)
+              : const SizedBox.shrink(),
         ],
       );
     });

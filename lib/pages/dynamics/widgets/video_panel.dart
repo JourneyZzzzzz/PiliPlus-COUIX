@@ -53,7 +53,7 @@ Widget videoSeasonWidget(
                 aspectRatio: Style.aspectRatio,
                 child: NetworkImgLayer.adaptive(
                   src: cover,
-                  quality: 40,
+                  quality: isDetail ? 40 : 10,
                 ),
               ),
               if (video.badge?.text case final badge?)

@@ -39,19 +39,20 @@ class ActionPanel extends StatelessWidget {
       bool active = false,
     }) {
       return Expanded(
-        child: Material(
-          color: active
-              ? primary.withValues(alpha: dark ? 0.20 : 0.11)
-              : pillFill,
-          shape: StadiumBorder(
-            side: BorderSide(
-              color: active ? primary.withValues(alpha: 0.30) : pillBorder,
-              width: 0.65,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: active
+                  ? primary.withValues(alpha: dark ? 0.20 : 0.11)
+                  : pillFill,
+              borderRadius: const BorderRadius.all(Radius.circular(18.0)),
+              border: Border.all(
+                color: active ? primary.withValues(alpha: 0.30) : pillBorder,
+                width: 0.65,
+              ),
             ),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
             child: SizedBox(
               height: 36.0,
               child: Row(
