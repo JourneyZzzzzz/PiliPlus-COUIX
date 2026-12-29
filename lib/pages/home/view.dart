@@ -25,7 +25,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends CommonPageState<HomePage>
     with AutomaticKeepAliveClientMixin {
   static const double _kHeaderHeight = 56.0;
-  static const double _kBlurTail = 32.0;
+  static const double _kBlurTail = 4.0;
 
   late ColorScheme _colorScheme;
   final _homeController = Get.putOrFind(HomeController.new);

@@ -282,23 +282,6 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
     required bool isTop,
     required bool isDrawer,
   }) {
-    final Widget scrollArea = SizedBox(
-      width: isTop ? null : 68,
-      height: isTop ? 82 : null,
-      child: NotificationListener<ScrollEndNotification>(
-        onNotification: (notification) {
-          final metrics = notification.metrics;
-          if (metrics.pixels >= metrics.maxScrollExtent - 300) {
-            _dynamicsController.onLoadMore();
-          }
-          return false;
-        },
-        child: Obx(
-          () => _buildUpPanel(_dynamicsController.loadingState.value),
-        ),
-      ),
-    );
-
     if (isTop) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -333,6 +316,22 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
         ],
       );
     }
+
+    final Widget scrollArea = SizedBox(
+      width: 68,
+      child: NotificationListener<ScrollEndNotification>(
+        onNotification: (notification) {
+          final metrics = notification.metrics;
+          if (metrics.pixels >= metrics.maxScrollExtent - 300) {
+            _dynamicsController.onLoadMore();
+          }
+          return false;
+        },
+        child: Obx(
+          () => _buildUpPanel(_dynamicsController.loadingState.value),
+        ),
+      ),
+    );
 
     if (isDrawer) {
       return SafeArea(
@@ -444,6 +443,13 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
     Widget? leading;
     Widget actions;
 
+    // When upPanelPosition == .top, embed the "最常访问" UP strip as the first
+    // sliver inside each DynamicsTabPage's CustomScrollView so it scrolls away
+    // smoothly with the feed instead of staying pinned at the top.
+    final Widget? topUpHeader = upPanelPosition == .top
+        ? upPanelPart(colorScheme, glasmio)
+        : null;
+
     // Lazily mount DynamicsTabPage tabs on first visit so switching into
     // Dynamics only instantiates and fetches the active feed instead of all 4.
     Widget child = Obx(() {
@@ -459,34 +465,35 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
         index: idx,
         children: [
           _mountedTabs[0]
-              ? const DynamicsTabPage(dynamicsType: DynamicsTabType.all)
+              ? DynamicsTabPage(
+                  dynamicsType: DynamicsTabType.all,
+                  topHeader: topUpHeader,
+                )
               : const SizedBox.shrink(),
           _mountedTabs[1]
-              ? const DynamicsTabPage(dynamicsType: DynamicsTabType.video)
+              ? DynamicsTabPage(
+                  dynamicsType: DynamicsTabType.video,
+                  topHeader: topUpHeader,
+                )
               : const SizedBox.shrink(),
           _mountedTabs[2]
-              ? const DynamicsTabPage(dynamicsType: DynamicsTabType.article)
+              ? DynamicsTabPage(
+                  dynamicsType: DynamicsTabType.article,
+                  topHeader: topUpHeader,
+                )
               : const SizedBox.shrink(),
           _mountedTabs[3]
-              ? const DynamicsTabPage(dynamicsType: DynamicsTabType.up)
+              ? DynamicsTabPage(
+                  dynamicsType: DynamicsTabType.up,
+                  topHeader: topUpHeader,
+                )
               : const SizedBox.shrink(),
         ],
       );
     });
 
-    final bool topHandlesInset = upPanelPosition == .top;
-
     switch (upPanelPosition) {
       case .top:
-        child = Column(
-          children: [
-            Padding(
-              padding: EdgeInsets.only(top: totalHeaderHeight),
-              child: upPanelPart(colorScheme, glasmio),
-            ),
-            Expanded(child: child),
-          ],
-        );
         actions = _createDynamicBtn(glasmio);
       case .leftFixed:
         child = Row(
@@ -528,7 +535,7 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
       endDrawer: endDrawer,
       body: GlasmioBackdropHost(
         sampledContent: GlasmioProgressiveTopBlur(
-          blurHeight: totalHeaderHeight + 28.0,
+          blurHeight: totalHeaderHeight + 4.0,
           backgroundColor: glasmio.systemBackground,
           child: NotificationListener<ScrollNotification>(
             onNotification: (notification) {
@@ -549,7 +556,7 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
               return false;
             },
             child: GlasmioHeaderInset(
-              height: topHandlesInset ? 0.0 : totalHeaderHeight + 6.0,
+              height: totalHeaderHeight + 6.0,
               child: onBuild(child),
             ),
           ),

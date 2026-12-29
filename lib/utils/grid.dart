@@ -235,3 +235,64 @@ class SliverGridDelegateWithMaxCrossAxisExtent extends SliverGridDelegate {
     return flag;
   }
 }
+
+/// Exact fixed-column grid delegate whose tile height is computed from
+/// `tileWidth / childAspectRatio + mainAxisExtent` (e.g. 16:10 cover + title).
+class SliverGridDelegateWithFixedColumnsAndRatio extends SliverGridDelegate {
+  SliverGridDelegateWithFixedColumnsAndRatio({
+    required this.crossAxisCount,
+    this.mainAxisSpacing = 0.0,
+    this.crossAxisSpacing = 0.0,
+    this.childAspectRatio = 1.0,
+    this.mainAxisExtent = 0.0,
+  }) : assert(crossAxisCount > 0),
+       assert(mainAxisSpacing >= 0),
+       assert(crossAxisSpacing >= 0),
+       assert(childAspectRatio > 0);
+
+  final int crossAxisCount;
+  final double mainAxisSpacing;
+  final double crossAxisSpacing;
+  final double childAspectRatio;
+  final double mainAxisExtent;
+
+  SliverGridLayout? _layoutCache;
+  double? _crossAxisExtentCache;
+
+  @override
+  SliverGridLayout getLayout(SliverConstraints constraints) {
+    assert(constraints.crossAxisExtent > 0.0);
+    if (_layoutCache != null &&
+        constraints.crossAxisExtent == _crossAxisExtentCache) {
+      return _layoutCache!;
+    }
+    _crossAxisExtentCache = constraints.crossAxisExtent;
+    final double usableCrossAxisExtent = max(
+      0.0,
+      constraints.crossAxisExtent - crossAxisSpacing * (crossAxisCount - 1),
+    );
+    final double childCrossAxisExtent = usableCrossAxisExtent / crossAxisCount;
+    final double childMainAxisExtent =
+        childCrossAxisExtent / childAspectRatio + mainAxisExtent;
+    return _layoutCache = SliverGridRegularTileLayout(
+      crossAxisCount: crossAxisCount,
+      mainAxisStride: childMainAxisExtent + mainAxisSpacing,
+      crossAxisStride: childCrossAxisExtent + crossAxisSpacing,
+      childMainAxisExtent: childMainAxisExtent,
+      childCrossAxisExtent: childCrossAxisExtent,
+      reverseCrossAxis: axisDirectionIsReversed(constraints.crossAxisDirection),
+    );
+  }
+
+  @override
+  bool shouldRelayout(SliverGridDelegateWithFixedColumnsAndRatio oldDelegate) {
+    final flag =
+        oldDelegate.crossAxisCount != crossAxisCount ||
+        oldDelegate.mainAxisSpacing != mainAxisSpacing ||
+        oldDelegate.crossAxisSpacing != crossAxisSpacing ||
+        oldDelegate.childAspectRatio != childAspectRatio ||
+        oldDelegate.mainAxisExtent != mainAxisExtent;
+    if (flag) _layoutCache = null;
+    return flag;
+  }
+}

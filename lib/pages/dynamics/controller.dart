@@ -26,7 +26,10 @@ class DynamicsController
   late int _page = 1;
   late bool _isEnd = false;
   Set<UpItem>? _cacheUpList;
-  late int hostMid = -1, currentMid = -1;
+  late int hostMid = -1;
+  final RxInt currentMidRx = (-1).obs;
+  int get currentMid => currentMidRx.value;
+  set currentMid(int value) => currentMidRx.value = value;
   late bool showLiveUp = Pref.expandDynLivePanel;
   late final _showAllUp = Pref.dynamicsShowAllFollowedUp;
 
@@ -148,6 +151,7 @@ class DynamicsController
   void onClose() {
     isUpMode.close();
     feedType.close();
+    currentMidRx.close();
     super.onClose();
   }
 

@@ -49,7 +49,7 @@ Widget content(
       item.orig != null;
   final int? compactMaxLines = isSave
       ? null
-      : (isCompactCard && hasMedia ? 2 : 6);
+      : (isCompactCard && hasMedia ? 3 : 6);
   return Padding(
     padding: floor == 1
         ? const EdgeInsets.fromLTRB(12, 0, 12, 6)

@@ -152,7 +152,7 @@ class _CommonSettingState extends State<CommonSetting> {
       backgroundColor: glasmio.groupedBackground,
       body: GlasmioBackdropHost(
         sampledContent: GlasmioProgressiveTopBlur(
-          blurHeight: totalHeaderHeight + 28.0,
+          blurHeight: totalHeaderHeight + 4.0,
           child: scrollContent,
         ),
         overlayContent: Positioned(

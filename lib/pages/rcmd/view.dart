@@ -8,6 +8,7 @@ import 'package:PiliPlus/common/widgets/video_card/video_card_v.dart';
 import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/pages/rcmd/controller.dart';
+import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -43,47 +44,50 @@ class _RcmdPageState extends State<RcmdPage>
       baseInset: hInset,
       maxContentWidth: GlasmioAdaptivePolicy.multiColumnFeedMaxWidth,
     );
-    final double gridWidth =
-        (availWidth - sidePad * 2.0).clamp(240.0, 2000.0);
-    final int cols = GlasmioAdaptivePolicy.feedGridColumns(
-      Size(availWidth, screenSize.height),
-    );
     const double crossSpacing = 12.0;
-    final double targetMaxExtent =
-        (gridWidth / (cols - 0.5) - crossSpacing).clamp(130.0, 420.0);
-    final gridDelegate = SliverGridDelegateWithExtentAndRatio(
-      mainAxisSpacing: 14,
-      crossAxisSpacing: crossSpacing,
-      maxCrossAxisExtent: targetMaxExtent,
-      childAspectRatio: Style.aspectRatio,
-      mainAxisExtent: MediaQuery.textScalerOf(context).scale(68),
-    );
 
-    final child = refreshIndicator(
-      key: controller.refreshKey,
-      onRefresh: controller.onRefresh,
-      child: CustomScrollView(
-        cacheExtent: 640.0,
-        controller: controller.scrollController,
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          SliverPadding(
-            padding: EdgeInsets.only(
-              top: GlasmioHeaderInset.of(context) + Style.cardSpace,
-              left: viewPad.left + sidePad,
-              right: viewPad.right + sidePad,
-              bottom: (isLandscape ? 32.0 : 100.0) + viewPad.bottom,
-            ),
-            sliver: Obx(
-              () => _buildBody(
-                colorScheme,
-                controller.loadingState.value,
-                gridDelegate,
+    final child = ValueListenableBuilder<int>(
+      valueListenable: GlobalData().homeFeedColumns,
+      builder: (context, preferredCols, _) {
+        final int cols = GlasmioAdaptivePolicy.feedGridColumns(
+          Size(availWidth, screenSize.height),
+          screenSize: screenSize,
+          preferredColumns: preferredCols,
+        );
+        final gridDelegate = SliverGridDelegateWithFixedColumnsAndRatio(
+          crossAxisCount: cols,
+          mainAxisSpacing: 14,
+          crossAxisSpacing: crossSpacing,
+          childAspectRatio: Style.aspectRatio,
+          mainAxisExtent: MediaQuery.textScalerOf(context).scale(68),
+        );
+        return refreshIndicator(
+          key: controller.refreshKey,
+          onRefresh: controller.onRefresh,
+          child: CustomScrollView(
+            cacheExtent: 640.0,
+            controller: controller.scrollController,
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.only(
+                  top: GlasmioHeaderInset.of(context) + Style.cardSpace,
+                  left: viewPad.left + sidePad,
+                  right: viewPad.right + sidePad,
+                  bottom: (isLandscape ? 32.0 : 100.0) + viewPad.bottom,
+                ),
+                sliver: Obx(
+                  () => _buildBody(
+                    colorScheme,
+                    controller.loadingState.value,
+                    gridDelegate,
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
     if (PlatformUtils.isDesktop && Pref.showRefreshFAB) {
       return ScaffoldLayout(
@@ -109,7 +113,7 @@ class _RcmdPageState extends State<RcmdPage>
   Widget _buildBody(
     ColorScheme colorScheme,
     LoadingState<List<dynamic>?> loadingState,
-    SliverGridDelegateWithExtentAndRatio gridDelegate,
+    SliverGridDelegate gridDelegate,
   ) {
     return switch (loadingState) {
       Loading() => _buildSkeleton(gridDelegate),
@@ -205,7 +209,7 @@ class _RcmdPageState extends State<RcmdPage>
     };
   }
 
-  Widget _buildSkeleton(SliverGridDelegateWithExtentAndRatio gridDelegate) =>
+  Widget _buildSkeleton(SliverGridDelegate gridDelegate) =>
       SliverGrid(
         gridDelegate: gridDelegate,
         delegate: const SliverSingleChildDelegate(

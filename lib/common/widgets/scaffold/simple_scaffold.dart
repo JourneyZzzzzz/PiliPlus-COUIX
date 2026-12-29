@@ -59,7 +59,7 @@ class _SimpleScaffoldState extends State<SimpleScaffold> {
       final double topInset = MediaQuery.viewPaddingOf(context).top;
       final double barHeight = topInset + kToolbarHeight;
       sampledBody = GlasmioProgressiveTopBlur(
-        blurHeight: barHeight + 28.0,
+        blurHeight: barHeight + 4.0,
         child: GlasmioHeaderInset(
           height: barHeight,
           child: sampledBody,

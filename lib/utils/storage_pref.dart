@@ -186,6 +186,14 @@ abstract final class Pref {
   static double get recommendCardWidth =>
       _setting.get(SettingBoxKey.recommendCardWidth, defaultValue: 240.0);
 
+  /// 0 = auto by dp width; foldable supports 3/4, tablet supports 3/4/5.
+  static int get homeFeedColumns =>
+      _setting.get(SettingBoxKey.homeFeedColumns, defaultValue: 0);
+
+  /// 0 = auto by dp width; foldable & tablet support 2/3.
+  static int get dynamicsColumns =>
+      _setting.get(SettingBoxKey.dynamicsColumns, defaultValue: 0);
+
   static UpPanelPosition get upPanelPosition =>
       UpPanelPosition.values[_setting.get(
         SettingBoxKey.upPanelPosition,

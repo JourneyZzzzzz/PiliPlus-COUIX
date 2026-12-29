@@ -30,6 +30,21 @@ class UpPanel extends StatefulWidget {
 class _UpPanelState extends State<UpPanel> {
   late final controller = widget.dynamicsController;
   late final isTop = controller.upPanelPosition == UpPanelPosition.top;
+  ScrollController? _topScrollController;
+
+  @override
+  void initState() {
+    super.initState();
+    if (isTop) {
+      _topScrollController = ScrollController();
+    }
+  }
+
+  @override
+  void dispose() {
+    _topScrollController?.dispose();
+    super.dispose();
+  }
 
   void toFollowPage() => Get.to(const LiveFollowPage());
 
@@ -44,14 +59,14 @@ class _UpPanelState extends State<UpPanel> {
       return CustomScrollView(
         scrollDirection: .horizontal,
         physics: const AlwaysScrollableScrollPhysics(),
-        controller: controller.scrollController,
+        controller: _topScrollController,
         slivers: [
           const SliverToBoxAdapter(child: SizedBox(width: 10)),
           if (upList != null && upList.isNotEmpty)
             SliverList.builder(
               itemCount: upList.length,
               itemBuilder: (context, index) {
-                return upItemBuild(theme, upList[index]);
+                return Obx(() => upItemBuild(theme, upList[index]));
               },
             ),
           const SliverToBoxAdapter(child: SizedBox(width: 10)),
@@ -177,7 +192,7 @@ class _UpPanelState extends State<UpPanel> {
 
   Widget upItemBuild(ThemeData theme, UpItem item) {
     final glasmio = GlasmioColors.of(context);
-    final currentMid = controller.currentMid;
+    final currentMid = controller.currentMidRx.value;
     final isLive = item is LiveUserItem;
     final isSelected = !isLive && currentMid == item.mid;
     final isCurrent = isLive || isSelected || currentMid == -1;
