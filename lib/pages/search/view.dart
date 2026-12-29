@@ -163,7 +163,7 @@ class _SearchPageState extends State<SearchPage> {
         color: glasmio.groupedBackground,
         child: GlasmioBackdropHost(
           sampledContent: GlasmioProgressiveTopBlur(
-            blurHeight: topInset + (isPadLayout ? 124.0 : 84.0),
+            blurHeight: topInset + (isPadLayout ? 114.0 : 60.0),
             child: scrollBody,
           ),
           overlayContent: Stack(

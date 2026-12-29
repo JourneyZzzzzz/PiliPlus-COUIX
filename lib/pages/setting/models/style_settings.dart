@@ -127,6 +127,40 @@ List<SettingsModel> get styleSettings => [
     onChanged: (value) => enableEmoteTooltip = value,
   ),
   NormalModel(
+    leading: const Icon(Icons.grid_view_outlined),
+    title: '首页推荐列数',
+    getSubtitle: () {
+      final Size size = MediaQuery.sizeOf(Get.context!);
+      final GlasmioDeviceForm form = GlasmioAdaptivePolicy.deviceForm(size);
+      final int pref = GlobalData().homeFeedColumns.value;
+      final int active = GlasmioAdaptivePolicy.feedGridColumns(
+        size,
+        screenSize: size,
+        preferredColumns: pref,
+      );
+      final String modeLabel = pref == 0 ? '自动（$active列）' : '$active列';
+      return '当前：$modeLabel · 已识别${form.label}（${size.width.round()}×${size.height.round()}dp）';
+    },
+    onTap: _showHomeFeedColumnsDialog,
+  ),
+  NormalModel(
+    leading: const Icon(Icons.view_column_outlined),
+    title: '动态页列数',
+    getSubtitle: () {
+      final Size size = MediaQuery.sizeOf(Get.context!);
+      final GlasmioDeviceForm form = GlasmioAdaptivePolicy.deviceForm(size);
+      final int pref = GlobalData().dynamicsColumns.value;
+      final int active = GlasmioAdaptivePolicy.dynamicWaterfallColumns(
+        size,
+        screenSize: size,
+        preferredColumns: pref,
+      );
+      final String modeLabel = pref == 0 ? '自动（$active列）' : '$active列';
+      return '当前：$modeLabel · ${form.label}（${size.width.round()}dp，折叠屏/平板可选 2/3 列）';
+    },
+    onTap: _showDynamicsColumnsDialog,
+  ),
+  NormalModel(
     leading: const Icon(Icons.calendar_view_week_outlined),
     title: '列表宽度（dp）限制',
     getSubtitle: () =>
@@ -653,6 +687,75 @@ Future<void> _showTransitionDialog(
   if (res != null) {
     Get.rootController.defaultTransition = res;
     await GStorage.setting.put(SettingBoxKey.pageTransition, res.index);
+    setState();
+  }
+}
+
+Future<void> _showHomeFeedColumnsDialog(
+  BuildContext context,
+  VoidCallback setState,
+) async {
+  final Size size = MediaQuery.sizeOf(context);
+  final GlasmioDeviceForm form = GlasmioAdaptivePolicy.deviceForm(size);
+  final List<int> choices = GlasmioAdaptivePolicy.homeFeedColumnChoices(size);
+  final int autoCols = GlasmioAdaptivePolicy.feedGridColumns(
+    size,
+    screenSize: size,
+    preferredColumns: 0,
+  );
+  final String autoDesc = switch (form) {
+    GlasmioDeviceForm.foldable => '自动（按 dp 宽度，当前 $autoCols 列 · 折叠屏 3/4 列）',
+    GlasmioDeviceForm.tablet => '自动（按 dp 宽度，当前 $autoCols 列 · 平板 3/4/5 列）',
+    GlasmioDeviceForm.phone => '自动（按 dp 宽度，当前 $autoCols 列 · 宽屏生效）',
+  };
+  final int current = GlobalData().homeFeedColumns.value;
+  final res = await showDialog<int>(
+    context: context,
+    builder: (context) => SelectDialog<int>(
+      title: '首页推荐列数（${form.label} ${size.width.round()}dp）',
+      value: current == 0 || choices.contains(current) ? current : 0,
+      values: <(int, String)>[
+        (0, autoDesc),
+        for (final c in choices) (c, '$c 列'),
+      ],
+    ),
+  );
+  if (res != null) {
+    GlobalData().homeFeedColumns.value = res;
+    await GStorage.setting.put(SettingBoxKey.homeFeedColumns, res);
+    SmartDialog.showToast(res == 0 ? '已切换为自动列数' : '已设为首页 $res 列');
+    setState();
+  }
+}
+
+Future<void> _showDynamicsColumnsDialog(
+  BuildContext context,
+  VoidCallback setState,
+) async {
+  final Size size = MediaQuery.sizeOf(context);
+  final GlasmioDeviceForm form = GlasmioAdaptivePolicy.deviceForm(size);
+  final List<int> choices = GlasmioAdaptivePolicy.dynamicsColumnChoices(size);
+  final int autoCols = GlasmioAdaptivePolicy.dynamicWaterfallColumns(
+    size,
+    screenSize: size,
+    preferredColumns: 0,
+  );
+  final int current = GlobalData().dynamicsColumns.value;
+  final res = await showDialog<int>(
+    context: context,
+    builder: (context) => SelectDialog<int>(
+      title: '动态页列数（${form.label} ${size.width.round()}dp）',
+      value: current == 0 || choices.contains(current) ? current : 0,
+      values: <(int, String)>[
+        (0, '自动（按 dp 宽度，当前 $autoCols 列 · 2/3 列）'),
+        for (final c in choices) (c, '$c 列'),
+      ],
+    ),
+  );
+  if (res != null) {
+    GlobalData().dynamicsColumns.value = res;
+    await GStorage.setting.put(SettingBoxKey.dynamicsColumns, res);
+    SmartDialog.showToast(res == 0 ? '已切换为自动列数' : '已设为动态页 $res 列');
     setState();
   }
 }

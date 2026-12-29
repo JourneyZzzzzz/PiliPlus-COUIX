@@ -663,9 +663,9 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
   bool _disposed = false;
   Timer? _localTrailingTimer;
 
-  // Coalesced async recapture cadence (~30Hz) for per-surface local captures;
+  // Coalesced async recapture cadence (~60Hz) for per-surface local captures;
   // scrolling runs at full 120Hz with zero blocking and snaps via trailing timer.
-  static const int _kMinRecaptureIntervalUs = 33000;
+  static const int _kMinRecaptureIntervalUs = 16000;
   static const double _kMaxSharedUnionArea = 320000.0;
 
   ui.Picture? _lastBarPicture;

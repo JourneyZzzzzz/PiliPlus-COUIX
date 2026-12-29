@@ -12,6 +12,19 @@ enum GlasmioWidthTier {
   wide,
 }
 
+/// Physical display form factor classified from logical dp dimensions.
+enum GlasmioDeviceForm {
+  phone,
+  foldable,
+  tablet;
+
+  String get label => switch (this) {
+    GlasmioDeviceForm.phone => '手机',
+    GlasmioDeviceForm.foldable => '折叠屏',
+    GlasmioDeviceForm.tablet => '平板',
+  };
+}
+
 /// Unified adaptive layout policy shared across Home, Dynamics, Mine/Settings,
 /// Video Detail, and navigation chrome.
 abstract final class GlasmioAdaptivePolicy {
@@ -29,12 +42,25 @@ abstract final class GlasmioAdaptivePolicy {
   static bool useTopCenterPadNav(Size size) =>
       size.width >= 900.0 && size.height >= 600.0;
 
-  /// Detects unfolded foldable inner displays (near-square large aspect ratio).
-  static bool isUnfoldedInnerDisplay(Size size) {
-    final double minSide = math.min(size.width, size.height);
-    final double maxSide = math.max(size.width, size.height);
-    return minSide >= 540.0 && maxSide >= 640.0 && (maxSide / minSide) <= 1.55;
+  /// Classifies the active viewport into phone, unfolded foldable inner
+  /// display, or tablet using logical dp dimensions and aspect ratio:
+  /// - Phone: shortestSide < 540dp
+  /// - Foldable inner display: shortestSide >= 540dp, near-square (ratio <= 1.38)
+  ///   and longestSide < 960dp (e.g. Z Fold / Find N / Mate X / Mix Fold)
+  /// - Tablet: shortestSide >= 540dp with wider aspect ratio or longestSide >= 960dp
+  static GlasmioDeviceForm deviceForm(Size screenSize) {
+    final double minSide = math.min(screenSize.width, screenSize.height);
+    final double maxSide = math.max(screenSize.width, screenSize.height);
+    if (minSide < 540.0) return GlasmioDeviceForm.phone;
+    if (maxSide < 960.0 && (maxSide / math.max(minSide, 1.0)) <= 1.38) {
+      return GlasmioDeviceForm.foldable;
+    }
+    return GlasmioDeviceForm.tablet;
   }
+
+  /// Detects unfolded foldable inner displays (near-square large aspect ratio).
+  static bool isUnfoldedInnerDisplay(Size size) =>
+      deviceForm(size) == GlasmioDeviceForm.foldable;
 
   static GlasmioWidthTier widthTier(Size size) {
     final double w = math.max(size.width, 0.0);
@@ -54,24 +80,49 @@ abstract final class GlasmioAdaptivePolicy {
     };
   }
 
-  /// Multi-column video feed column count (2 -> 3 -> 4 -> 5), enforcing even
-  /// columns on landscape unfolded foldables so cards never straddle the hinge.
-  static int feedGridColumns(Size size) {
-    final double w = math.max(size.width, 0.0);
-    int cols;
-    if (w < 560.0) {
-      cols = 2;
-    } else if (w < 820.0) {
-      cols = 3;
-    } else if (w < 1120.0) {
-      cols = 4;
-    } else {
-      cols = 5;
+  /// Allowed manual column choices for the Home feed on the detected device.
+  static List<int> homeFeedColumnChoices(Size screenSize) {
+    return switch (deviceForm(screenSize)) {
+      GlasmioDeviceForm.foldable => const <int>[3, 4],
+      GlasmioDeviceForm.tablet => const <int>[3, 4, 5],
+      GlasmioDeviceForm.phone => const <int>[3, 4, 5],
+    };
+  }
+
+  /// Allowed manual column choices for multi-column Dynamics (foldable & tablet).
+  static List<int> dynamicsColumnChoices(Size screenSize) => const <int>[2, 3];
+
+  /// Multi-column Home video feed column count by dp width & device form:
+  /// - Phone: 2 cols portrait (< 560dp), 3..4 cols landscape
+  /// - Foldable inner display: 3 or 4 cols (auto: < 760dp -> 3, >= 760dp -> 4)
+  /// - Tablet: 3, 4, or 5 cols (auto: < 840dp -> 3, < 1120dp -> 4, >= 1120dp -> 5)
+  static int feedGridColumns(
+    Size availSize, {
+    Size? screenSize,
+    int preferredColumns = 0,
+  }) {
+    final Size deviceSize = screenSize ?? availSize;
+    final GlasmioDeviceForm form = deviceForm(deviceSize);
+    final double w = math.max(availSize.width, 0.0);
+
+    switch (form) {
+      case GlasmioDeviceForm.phone:
+        if (w < 560.0) return 2;
+        if (w < 840.0) return 3;
+        return 4;
+      case GlasmioDeviceForm.foldable:
+        if (preferredColumns > 0) {
+          return preferredColumns.clamp(3, 4);
+        }
+        return w < 760.0 ? 3 : 4;
+      case GlasmioDeviceForm.tablet:
+        if (preferredColumns > 0) {
+          return preferredColumns.clamp(3, 5);
+        }
+        if (w < 840.0) return 3;
+        if (w < 1120.0) return 4;
+        return 5;
     }
-    if (isUnfoldedInnerDisplay(size) && isLandscape(size) && cols > 2 && cols.isOdd) {
-      cols -= 1;
-    }
-    return cols;
   }
 
   /// Whether Master-Detail split views (such as Settings) should display
@@ -84,15 +135,26 @@ abstract final class GlasmioAdaptivePolicy {
   static double masterDetailSidebarWidth(double totalWidth) =>
       (totalWidth * 0.34).roundToDouble().clamp(300.0, 380.0);
 
-  /// Multi-column Dynamics grid count:
+  /// Multi-column Dynamics waterfall column count by dp width & device form:
   /// - Portrait compact phone (< 600dp): 1 column
-  /// - Compact landscape / Fold portrait (600..839dp): 2 columns
-  /// - Wide tablet / Fold unfolded (>= 840dp): 3 columns (spacious cards)
-  static int dynamicWaterfallColumns(Size size) {
-    final double w = math.max(size.width, 0.0);
-    if (w < 600.0) return 1;
-    if (w < 840.0) return 2;
-    return 3;
+  /// - Foldable / Tablet / wide landscape: 2 or 3 columns
+  ///   (auto: < 840dp -> 2, >= 840dp -> 3; user override clamps to 2..3)
+  static int dynamicWaterfallColumns(
+    Size availSize, {
+    Size? screenSize,
+    int preferredColumns = 0,
+  }) {
+    final Size deviceSize = screenSize ?? availSize;
+    final GlasmioDeviceForm form = deviceForm(deviceSize);
+    final double w = math.max(availSize.width, 0.0);
+
+    if (form == GlasmioDeviceForm.phone && w < 600.0) {
+      return 1;
+    }
+    if (preferredColumns > 0) {
+      return preferredColumns.clamp(2, 3);
+    }
+    return w < 840.0 ? 2 : 3;
   }
 
   /// Centers forms, grouped Mine/Settings cards, and single-column lists at a

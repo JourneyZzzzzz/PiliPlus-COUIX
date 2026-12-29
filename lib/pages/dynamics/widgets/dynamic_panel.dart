@@ -68,47 +68,39 @@ class DynamicPanel extends StatelessWidget {
 
     final Widget bodyColumn = tiledCard
         ? Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
                 child: authorWidget,
               ),
-              Expanded(
-                child: ClipRect(
-                  child: OverflowBox(
-                    alignment: Alignment.topLeft,
-                    minHeight: 0.0,
-                    maxHeight: double.infinity,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (item.modules.moduleDispute
-                            case final moduleDispute?)
-                          _buildDispute(theme, moduleDispute),
-                        ...dynContent(
-                          context,
-                          theme: theme,
-                          isSave: isSave,
-                          isDetail: isDetail,
-                          isCompactCard: true,
-                          item: item,
-                          floor: 1,
-                        ),
-                        if (item.modules.moduleInteraction
-                            case ModuleInteraction(:final items))
-                          if (items != null && items.isNotEmpty)
-                            dynInteraction(
-                              theme: theme,
-                              items: items,
-                            ),
-                      ],
-                    ),
-                  ),
-                ),
+              if (item.modules.moduleDispute case final moduleDispute?)
+                _buildDispute(theme, moduleDispute),
+              ...dynContent(
+                context,
+                theme: theme,
+                isSave: isSave,
+                isDetail: isDetail,
+                isCompactCard: true,
+                item: item,
+                floor: 1,
               ),
-              ActionPanel(item: item),
+              if (item.modules.moduleInteraction
+                  case ModuleInteraction(:final items))
+                if (items != null && items.isNotEmpty)
+                  dynInteraction(
+                    theme: theme,
+                    items: items,
+                  ),
+              ActionPanel(item: item, isCompact: true),
+              if (item.modules.moduleFold case final moduleFold?) ...[
+                Divider(
+                  height: 1,
+                  color: theme.dividerColor.withValues(alpha: 0.1),
+                ),
+                _buildFoldItem(theme, moduleFold),
+              ],
             ],
           )
         : Column(

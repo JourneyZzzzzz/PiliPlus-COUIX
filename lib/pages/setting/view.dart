@@ -161,7 +161,7 @@ class _SettingPageState extends State<SettingPage> {
       backgroundColor: glasmio.groupedBackground,
       body: GlasmioBackdropHost(
         sampledContent: GlasmioProgressiveTopBlur(
-          blurHeight: totalHeaderHeight + 28.0,
+          blurHeight: totalHeaderHeight + 4.0,
           child: body,
         ),
         overlayContent: Positioned(

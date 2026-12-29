@@ -556,10 +556,10 @@ class _RenderGlasmioBackdropSource extends RenderProxyBox {
 }
 
 class _GlasmioBackdropSourceLayer extends OffsetLayer {
-  // Coalesced shared backdrop refresh cadence during scrolling (~30Hz async).
+  // Coalesced shared backdrop refresh cadence during scrolling (~60Hz async).
   // Scrolling UI runs at full 120Hz with zero blocking; a trailing timer
   // snaps to the exact resting frame once scrolling stops.
-  static const int _kMinSharedRecaptureIntervalUs = 33000;
+  static const int _kMinSharedRecaptureIntervalUs = 16000;
   static const double _kMaxSharedTextureDim = 720.0;
 
   int _contentRevision = 0;

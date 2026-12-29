@@ -11,8 +11,10 @@ class ActionPanel extends StatelessWidget {
   const ActionPanel({
     super.key,
     required this.item,
+    this.isCompact = false,
   });
   final DynamicItemModel item;
+  final bool isCompact;
 
   @override
   Widget build(BuildContext context) {
@@ -54,10 +56,10 @@ class ActionPanel extends StatelessWidget {
               ),
             ),
             child: SizedBox(
-              height: 36.0,
+              height: isCompact ? 32.0 : 36.0,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
-                spacing: 6.0,
+                spacing: isCompact ? 4.5 : 6.0,
                 children: [
                   icon,
                   DefaultTextStyle(
@@ -78,9 +80,11 @@ class ActionPanel extends StatelessWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16.0, 8.0, 16.0, 14.0),
+      padding: isCompact
+          ? const EdgeInsets.fromLTRB(12.0, 6.0, 12.0, 12.0)
+          : const EdgeInsets.fromLTRB(16.0, 8.0, 16.0, 14.0),
       child: Row(
-        spacing: 8.0,
+        spacing: isCompact ? 6.0 : 8.0,
         children: [
           Builder(
             builder: (context) => buildGlassPill(

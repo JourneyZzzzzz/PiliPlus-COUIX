@@ -12,13 +12,19 @@ import 'package:PiliPlus/pages/dynamics_tab/controller.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/waterfall.dart';
+import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 class DynamicsTabPage extends StatefulWidget {
-  const DynamicsTabPage({super.key, required this.dynamicsType});
+  const DynamicsTabPage({
+    super.key,
+    required this.dynamicsType,
+    this.topHeader,
+  });
 
   final DynamicsTabType dynamicsType;
+  final Widget? topHeader;
 
   @override
   State<DynamicsTabPage> createState() => _DynamicsTabPageState();
@@ -53,85 +59,87 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
     final EdgeInsets viewPad = MediaQuery.viewPaddingOf(context);
     final bool isLandscape = GlasmioAdaptivePolicy.isLandscape(screenSize);
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final double effectiveWidth =
-            (constraints.maxWidth.isFinite
-                    ? constraints.maxWidth
-                    : (screenSize.width - viewPad.left - viewPad.right))
-                .clamp(280.0, 4096.0);
-        final int adaptiveCols = GlasmioAdaptivePolicy.dynamicWaterfallColumns(
-          Size(effectiveWidth, screenSize.height),
-        );
-        final bool useMultiColumn =
-            adaptiveCols > 1 || GlobalData().dynamicsWaterfallFlow;
-        final int cols = adaptiveCols > 1 ? adaptiveCols : 2;
-        final double hPad = useMultiColumn
-            ? GlasmioAdaptivePolicy.readableHorizontalMargin(
-                effectiveWidth,
-                baseInset: GlasmioAdaptivePolicy.horizontalInset(screenSize),
-                maxContentWidth: GlasmioAdaptivePolicy.multiColumnFeedMaxWidth,
-              )
-            : 0.0;
-        const double gridSpacing = 12.0;
-        final double cellWidth =
-            ((effectiveWidth - hPad * 2 - gridSpacing * (cols - 1)) / cols)
-                .clamp(220.0, 520.0);
-        final double coverHeight = ((cellWidth - 24.0) / 1.66).clamp(
-          132.0,
-          212.0,
-        );
-        final double mainAxisExtent = (coverHeight + 216.0).clamp(
-          376.0,
-          446.0,
-        );
+    return ValueListenableBuilder<int>(
+      valueListenable: GlobalData().dynamicsColumns,
+      builder: (context, preferredCols, _) => LayoutBuilder(
+        builder: (context, constraints) {
+          final double effectiveWidth =
+              (constraints.maxWidth.isFinite
+                      ? constraints.maxWidth
+                      : (screenSize.width - viewPad.left - viewPad.right))
+                  .clamp(280.0, 4096.0);
+          final int adaptiveCols = GlasmioAdaptivePolicy.dynamicWaterfallColumns(
+            Size(effectiveWidth, screenSize.height),
+            screenSize: screenSize,
+            preferredColumns: preferredCols,
+          );
+          final bool useMultiColumn =
+              adaptiveCols > 1 || GlobalData().dynamicsWaterfallFlow;
+          final int cols = adaptiveCols > 1
+              ? adaptiveCols
+              : (preferredCols > 0 ? preferredCols.clamp(2, 3) : 2);
+          final double hPad = useMultiColumn
+              ? GlasmioAdaptivePolicy.readableHorizontalMargin(
+                  effectiveWidth,
+                  baseInset: GlasmioAdaptivePolicy.horizontalInset(screenSize),
+                  maxContentWidth: GlasmioAdaptivePolicy.multiColumnFeedMaxWidth,
+                )
+              : 0.0;
 
-        return refreshIndicator(
-          key: controller.refreshKey,
-          onRefresh: onRefresh,
-          child: CustomScrollView(
-            cacheExtent: 640.0,
-            physics: const AlwaysScrollableScrollPhysics(),
-            controller: controller.scrollController,
-            slivers: [
-              SliverPadding(
-                padding: EdgeInsets.only(
-                  top: GlasmioHeaderInset.of(context),
-                  left: hPad,
-                  right: hPad,
-                  bottom: (isLandscape ? 36.0 : 100.0) + viewPad.bottom,
-                ),
-                sliver: useMultiColumn
-                    ? Obx(
-                        () => _buildBody(
-                          controller.loadingState.value,
-                          cols: cols,
-                          mainAxisExtent: mainAxisExtent,
-                          useMultiColumn: true,
-                        ),
-                      )
-                    : buildPage(
-                        Obx(
+          final double headerInset = GlasmioHeaderInset.of(context);
+          return refreshIndicator(
+            key: controller.refreshKey,
+            onRefresh: onRefresh,
+            child: CustomScrollView(
+              cacheExtent: 640.0,
+              physics: const AlwaysScrollableScrollPhysics(),
+              controller: controller.scrollController,
+              slivers: [
+                if (widget.topHeader != null)
+                  SliverPadding(
+                    padding: EdgeInsets.only(
+                      top: headerInset,
+                      left: hPad,
+                      right: hPad,
+                    ),
+                    sliver: SliverToBoxAdapter(child: widget.topHeader),
+                  ),
+                SliverPadding(
+                  padding: EdgeInsets.only(
+                    top: widget.topHeader != null ? 2.0 : headerInset,
+                    left: hPad,
+                    right: hPad,
+                    bottom: (isLandscape ? 36.0 : 100.0) + viewPad.bottom,
+                  ),
+                  sliver: useMultiColumn
+                      ? Obx(
                           () => _buildBody(
                             controller.loadingState.value,
-                            cols: 1,
-                            mainAxisExtent: mainAxisExtent,
-                            useMultiColumn: false,
+                            cols: cols,
+                            useMultiColumn: true,
+                          ),
+                        )
+                      : buildPage(
+                          Obx(
+                            () => _buildBody(
+                              controller.loadingState.value,
+                              cols: 1,
+                              useMultiColumn: false,
+                            ),
                           ),
                         ),
-                      ),
-              ),
-            ],
-          ),
-        );
-      },
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 
   Widget _buildBody(
     LoadingState<List<DynamicItemModel>?> loadingState, {
     required int cols,
-    required double mainAxisExtent,
     required bool useMultiColumn,
   }) {
     return switch (loadingState) {
@@ -139,10 +147,9 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
       Success(:final response) =>
         response != null && response.isNotEmpty
             ? useMultiColumn
-                  ? _buildUniformGrid(
+                  ? _buildMasonryGrid(
                       response,
                       cols: cols,
-                      mainAxisExtent: mainAxisExtent,
                     )
                   : SliverList.builder(
                       itemBuilder: (context, index) =>
@@ -157,13 +164,12 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
     };
   }
 
-  Widget _buildUniformGrid(
+  Widget _buildMasonryGrid(
     List<DynamicItemModel> response, {
     required int cols,
-    required double mainAxisExtent,
   }) {
-    // Filter out hidden/folded items before SliverGrid so they never occupy
-    // blank fixed-height grid slots.
+    // Filter out hidden/folded items before SliverMasonryGrid so they never
+    // leave empty gaps in the waterfall columns.
     final visibleEntries = <(int, DynamicItemModel)>[
       for (int i = 0; i < response.length; i++)
         if (response[i].visible != false) (i, response[i]),
@@ -171,28 +177,29 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
     if (visibleEntries.isEmpty) {
       return HttpError(onReload: controller.onReload);
     }
-    return SliverGrid.builder(
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+    return SliverMasonryGrid(
+      crossAxisSpacing: 12,
+      mainAxisSpacing: 12,
+      gridDelegate: SliverSimpleGridDelegateWithFixedColumns(
         crossAxisCount: cols,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-        mainAxisExtent: mainAxisExtent,
       ),
-      itemCount: visibleEntries.length,
-      itemBuilder: (context, visibleIndex) {
-        if (visibleIndex >= visibleEntries.length - 3) {
-          controller.onLoadMore();
-        }
-        final (origIndex, item) = visibleEntries[visibleIndex];
-        return DynamicPanel(
-          key: ValueKey(item.idStr),
-          item: item,
-          isMultiColumn: true,
-          onRemove: (idStr) => controller.onRemove(origIndex, idStr),
-          onBlock: () => controller.onBlock(origIndex),
-          onUnfold: () => controller.onUnfold(item, origIndex),
-        );
-      },
+      delegate: SliverChildBuilderDelegate(
+        (context, visibleIndex) {
+          if (visibleIndex >= visibleEntries.length - 3) {
+            controller.onLoadMore();
+          }
+          final (origIndex, item) = visibleEntries[visibleIndex];
+          return DynamicPanel(
+            key: ValueKey(item.idStr),
+            item: item,
+            isMultiColumn: true,
+            onRemove: (idStr) => controller.onRemove(origIndex, idStr),
+            onBlock: () => controller.onBlock(origIndex),
+            onUnfold: () => controller.onUnfold(item, origIndex),
+          );
+        },
+        childCount: visibleEntries.length,
+      ),
     );
   }
 
