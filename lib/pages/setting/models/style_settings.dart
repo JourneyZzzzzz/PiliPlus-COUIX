@@ -381,7 +381,7 @@ List<SettingsModel> get styleSettings => [
       arguments: {
         'key': SettingBoxKey.tabBarSort,
         'defaultBars': HomeTabType.values
-            .where((t) => t != HomeTabType.bangumi && t != HomeTabType.cinema)
+            .where((t) => t != HomeTabType.bangumi)
             .toList(),
         'title': '首页标签页',
       },
