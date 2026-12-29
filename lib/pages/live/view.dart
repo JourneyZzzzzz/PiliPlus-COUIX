@@ -65,6 +65,7 @@ class _LivePageState extends State<LivePage>
         key: controller.refreshKey,
         onRefresh: controller.onRefresh,
         child: CustomScrollView(
+          cacheExtent: 640.0,
           controller: controller.scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [

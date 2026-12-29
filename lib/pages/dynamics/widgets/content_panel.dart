@@ -120,6 +120,7 @@ Widget content(
         if (pics != null && pics.isNotEmpty)
           ImageGridView(
             fullScreen: true,
+            enableHero: !isCompactCard,
             picArr: pics
                 .map(
                   (item) => ImageModel(

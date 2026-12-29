@@ -1,14 +1,17 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart'
     show MatrixUtils, OffsetLayer, RenderBox, RenderProxyBox;
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:material_ui/material_ui.dart';
 
 /// Re-entrancy guard tracking active offscreen backdrop snapshots so child
-/// compositing effects (such as [GlasmioProgressiveTopBlur]) never recursively
-/// re-rasterize themselves during sibling or ancestor glass captures.
+/// compositing effects (such as [GlasmioProgressiveTopBlur] and nested
+/// [GlasmioSurface] layers) never recursively re-rasterize themselves during
+/// sibling or ancestor glass captures.
 abstract final class GlasmioBackdropCaptureGuard {
   static int _depth = 0;
 
@@ -62,19 +65,21 @@ class GlasmioShaderRegistry {
 }
 
 /// Paired main-optical + blur-fill backdrop textures captured from one scene
-/// snapshot, plus the exact logical extent covered by their integer pixel size.
+/// snapshot, plus the exact logical rect & extent covered by their pixel size.
 class GlasmioDualBackdropImages {
   const GlasmioDualBackdropImages({
     required this.mainBlur,
     required this.fillBlur,
     required this.capturedLogicalSize,
     required this.sharedFillImage,
+    this.capturedLogicalRect = Rect.zero,
   });
 
   final ui.Image mainBlur;
   final ui.Image fillBlur;
   final Size capturedLogicalSize;
   final bool sharedFillImage;
+  final Rect capturedLogicalRect;
 
   void dispose() {
     mainBlur.dispose();
@@ -84,11 +89,71 @@ class GlasmioDualBackdropImages {
   }
 }
 
+class _SharedBackdropKey {
+  const _SharedBackdropKey({
+    required this.mainSigmaTenths,
+    required this.fillSigmaTenths,
+    required this.surfaceColor,
+  });
+
+  final int mainSigmaTenths;
+  final int fillSigmaTenths;
+  final Color surfaceColor;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is _SharedBackdropKey &&
+          other.mainSigmaTenths == mainSigmaTenths &&
+          other.fillSigmaTenths == fillSigmaTenths &&
+          other.surfaceColor == surfaceColor);
+
+  @override
+  int get hashCode =>
+      Object.hash(mainSigmaTenths, fillSigmaTenths, surfaceColor);
+}
+
+class _SharedBackdropSlot {
+  GlasmioDualBackdropImages? images;
+  int revision = -1;
+  int lastCaptureUs = 0;
+  bool inFlight = false;
+  Timer? trailingTimer;
+
+  void dispose() {
+    trailingTimer?.cancel();
+    trailingTimer = null;
+    images?.dispose();
+    images = null;
+  }
+}
+
 /// Coordinates a recorded backdrop source ([GlasmioBackdropSource]) with
 /// descendant foreground glass surfaces ([GlasmioSurface]).
 class GlasmioBackdropController {
   _RenderGlasmioBackdropSource? _sourceRenderObject;
   _GlasmioBackdropSourceLayer? _sourceLayer;
+
+  final Set<RenderBox> _consumers = <RenderBox>{};
+  final Set<VoidCallback> _consumerRepaintCallbacks = <VoidCallback>{};
+
+  void registerConsumer(RenderBox box, VoidCallback onBackdropUpdated) {
+    _consumers.add(box);
+    _consumerRepaintCallbacks.add(onBackdropUpdated);
+  }
+
+  void unregisterConsumer(RenderBox box, VoidCallback onBackdropUpdated) {
+    _consumers.remove(box);
+    _consumerRepaintCallbacks.remove(onBackdropUpdated);
+  }
+
+  void notifyConsumers() {
+    if (_consumerRepaintCallbacks.isEmpty) return;
+    final callbacks = List<VoidCallback>.of(_consumerRepaintCallbacks);
+    for (final cb in callbacks) {
+      cb();
+    }
+  }
 
   void _attach(
     _RenderGlasmioBackdropSource renderObject,
@@ -137,7 +202,65 @@ class GlasmioBackdropController {
 
   Size get backdropSize => _sourceRenderObject?.size ?? Size.zero;
 
-  GlasmioDualBackdropImages? captureDualBackdrop({
+  /// Computes the tight union rect in backdrop coordinates covering all
+  /// currently attached glass surfaces on this controller, inflated by [padding].
+  Rect? computeSharedCaptureRect(
+    Rect fallbackSurfaceRect, {
+    double padding = 44.0,
+  }) {
+    final Size hostSize = backdropSize;
+    if (hostSize.width <= 1.0 || hostSize.height <= 1.0) return null;
+
+    Rect unionRect = fallbackSurfaceRect;
+    for (final consumer in _consumers) {
+      if (!consumer.attached || !consumer.hasSize) continue;
+      final Size s = consumer.size;
+      if (s.width <= 1.0 || s.height <= 1.0) continue;
+      final Rect? r = rectInBackdrop(consumer, s);
+      if (r != null && !r.isEmpty && r.overlaps(Offset.zero & hostSize)) {
+        unionRect = unionRect.expandToInclude(r);
+      }
+    }
+
+    final Rect desired = unionRect.inflate(padding);
+    final Rect clamped = Rect.fromLTRB(
+      desired.left.clamp(0.0, hostSize.width),
+      desired.top.clamp(0.0, hostSize.height),
+      desired.right.clamp(0.0, hostSize.width),
+      desired.bottom.clamp(0.0, hostSize.height),
+    );
+    if (clamped.width <= 1.0 || clamped.height <= 1.0) return null;
+    return clamped;
+  }
+
+  /// Resolves a shared, non-blocking async backdrop capture covering all
+  /// sibling surfaces on this source with matching blur/background parameters.
+  /// Never blocks the UI thread with `toImageSync`.
+  GlasmioDualBackdropImages? resolveSharedBackdrop({
+    required Rect surfaceRect,
+    required Rect sharedCaptureRect,
+    required double mainBlurSigmaLogical,
+    required double fillBlurSigmaLogical,
+    required Color surfaceColor,
+    required double devicePixelRatio,
+  }) {
+    final layer = _sourceLayer;
+    if (layer == null || !layer.attached || !layer.hasContent) return null;
+    return layer.resolveSharedBackdrop(
+      surfaceRect: surfaceRect,
+      sharedCaptureRect: sharedCaptureRect,
+      mainBlurSigmaLogical: mainBlurSigmaLogical,
+      fillBlurSigmaLogical: fillBlurSigmaLogical,
+      surfaceColor: surfaceColor,
+      devicePixelRatio: devicePixelRatio,
+      onReady: notifyConsumers,
+    );
+  }
+
+  /// Non-blocking async per-surface dual backdrop capture (for high-clarity
+  /// `clear` surfaces or widely separated surfaces). Builds the `ui.Scene`
+  /// synchronously and rasterizes/blurs asynchronously on the raster thread.
+  Future<GlasmioDualBackdropImages?>? captureDualBackdropAsync({
     required Rect logicalRect,
     required double sampleScale,
     required double mainBlurSigmaLogical,
@@ -146,7 +269,7 @@ class GlasmioBackdropController {
   }) {
     final layer = _sourceLayer;
     if (layer == null || !layer.attached || !layer.hasContent) return null;
-    return layer.captureDualBackdrop(
+    return layer.captureDualBackdropAsync(
       logicalRect: logicalRect,
       sampleScale: sampleScale,
       mainBlurSigmaLogical: mainBlurSigmaLogical,
@@ -316,11 +439,31 @@ class _RenderGlasmioBackdropSource extends RenderProxyBox {
 }
 
 class _GlasmioBackdropSourceLayer extends OffsetLayer {
+  // Coalesced shared backdrop refresh cadence during scrolling (~30Hz async).
+  // Scrolling UI runs at full 120Hz with zero blocking; a trailing timer
+  // snaps to the exact resting frame once scrolling stops.
+  static const int _kMinSharedRecaptureIntervalUs = 33000;
+  static const double _kMaxSharedTextureDim = 720.0;
+
   int _contentRevision = 0;
   int get contentRevision => _contentRevision;
   bool _isCapturing = false;
+  bool _disposed = false;
+
+  final Map<_SharedBackdropKey, _SharedBackdropSlot> _sharedSlots =
+      <_SharedBackdropKey, _SharedBackdropSlot>{};
 
   bool get hasContent => firstChild != null;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    for (final slot in _sharedSlots.values) {
+      slot.dispose();
+    }
+    _sharedSlots.clear();
+    super.dispose();
+  }
 
   @override
   void addToScene(ui.SceneBuilder builder) {
@@ -334,7 +477,106 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
     _contentRevision++;
   }
 
-  GlasmioDualBackdropImages? captureDualBackdrop({
+  GlasmioDualBackdropImages? resolveSharedBackdrop({
+    required Rect surfaceRect,
+    required Rect sharedCaptureRect,
+    required double mainBlurSigmaLogical,
+    required double fillBlurSigmaLogical,
+    required Color surfaceColor,
+    required double devicePixelRatio,
+    required VoidCallback onReady,
+  }) {
+    final key = _SharedBackdropKey(
+      mainSigmaTenths: (mainBlurSigmaLogical * 10.0).round(),
+      fillSigmaTenths: (fillBlurSigmaLogical * 10.0).round(),
+      surfaceColor: surfaceColor,
+    );
+    final slot = _sharedSlots.putIfAbsent(key, _SharedBackdropSlot.new);
+    final GlasmioDualBackdropImages? existing = slot.images;
+    final bool coversSurface =
+        existing != null &&
+        existing.capturedLogicalRect.left <= surfaceRect.left + 1.0 &&
+        existing.capturedLogicalRect.top <= surfaceRect.top + 1.0 &&
+        existing.capturedLogicalRect.right >= surfaceRect.right - 1.0 &&
+        existing.capturedLogicalRect.bottom >= surfaceRect.bottom - 1.0;
+
+    final bool needsCapture =
+        existing == null ||
+        !coversSurface ||
+        slot.revision != _contentRevision;
+
+    if (needsCapture && !slot.inFlight && !_isCapturing && firstChild != null) {
+      final int nowUs = DateTime.now().microsecondsSinceEpoch;
+      final int elapsedUs = nowUs - slot.lastCaptureUs;
+      if (existing != null &&
+          coversSurface &&
+          elapsedUs < _kMinSharedRecaptureIntervalUs) {
+        if (slot.trailingTimer == null) {
+          final int waitUs =
+              (_kMinSharedRecaptureIntervalUs - elapsedUs) + 2000;
+          slot.trailingTimer = Timer(Duration(microseconds: waitUs), () {
+            slot.trailingTimer = null;
+            if (!_disposed) onReady();
+          });
+        }
+      } else {
+        slot.trailingTimer?.cancel();
+        slot.trailingTimer = null;
+
+        final double maxDim = math.max(
+          sharedCaptureRect.width,
+          sharedCaptureRect.height,
+        );
+        final double capByMaxDim = _kMaxSharedTextureDim / math.max(maxDim, 1.0);
+        final double baseScale = (devicePixelRatio * 0.36).clamp(0.55, 1.05);
+        final double sampleScale = math.min(baseScale, capByMaxDim).clamp(
+          0.35,
+          1.05,
+        );
+
+        final int capturedRevision = _contentRevision;
+        final Future<GlasmioDualBackdropImages?>? future =
+            captureDualBackdropAsync(
+              logicalRect: sharedCaptureRect,
+              sampleScale: sampleScale,
+              mainBlurSigmaLogical: mainBlurSigmaLogical,
+              fillBlurSigmaLogical: fillBlurSigmaLogical,
+              surfaceColor: surfaceColor,
+            );
+        if (future != null) {
+          slot.inFlight = true;
+          slot.lastCaptureUs = nowUs;
+          unawaited(
+            future.then((captured) {
+              slot.inFlight = false;
+              if (_disposed) {
+                captured?.dispose();
+                return;
+              }
+              if (captured == null) return;
+              final GlasmioDualBackdropImages? old = slot.images;
+              slot.images = captured;
+              slot.revision = capturedRevision;
+              if (old != null) {
+                SchedulerBinding.instance.addPostFrameCallback((_) {
+                  old.dispose();
+                });
+              }
+              onReady();
+            }),
+          );
+        }
+      }
+    }
+
+    if (existing != null &&
+        existing.capturedLogicalRect.overlaps(surfaceRect)) {
+      return existing;
+    }
+    return null;
+  }
+
+  Future<GlasmioDualBackdropImages?>? captureDualBackdropAsync({
     required Rect logicalRect,
     required double sampleScale,
     required double mainBlurSigmaLogical,
@@ -342,80 +584,84 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
     required Color surfaceColor,
   }) {
     if (_isCapturing ||
+        _disposed ||
         firstChild == null ||
         logicalRect.width <= 1.0 ||
         logicalRect.height <= 1.0) {
       return null;
     }
-    _isCapturing = true;
-    GlasmioBackdropCaptureGuard.enter();
-    try {
-      return _captureDualBackdropInner(
-        logicalRect: logicalRect,
-        sampleScale: sampleScale,
-        mainBlurSigmaLogical: mainBlurSigmaLogical,
-        fillBlurSigmaLogical: fillBlurSigmaLogical,
-        surfaceColor: surfaceColor,
-      );
-    } finally {
-      GlasmioBackdropCaptureGuard.exit();
-      _isCapturing = false;
-    }
-  }
 
-  GlasmioDualBackdropImages? _captureDualBackdropInner({
-    required Rect logicalRect,
-    required double sampleScale,
-    required double mainBlurSigmaLogical,
-    required double fillBlurSigmaLogical,
-    required Color surfaceColor,
-  }) {
-
-    final int imgW = (logicalRect.width * sampleScale).ceil().clamp(1, 2048);
-    final int imgH = (logicalRect.height * sampleScale).ceil().clamp(1, 2048);
+    final int imgW = (logicalRect.width * sampleScale).ceil().clamp(1, 1024);
+    final int imgH = (logicalRect.height * sampleScale).ceil().clamp(1, 1024);
     final Size capturedLogicalSize = Size(
       imgW / sampleScale,
       imgH / sampleScale,
     );
 
-    final snapBuilder = ui.SceneBuilder();
-    final transform = Float64List(16)
-      ..[0] = sampleScale
-      ..[5] = sampleScale
-      ..[10] = 1.0
-      ..[12] = -logicalRect.left * sampleScale
-      ..[13] = -logicalRect.top * sampleScale
-      ..[15] = 1.0;
-
-    snapBuilder.pushTransform(transform);
-    addChildrenToScene(snapBuilder);
-    snapBuilder.pop();
-
-    final ui.Scene scene = snapBuilder.build();
-    ui.Image? rawImage;
+    late final ui.Scene scene;
+    _isCapturing = true;
+    GlasmioBackdropCaptureGuard.enter();
     try {
-      rawImage = scene.toImageSync(imgW, imgH);
+      final snapBuilder = ui.SceneBuilder();
+      final transform = Float64List(16)
+        ..[0] = sampleScale
+        ..[5] = sampleScale
+        ..[10] = 1.0
+        ..[12] = -logicalRect.left * sampleScale
+        ..[13] = -logicalRect.top * sampleScale
+        ..[15] = 1.0;
+
+      snapBuilder.pushTransform(transform);
+      addChildrenToScene(snapBuilder);
+      snapBuilder.pop();
+      scene = snapBuilder.build();
+    } finally {
+      GlasmioBackdropCaptureGuard.exit();
+      _isCapturing = false;
+    }
+
+    return _rasterizeDualBackdropAsync(
+      scene: scene,
+      logicalRect: logicalRect,
+      imgW: imgW,
+      imgH: imgH,
+      capturedLogicalSize: capturedLogicalSize,
+      mainSigma: (mainBlurSigmaLogical * sampleScale).clamp(0.0, 40.0),
+      fillSigma: (fillBlurSigmaLogical * sampleScale).clamp(0.0, 56.0),
+      surfaceColor: surfaceColor,
+    );
+  }
+
+  Future<GlasmioDualBackdropImages?> _rasterizeDualBackdropAsync({
+    required ui.Scene scene,
+    required Rect logicalRect,
+    required int imgW,
+    required int imgH,
+    required Size capturedLogicalSize,
+    required double mainSigma,
+    required double fillSigma,
+    required Color surfaceColor,
+  }) async {
+    final ui.Image rawImage;
+    try {
+      rawImage = await scene.toImage(imgW, imgH);
     } catch (_) {
       return null;
     } finally {
       scene.dispose();
     }
 
-    final bounds = Rect.fromLTWH(0, 0, imgW.toDouble(), imgH.toDouble());
-    final double mainSigma = (mainBlurSigmaLogical * sampleScale).clamp(
-      0.0,
-      40.0,
-    );
-    final double fillSigma = (fillBlurSigmaLogical * sampleScale).clamp(
-      0.0,
-      56.0,
-    );
+    if (_disposed) {
+      rawImage.dispose();
+      return null;
+    }
 
+    final bounds = Rect.fromLTWH(0, 0, imgW.toDouble(), imgH.toDouble());
     ui.Image? mainImage;
     ui.Image? fillImage;
     try {
       final mainRec = ui.PictureRecorder();
-      final mainPaint = Paint()..filterQuality = FilterQuality.medium;
+      final mainPaint = Paint()..filterQuality = FilterQuality.low;
       if (mainSigma >= 0.35) {
         mainPaint.imageFilter = ui.ImageFilter.blur(
           sigmaX: mainSigma,
@@ -427,27 +673,38 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
         ..drawRect(bounds, Paint()..color = surfaceColor)
         ..drawImage(rawImage, Offset.zero, mainPaint);
       final ui.Picture mainPic = mainRec.endRecording();
-      try {
-        mainImage = mainPic.toImageSync(imgW, imgH);
-      } finally {
-        mainPic.dispose();
-      }
 
       if (fillSigma < 0.35) {
+        final ui.Image singleMain;
+        try {
+          singleMain = await mainPic.toImage(imgW, imgH);
+        } finally {
+          mainPic.dispose();
+        }
+        if (_disposed) {
+          singleMain.dispose();
+          return null;
+        }
         return GlasmioDualBackdropImages(
-          mainBlur: mainImage,
-          fillBlur: mainImage,
+          mainBlur: singleMain,
+          fillBlur: singleMain,
           capturedLogicalSize: capturedLogicalSize,
           sharedFillImage: true,
+          capturedLogicalRect: logicalRect,
         );
       }
 
       // Wide ambient fill blur (8-10pt) carries only low-frequency color;
-      // rasterize at half linear resolution (4x fewer pixels) for free speed.
-      final int fillW = (imgW * 0.5).ceil().clamp(1, 512);
-      final int fillH = (imgH * 0.5).ceil().clamp(1, 512);
+      // rasterize at half linear resolution (4x fewer pixels) in parallel.
+      final int fillW = (imgW * 0.5).ceil().clamp(1, 384);
+      final int fillH = (imgH * 0.5).ceil().clamp(1, 384);
       final double fillHalfSigma = (fillSigma * 0.5).clamp(0.35, 28.0);
-      final fillBounds = Rect.fromLTWH(0, 0, fillW.toDouble(), fillH.toDouble());
+      final fillBounds = Rect.fromLTWH(
+        0,
+        0,
+        fillW.toDouble(),
+        fillH.toDouble(),
+      );
       final fillRec = ui.PictureRecorder();
       Canvas(fillRec)
         ..drawRect(fillBounds, Paint()..color = surfaceColor)
@@ -464,17 +721,38 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
             ),
         );
       final ui.Picture fillPic = fillRec.endRecording();
+
       try {
-        fillImage = fillPic.toImageSync(fillW, fillH);
+        final Future<ui.Image> mainFuture = mainPic.toImage(imgW, imgH).then((
+          img,
+        ) {
+          mainImage = img;
+          return img;
+        });
+        final Future<ui.Image> fillFuture = fillPic.toImage(fillW, fillH).then((
+          img,
+        ) {
+          fillImage = img;
+          return img;
+        });
+        await Future.wait<ui.Image>([mainFuture, fillFuture]);
       } finally {
+        mainPic.dispose();
         fillPic.dispose();
       }
 
+      if (_disposed) {
+        mainImage?.dispose();
+        fillImage?.dispose();
+        return null;
+      }
+
       return GlasmioDualBackdropImages(
-        mainBlur: mainImage,
-        fillBlur: fillImage,
+        mainBlur: mainImage!,
+        fillBlur: fillImage!,
         capturedLogicalSize: capturedLogicalSize,
         sharedFillImage: false,
+        capturedLogicalRect: logicalRect,
       );
     } catch (_) {
       mainImage?.dispose();
@@ -515,7 +793,6 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
     required double sampleScale,
     required Color surfaceColor,
   }) {
-
     final int imgW = (logicalRect.width * sampleScale).ceil().clamp(1, 2048);
     final int imgH = (logicalRect.height * sampleScale).ceil().clamp(1, 2048);
 

@@ -185,6 +185,7 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
         }
         final (origIndex, item) = visibleEntries[visibleIndex];
         return DynamicPanel(
+          key: ValueKey(item.idStr),
           item: item,
           isMultiColumn: true,
           onRemove: (idStr) => controller.onRemove(origIndex, idStr),
@@ -205,6 +206,7 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
     }
     final item = list[index];
     return DynamicPanel(
+      key: ValueKey(item.idStr),
       item: item,
       isMultiColumn: isMultiColumn,
       onRemove: (idStr) => controller.onRemove(index, idStr),

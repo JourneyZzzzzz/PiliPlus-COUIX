@@ -85,11 +85,13 @@ class ImageGridView extends StatelessWidget {
     required this.picArr,
     this.onViewImage,
     this.fullScreen = false,
+    this.enableHero = true,
   });
 
   final List<ImageModel> picArr;
   final VoidCallback? onViewImage;
   final bool fullScreen;
+  final bool enableHero;
 
   static bool horizontalPreview = Pref.horizontalPreview;
   static final _regex = RegExp(r'/videoV|/dynamicDetail$|/articlePage');
@@ -266,7 +268,7 @@ class ImageGridView extends StatelessWidget {
                   const PBadge(text: '长图', right: 8, bottom: 8),
               ],
             );
-            if (!item.isLongPic) {
+            if (enableHero && !item.isLongPic) {
               child = Hero(tag: '${item.url}$hashCode', child: child);
             }
             child = Semantics(

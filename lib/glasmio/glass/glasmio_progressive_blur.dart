@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -5,10 +6,15 @@ import 'dart:ui' as ui;
 import 'package:PiliPlus/glasmio/core/glasmio_tokens.dart';
 import 'package:PiliPlus/glasmio/glass/glasmio_backdrop.dart';
 import 'package:flutter/rendering.dart' show OffsetLayer, RenderProxyBox;
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:material_ui/material_ui.dart';
 
 /// Skia-native progressive top-edge optical defocus blur for scrolling pages
 /// beneath floating Glasmio header bars (mirrors Glasmio's ProgressiveBackdropBlur).
+///
+/// Pre-blurs and alpha-masks a downsampled strip (`<= 360x72`) asynchronously
+/// on the raster thread so 120Hz scrolling executes zero `toImageSync` stalls,
+/// zero per-frame `saveLayer` allocations, and zero full-resolution blur passes.
 class GlasmioProgressiveTopBlur extends SingleChildRenderObjectWidget {
   const GlasmioProgressiveTopBlur({
     super.key,
@@ -106,6 +112,12 @@ class _RenderGlasmioProgressiveTopBlur extends RenderProxyBox {
     markNeedsCompositedLayerUpdate();
   }
 
+  void _onAsyncStripReady() {
+    if (attached) {
+      markNeedsCompositedLayerUpdate();
+    }
+  }
+
   @override
   bool get alwaysNeedsCompositing => true;
 
@@ -118,6 +130,7 @@ class _RenderGlasmioProgressiveTopBlur extends RenderProxyBox {
   }) {
     final nextLayer = oldLayer ?? _GlasmioProgressiveTopBlurLayer();
     nextLayer
+      ..onCaptureReady = _onAsyncStripReady
       ..size = size
       ..blurHeight = _blurHeight
       ..devicePixelRatio = _devicePixelRatio
@@ -130,17 +143,6 @@ class _RenderGlasmioProgressiveTopBlur extends RenderProxyBox {
 }
 
 class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
-  static final _blurPhone = ui.ImageFilter.blur(
-    sigmaX: 11.0,
-    sigmaY: 11.0,
-    tileMode: ui.TileMode.clamp,
-  );
-  static final _blurTablet = ui.ImageFilter.blur(
-    sigmaX: 9.0,
-    sigmaY: 9.0,
-    tileMode: ui.TileMode.clamp,
-  );
-
   static const _maskColors = <Color>[
     Color(0xFFFFFFFF),
     Color(0xFFFFFFFF),
@@ -152,13 +154,22 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
   ];
   static const _maskStops = <double>[0.0, 0.36, 0.52, 0.66, 0.80, 0.91, 1.0];
 
-  // Refresh blurred top strip at 60Hz max during 120Hz scrolling so scroll
-  // pipelines stay locked to display refresh without redundant GPU stalls.
-  static const int _kMinCaptureIntervalUs = 16000;
+  // Refresh blurred top strip asynchronously at ~30Hz max during 120Hz scroll,
+  // with a trailing timer snapping to the exact resting content once scroll stops.
+  static const int _kMinCaptureIntervalUs = 33000;
 
+  VoidCallback? _onCaptureReady;
+  set onCaptureReady(VoidCallback? value) => _onCaptureReady = value;
+
+  ui.Image? _cachedMaskedStrip;
+  double _cachedVisibleSrcHeight = 0.0;
   ui.Picture? _lastPicture;
   int _lastCaptureUs = 0;
   bool _paramsDirty = true;
+  bool _captureInFlight = false;
+  bool _presentingAsyncStrip = false;
+  bool _disposed = false;
+  Timer? _trailingTimer;
 
   Size _size = Size.zero;
   set size(Size value) {
@@ -205,6 +216,15 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
     if (_disableBlur == value) return;
     _disableBlur = value;
     _paramsDirty = true;
+    if (value) {
+      _trailingTimer?.cancel();
+      _trailingTimer = null;
+      final old = _cachedMaskedStrip;
+      _cachedMaskedStrip = null;
+      if (old != null) {
+        SchedulerBinding.instance.addPostFrameCallback((_) => old.dispose());
+      }
+    }
     markNeedsAddToScene();
   }
 
@@ -221,8 +241,14 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
 
   @override
   void dispose() {
+    _disposed = true;
+    _trailingTimer?.cancel();
+    _trailingTimer = null;
+    _cachedMaskedStrip?.dispose();
+    _cachedMaskedStrip = null;
     _lastPicture?.dispose();
     _lastPicture = null;
+    _onCaptureReady = null;
     super.dispose();
   }
 
@@ -244,113 +270,203 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
 
     final double h = _blurHeight.clamp(0.0, _size.height);
     if (h > 1.0 && _size.width > 1.0) {
-      final int nowUs = DateTime.now().microsecondsSinceEpoch;
-      if (!_paramsDirty &&
-          _lastPicture != null &&
-          (nowUs - _lastCaptureUs) < _kMinCaptureIntervalUs) {
+      if (_paramsDirty || _lastPicture == null) {
+        _rebuildOverlayPicture(_size.width, h);
+      }
+      if (_lastPicture != null) {
         builder.addPicture(Offset.zero, _lastPicture!);
-        builder.pop();
-        return;
       }
 
-      final double captureH = (h + 18.0).clamp(h, _size.height);
-      ui.Image? rawStrip;
-      if (!_disableBlur && firstChild != null) {
-        // Optical defocus carries only low-frequency color; cap texture width
-        // to <= 480px (~12x fewer pixels than 1714px on 3K tablets) with a
-        // single toImageSync pass.
-        final double maxRatioByWidth = 480.0 / math.max(_size.width, 1.0);
-        final double sampleRatio = math.min(
-          (_devicePixelRatio * 0.30).clamp(0.35, 0.75),
-          maxRatioByWidth.clamp(0.20, 0.75),
-        );
-        final int imgW = (_size.width * sampleRatio).ceil().clamp(1, 480);
-        final int imgH = (captureH * sampleRatio).ceil().clamp(1, 96);
-        final snapBuilder = ui.SceneBuilder();
-        final scale = Float64List(16)
-          ..[0] = sampleRatio
-          ..[5] = sampleRatio
-          ..[10] = 1.0
-          ..[15] = 1.0;
-        snapBuilder.pushTransform(scale);
-        GlasmioBackdropCaptureGuard.enter();
-        try {
-          addChildrenToScene(snapBuilder);
-        } finally {
-          GlasmioBackdropCaptureGuard.exit();
-        }
-        snapBuilder.pop();
-        final ui.Scene scene = snapBuilder.build();
-        try {
-          rawStrip = scene.toImageSync(imgW, imgH);
-        } catch (_) {
-          rawStrip = null;
-        } finally {
-          scene.dispose();
-        }
-      }
+      final bool justPresenting = _presentingAsyncStrip;
+      _presentingAsyncStrip = false;
 
-      final recorder = ui.PictureRecorder();
-      final canvas = Canvas(recorder);
-      try {
-        _paintDefocusOverlay(canvas, rawStrip, _size.width, h, captureH);
-      } finally {
-        rawStrip?.dispose();
+      if (!justPresenting &&
+          !_disableBlur &&
+          firstChild != null &&
+          !_captureInFlight) {
+        final int nowUs = DateTime.now().microsecondsSinceEpoch;
+        final int elapsedUs = nowUs - _lastCaptureUs;
+        if (!_paramsDirty &&
+            _cachedMaskedStrip != null &&
+            elapsedUs < _kMinCaptureIntervalUs) {
+          if (_trailingTimer == null) {
+            final int waitUs = (_kMinCaptureIntervalUs - elapsedUs) + 2000;
+            _trailingTimer = Timer(Duration(microseconds: waitUs), () {
+              _trailingTimer = null;
+              if (!_disposed) _onCaptureReady?.call();
+            });
+          }
+        } else {
+          _trailingTimer?.cancel();
+          _trailingTimer = null;
+          _scheduleAsyncStripCapture(
+            width: _size.width,
+            visibleHeight: h,
+            nowUs: nowUs,
+          );
+        }
       }
-      final ui.Picture picture = recorder.endRecording();
-      _lastPicture?.dispose();
-      _lastPicture = picture;
-      _lastCaptureUs = nowUs;
       _paramsDirty = false;
-      builder.addPicture(Offset.zero, picture);
     }
 
     builder.pop();
   }
 
-  void _paintDefocusOverlay(
-    Canvas canvas,
-    ui.Image? stripImage,
-    double width,
-    double height,
-    double captureHeight,
-  ) {
+  void _scheduleAsyncStripCapture({
+    required double width,
+    required double visibleHeight,
+    required int nowUs,
+  }) {
+    final double captureH = (visibleHeight + 18.0).clamp(
+      visibleHeight,
+      _size.height,
+    );
+    // Optical defocus carries only low-frequency color; cap strip to <= 360x72
+    // and pre-blur + pre-mask at that tiny resolution asynchronously on raster.
+    final double maxRatioByWidth = 360.0 / math.max(width, 1.0);
+    final double sampleRatio = math.min(
+      (_devicePixelRatio * 0.25).clamp(0.28, 0.65),
+      maxRatioByWidth.clamp(0.18, 0.65),
+    );
+    final int imgW = (width * sampleRatio).ceil().clamp(1, 360);
+    final int imgH = (captureH * sampleRatio).ceil().clamp(1, 72);
+    final double maskH = ((visibleHeight / math.max(captureH, 1.0)) * imgH)
+        .clamp(1.0, imgH.toDouble());
+    final double scaledSigma = ((_isTablet ? 9.0 : 11.0) * sampleRatio).clamp(
+      1.6,
+      8.0,
+    );
+    final Color capturedVeil = _veilColor;
+
+    final snapBuilder = ui.SceneBuilder();
+    final scale = Float64List(16)
+      ..[0] = sampleRatio
+      ..[5] = sampleRatio
+      ..[10] = 1.0
+      ..[15] = 1.0;
+    snapBuilder.pushTransform(scale);
+    GlasmioBackdropCaptureGuard.enter();
+    try {
+      addChildrenToScene(snapBuilder);
+    } finally {
+      GlasmioBackdropCaptureGuard.exit();
+    }
+    snapBuilder.pop();
+    final ui.Scene scene = snapBuilder.build();
+
+    _captureInFlight = true;
+    _lastCaptureUs = nowUs;
+
+    unawaited(
+      _rasterizeMaskedStripAsync(
+        scene: scene,
+        imgW: imgW,
+        imgH: imgH,
+        maskH: maskH,
+        scaledSigma: scaledSigma,
+        veilColor: capturedVeil,
+      ).then((maskedStrip) {
+        _captureInFlight = false;
+        if (_disposed) {
+          maskedStrip?.dispose();
+          return;
+        }
+        if (maskedStrip == null) return;
+        final ui.Image? old = _cachedMaskedStrip;
+        _cachedMaskedStrip = maskedStrip;
+        _cachedVisibleSrcHeight = maskH;
+        final double h = _blurHeight.clamp(0.0, _size.height);
+        if (h > 1.0 && _size.width > 1.0) {
+          _rebuildOverlayPicture(_size.width, h);
+        }
+        if (old != null) {
+          SchedulerBinding.instance.addPostFrameCallback((_) => old.dispose());
+        }
+        _presentingAsyncStrip = true;
+        _onCaptureReady?.call();
+      }),
+    );
+  }
+
+  Future<ui.Image?> _rasterizeMaskedStripAsync({
+    required ui.Scene scene,
+    required int imgW,
+    required int imgH,
+    required double maskH,
+    required double scaledSigma,
+    required Color veilColor,
+  }) async {
+    final ui.Image rawStrip;
+    try {
+      rawStrip = await scene.toImage(imgW, imgH);
+    } catch (_) {
+      return null;
+    } finally {
+      scene.dispose();
+    }
+
+    if (_disposed) {
+      rawStrip.dispose();
+      return null;
+    }
+
+    final tinyRect = Rect.fromLTWH(0, 0, imgW.toDouble(), imgH.toDouble());
+    final compRec = ui.PictureRecorder();
+    Canvas(compRec)
+      ..saveLayer(tinyRect, Paint())
+      ..drawRect(tinyRect, Paint()..color = veilColor)
+      ..drawImage(
+        rawStrip,
+        Offset.zero,
+        Paint()
+          ..filterQuality = FilterQuality.low
+          ..imageFilter = ui.ImageFilter.blur(
+            sigmaX: scaledSigma,
+            sigmaY: scaledSigma,
+            tileMode: ui.TileMode.clamp,
+          ),
+      )
+      ..drawRect(
+        tinyRect,
+        Paint()
+          ..blendMode = BlendMode.dstIn
+          ..shader = ui.Gradient.linear(
+            Offset.zero,
+            Offset(0, maskH),
+            _maskColors,
+            _maskStops,
+          ),
+      )
+      ..restore();
+    final ui.Picture compPic = compRec.endRecording();
+
+    try {
+      return await compPic.toImage(imgW, imgH);
+    } catch (_) {
+      return null;
+    } finally {
+      compPic.dispose();
+      rawStrip.dispose();
+    }
+  }
+
+  void _rebuildOverlayPicture(double width, double height) {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
     final rect = Rect.fromLTWH(0, 0, width, height);
-    final captureRect = Rect.fromLTWH(0, 0, width, captureHeight);
 
-    if (stripImage != null) {
-      final srcRect = Rect.fromLTWH(
-        0,
-        0,
-        stripImage.width.toDouble(),
-        stripImage.height.toDouble(),
+    final ui.Image? strip = _cachedMaskedStrip;
+    if (!_disableBlur && strip != null) {
+      final double srcH = _cachedVisibleSrcHeight.clamp(
+        1.0,
+        strip.height.toDouble(),
       );
-
-      // Single saveLayer pass: opaque page veil + blurred strip + smooth
-      // vertical fade-out mask (eliminates second toImageSync & second pass).
-      canvas
-        ..saveLayer(rect, Paint())
-        ..drawRect(rect, Paint()..color = _veilColor)
-        ..drawImageRect(
-          stripImage,
-          srcRect,
-          captureRect,
-          Paint()
-            ..filterQuality = FilterQuality.low
-            ..imageFilter = _isTablet ? _blurTablet : _blurPhone,
-        )
-        ..drawRect(
-          rect,
-          Paint()
-            ..blendMode = BlendMode.dstIn
-            ..shader = ui.Gradient.linear(
-              Offset.zero,
-              Offset(0, height),
-              _maskColors,
-              _maskStops,
-            ),
-        )
-        ..restore();
+      canvas.drawImageRect(
+        strip,
+        Rect.fromLTWH(0, 0, strip.width.toDouble(), srcH),
+        rect,
+        Paint()..filterQuality = FilterQuality.low,
+      );
     }
 
     canvas.drawRect(
@@ -375,5 +491,9 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
           const [0.0, 0.38, 0.64, 0.84, 1.0],
         ),
     );
+
+    final ui.Picture next = recorder.endRecording();
+    _lastPicture?.dispose();
+    _lastPicture = next;
   }
 }

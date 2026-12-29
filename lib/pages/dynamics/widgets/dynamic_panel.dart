@@ -152,23 +152,50 @@ class DynamicPanel extends StatelessWidget {
             ],
           );
 
+    final VoidCallback? onCardTap =
+        isDetail &&
+            !const {
+              'DYNAMIC_TYPE_AV',
+              'DYNAMIC_TYPE_UGC_SEASON',
+              'DYNAMIC_TYPE_PGC_UNION',
+              'DYNAMIC_TYPE_PGC',
+              'DYNAMIC_TYPE_LIVE',
+              'DYNAMIC_TYPE_LIVE_RCMD',
+              'DYNAMIC_TYPE_MEDIALIST',
+              'DYNAMIC_TYPE_COURSES_SEASON',
+            }.contains(item.type)
+        ? null
+        : () => PageUtils.pushDynDetail(item);
+
+    if (tiledCard) {
+      final glasmio = GlasmioColors.of(context);
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onCardTap,
+        onLongPress: showMore,
+        onSecondaryTap: PlatformUtils.isMobile ? null : showMore,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: glasmio.isDark
+                ? const Color(0xFF16161A)
+                : const Color(0xFFFDFDFF),
+            borderRadius: const BorderRadius.all(Radius.circular(16.0)),
+            border: Border.all(
+              color: glasmio.separator.withValues(
+                alpha: glasmio.isDark ? 0.34 : 0.42,
+              ),
+              width: 0.6,
+            ),
+          ),
+          child: bodyColumn,
+        ),
+      );
+    }
+
     final child = Material(
       type: MaterialType.transparency,
       child: InkWell(
-        onTap:
-            isDetail &&
-                !const {
-                  'DYNAMIC_TYPE_AV',
-                  'DYNAMIC_TYPE_UGC_SEASON',
-                  'DYNAMIC_TYPE_PGC_UNION',
-                  'DYNAMIC_TYPE_PGC',
-                  'DYNAMIC_TYPE_LIVE',
-                  'DYNAMIC_TYPE_LIVE_RCMD',
-                  'DYNAMIC_TYPE_MEDIALIST',
-                  'DYNAMIC_TYPE_COURSES_SEASON',
-                }.contains(item.type)
-            ? null
-            : () => PageUtils.pushDynDetail(item),
+        onTap: onCardTap,
         onLongPress: showMore,
         onSecondaryTap: PlatformUtils.isMobile ? null : showMore,
         child: bodyColumn,
@@ -192,24 +219,6 @@ class DynamicPanel extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: 8),
           child: child,
         ),
-      );
-    }
-    if (isMultiColumn) {
-      return Material(
-        color: glasmio.isDark
-            ? const Color(0xFF16161A)
-            : const Color(0xFFFDFDFF),
-        shape: RoundedRectangleBorder(
-          borderRadius: const BorderRadius.all(Radius.circular(16.0)),
-          side: BorderSide(
-            color: glasmio.separator.withValues(
-              alpha: glasmio.isDark ? 0.34 : 0.42,
-            ),
-            width: 0.6,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: child,
       );
     }
     return Column(
