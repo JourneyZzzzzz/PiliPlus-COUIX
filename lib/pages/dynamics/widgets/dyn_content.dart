@@ -31,6 +31,7 @@ List<Widget> dynContent(
       theme: theme,
       isSave: isSave,
       isDetail: isDetail,
+      isCompactCard: isCompactCard,
       item: item,
       floor: floor,
     ),

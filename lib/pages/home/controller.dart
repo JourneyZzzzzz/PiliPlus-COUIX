@@ -63,17 +63,35 @@ class HomeController extends GetxController
   Future<void> showRefresh() => controller.showRefresh();
 
   void setTabConfig() {
-    final saved = GStorage.setting.get(SettingBoxKey.tabBarSort) as List?;
-    final resolved = saved != null
-        ? saved
-              .whereType<int>()
-              .where((i) => i >= 0 && i < HomeTabType.values.length)
-              .map((i) => HomeTabType.values[i])
-              .where((t) => t != HomeTabType.bangumi)
-              .toList()
-        : HomeTabType.values
-              .where((t) => t != HomeTabType.bangumi)
-              .toList();
+    final savedRaw = GStorage.setting.get(SettingBoxKey.tabBarSort) as List?;
+    List<HomeTabType> resolved;
+    if (savedRaw != null) {
+      final List<int> savedInts = savedRaw
+          .whereType<int>()
+          .where((i) => i >= 0 && i < HomeTabType.values.length)
+          .toList();
+      // One-time migration: earlier builds stripped cinema (影视) alongside
+      // bangumi; restore cinema once into saved tabBarSort if missing.
+      if (GStorage.setting.get('cinemaTabRestoredV1') != true) {
+        if (!savedInts.contains(HomeTabType.cinema.index)) {
+          savedInts.add(HomeTabType.cinema.index);
+        }
+        savedInts.removeWhere(
+          (i) => i == HomeTabType.bangumi.index || i == HomeTabType.rank.index,
+        );
+        GStorage.setting
+          ..put(SettingBoxKey.tabBarSort, savedInts)
+          ..put('cinemaTabRestoredV1', true);
+      }
+      resolved = savedInts
+          .map((i) => HomeTabType.values[i])
+          .where((t) => t != HomeTabType.bangumi && t != HomeTabType.rank)
+          .toList();
+    } else {
+      resolved = HomeTabType.values
+          .where((t) => t != HomeTabType.bangumi && t != HomeTabType.rank)
+          .toList();
+    }
     this.tabs = resolved.isEmpty ? [HomeTabType.rcmd] : resolved;
 
     tabController = TabController(

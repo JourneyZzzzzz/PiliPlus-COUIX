@@ -29,7 +29,7 @@ class _BarSetPageState extends State<BarSetPage> with ReorderMixin {
     title = args['title'];
     final List? cache = GStorage.setting.get(key);
     list = (args['defaultBars'] as List<EnumWithLabel>)
-        .where((e) => e != HomeTabType.bangumi)
+        .where((e) => e != HomeTabType.bangumi && e != HomeTabType.rank)
         .map((e) => Pair(first: e, second: cache?.contains(e.index) ?? true))
         .toList();
     if (cache != null && cache.isNotEmpty) {

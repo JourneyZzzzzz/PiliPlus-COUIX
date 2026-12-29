@@ -38,6 +38,7 @@ Widget module(
   required DynamicItemModel item,
   required bool isSave,
   required bool isDetail,
+  bool isCompactCard = false,
 }) {
   final moduleDynamic = item.modules.moduleDynamic;
   final major = moduleDynamic?.major;
@@ -83,6 +84,7 @@ Widget module(
         isSave: isSave,
         orig: item.orig!,
         isDetail: isDetail,
+        isCompactCard: isCompactCard,
         floor: floor + 1,
       );
     // 直播

@@ -21,7 +21,7 @@ import 'dart:math' as math;
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/image_grid/image_grid_view.dart'
     show ImageModel;
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, listEquals;
 import 'package:flutter/gestures.dart'
     show TapGestureRecognizer, LongPressGestureRecognizer;
 import 'package:flutter/rendering.dart'
@@ -64,7 +64,8 @@ class ImageGridBuilder extends RenderObjectWidget {
   builder;
 
   @protected
-  bool updateShouldRebuild(ImageGridBuilder oldWidget) => true;
+  bool updateShouldRebuild(ImageGridBuilder oldWidget) =>
+      !listEquals(oldWidget.picArr, picArr);
 
   @override
   ImageGridRenderObjectElement createElement() =>
