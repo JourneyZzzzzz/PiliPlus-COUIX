@@ -5,8 +5,48 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart'
     show MatrixUtils, OffsetLayer, RenderBox, RenderProxyBox;
-import 'package:flutter/scheduler.dart' show SchedulerBinding;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
+
+/// Global registry of active Glasmio backdrop sources and surface trim hooks
+/// so app lifecycle transitions (backgrounding / Android `onTrimMemory`) can
+/// immediately reclaim offscreen GPU textures without leaking or crashing.
+abstract final class GlasmioBackdropRegistry {
+  static final Set<VoidCallback> _surfaceTrimCallbacks = <VoidCallback>{};
+  static final Set<VoidCallback> _sourceTrimCallbacks = <VoidCallback>{};
+
+  static void registerSurfaceTrimCallback(VoidCallback callback) {
+    _surfaceTrimCallbacks.add(callback);
+  }
+
+  static void unregisterSurfaceTrimCallback(VoidCallback callback) {
+    _surfaceTrimCallbacks.remove(callback);
+  }
+
+  static void registerSourceTrimCallback(VoidCallback callback) {
+    _sourceTrimCallbacks.add(callback);
+  }
+
+  static void unregisterSourceTrimCallback(VoidCallback callback) {
+    _sourceTrimCallbacks.remove(callback);
+  }
+
+  static void trimMemory() {
+    // Always clear surface SkPicture references before disposing backing
+    // source ui.Images so no layer can submit a picture referencing a disposed
+    // Dart ui.Image handle.
+    if (_surfaceTrimCallbacks.isNotEmpty) {
+      for (final cb in List<VoidCallback>.of(_surfaceTrimCallbacks)) {
+        cb();
+      }
+    }
+    if (_sourceTrimCallbacks.isNotEmpty) {
+      for (final cb in List<VoidCallback>.of(_sourceTrimCallbacks)) {
+        cb();
+      }
+    }
+  }
+}
 
 /// Re-entrancy guard tracking active offscreen backdrop snapshots so child
 /// compositing effects (such as [GlasmioProgressiveTopBlur] and nested
@@ -140,14 +180,28 @@ class GlasmioBackdropController {
   final Set<RenderBox> _consumers = <RenderBox>{};
   final Set<VoidCallback> _consumerRepaintCallbacks = <VoidCallback>{};
 
+  // Per-frame consumer rect cache keyed by scheduler frame timestamp so N
+  // sibling glass pills sharing one backdrop source compute transforms once
+  // per frame in O(N) instead of O(N^2).
+  Duration? _cachedRectsFrameStamp;
+  final List<Rect> _cachedVisibleConsumerRects = <Rect>[];
+
   void registerConsumer(RenderBox box, VoidCallback onBackdropUpdated) {
     _consumers.add(box);
     _consumerRepaintCallbacks.add(onBackdropUpdated);
+    _cachedRectsFrameStamp = null;
   }
 
   void unregisterConsumer(RenderBox box, VoidCallback onBackdropUpdated) {
     _consumers.remove(box);
     _consumerRepaintCallbacks.remove(onBackdropUpdated);
+    _cachedRectsFrameStamp = null;
+  }
+
+  void trimMemory() {
+    _cachedRectsFrameStamp = null;
+    _cachedVisibleConsumerRects.clear();
+    _sourceLayer?.trimMemory();
   }
 
   void notifyConsumers() {
@@ -221,15 +275,25 @@ class GlasmioBackdropController {
     final Size hostSize = backdropSize;
     if (hostSize.width <= 1.0 || hostSize.height <= 1.0) return null;
 
-    Rect unionRect = fallbackSurfaceRect;
-    for (final consumer in _consumers) {
-      if (!consumer.attached || !consumer.hasSize) continue;
-      final Size s = consumer.size;
-      if (s.width <= 1.0 || s.height <= 1.0) continue;
-      final Rect? r = rectInBackdrop(consumer, s);
-      if (r == null || r.isEmpty || !r.overlaps(Offset.zero & hostSize)) {
-        continue;
+    final Duration frameStamp = SchedulerBinding.instance.currentFrameTimeStamp;
+    if (_cachedRectsFrameStamp != frameStamp) {
+      _cachedRectsFrameStamp = frameStamp;
+      _cachedVisibleConsumerRects.clear();
+      final Rect hostBounds = Offset.zero & hostSize;
+      for (final consumer in _consumers) {
+        if (!consumer.attached || !consumer.hasSize) continue;
+        final Size s = consumer.size;
+        if (s.width <= 1.0 || s.height <= 1.0) continue;
+        final Rect? r = rectInBackdrop(consumer, s);
+        if (r == null || r.isEmpty || !r.overlaps(hostBounds)) {
+          continue;
+        }
+        _cachedVisibleConsumerRects.add(r);
       }
+    }
+
+    Rect unionRect = fallbackSurfaceRect;
+    for (final r in _cachedVisibleConsumerRects) {
       final double vGap = r.bottom < fallbackSurfaceRect.top
           ? (fallbackSurfaceRect.top - r.bottom)
           : (fallbackSurfaceRect.bottom < r.top
@@ -556,6 +620,10 @@ class _RenderGlasmioBackdropSource extends RenderProxyBox {
 }
 
 class _GlasmioBackdropSourceLayer extends OffsetLayer {
+  _GlasmioBackdropSourceLayer() {
+    GlasmioBackdropRegistry.registerSourceTrimCallback(trimMemory);
+  }
+
   // Coalesced shared backdrop refresh cadence during scrolling (~30Hz async).
   // Scrolling UI runs at full 120Hz with zero blocking; a trailing timer
   // snaps to the exact resting frame once scrolling stops.
@@ -581,9 +649,40 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
 
   bool get hasContent => firstChild != null;
 
+  void trimMemory() {
+    if (_disposed || _sharedSlots.isEmpty) return;
+    final List<GlasmioDualBackdropImages> toDispose =
+        <GlasmioDualBackdropImages>[];
+    for (final slot in _sharedSlots.values) {
+      slot.trailingTimer?.cancel();
+      slot.trailingTimer = null;
+      final img = slot.images;
+      if (img != null) {
+        toDispose.add(img);
+        slot.images = null;
+      }
+      slot.revision = -1;
+    }
+    _sharedSlots.clear();
+    if (toDispose.isNotEmpty) {
+      if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.idle) {
+        for (final img in toDispose) {
+          img.dispose();
+        }
+      } else {
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          for (final img in toDispose) {
+            img.dispose();
+          }
+        });
+      }
+    }
+  }
+
   @override
   void dispose() {
     _disposed = true;
+    GlasmioBackdropRegistry.unregisterSourceTrimCallback(trimMemory);
     for (final slot in _sharedSlots.values) {
       slot.dispose();
     }

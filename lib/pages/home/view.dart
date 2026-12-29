@@ -301,6 +301,40 @@ class _HomePageState extends CommonPageState<HomePage>
         )];
     final bool hasMultipleTabs = _homeController.tabs.length > 1;
     final bool showRightControls = !_mainController.useSideBar;
+    final Widget? trailingAvatar = showRightControls
+        ? userAvatar(
+            colorScheme: _colorScheme,
+            mainController: _mainController,
+          )
+        : null;
+    final Widget? expandedChevron = hasMultipleTabs
+        ? ValueListenableBuilder<double>(
+            valueListenable: _menuProgress,
+            builder: (_, v, child) => Transform.rotate(
+              angle: v * math.pi,
+              child: child,
+            ),
+            child: Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 22.0,
+              color: glasmio.secondaryContent,
+            ),
+          )
+        : null;
+    final Widget? compactChevron = hasMultipleTabs
+        ? ValueListenableBuilder<double>(
+            valueListenable: _menuProgress,
+            builder: (_, v, child) => Transform.rotate(
+              angle: v * math.pi,
+              child: child,
+            ),
+            child: Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 18.0,
+              color: glasmio.secondaryContent,
+            ),
+          )
+        : null;
 
     Widget buildHeaderRow(double compactT) {
       return GlasmioLargeTitleHeader(
@@ -312,52 +346,16 @@ class _HomePageState extends CommonPageState<HomePage>
         onTitlePanEnd: hasMultipleTabs ? _onTitlePanEnd : null,
         onTitlePanCancel: hasMultipleTabs ? _onTitlePanCancel : null,
         pressHighlight: _menuOpen,
-        expandedTitleTrailing: hasMultipleTabs
-            ? ValueListenableBuilder<double>(
-                valueListenable: _menuProgress,
-                builder: (_, v, child) => Transform.rotate(
-                  angle: v * math.pi,
-                  child: child,
-                ),
-                child: Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  size: 22.0,
-                  color: glasmio.secondaryContent,
-                ),
-              )
-            : null,
-        compactTitleTrailing: hasMultipleTabs
-            ? ValueListenableBuilder<double>(
-                valueListenable: _menuProgress,
-                builder: (_, v, child) => Transform.rotate(
-                  angle: v * math.pi,
-                  child: child,
-                ),
-                child: Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  size: 18.0,
-                  color: glasmio.secondaryContent,
-                ),
-              )
-            : null,
-        trailing: showRightControls
-            ? userAvatar(
-                colorScheme: _colorScheme,
-                mainController: _mainController,
-              )
-            : null,
+        expandedTitleTrailing: expandedChevron,
+        compactTitleTrailing: compactChevron,
+        trailing: trailingAvatar,
       );
     }
 
     if (_menuOpen) {
       return Align(
         alignment: Alignment.centerRight,
-        child: showRightControls
-            ? userAvatar(
-                colorScheme: _colorScheme,
-                mainController: _mainController,
-              )
-            : const SizedBox.shrink(),
+        child: trailingAvatar ?? const SizedBox.shrink(),
       );
     }
 

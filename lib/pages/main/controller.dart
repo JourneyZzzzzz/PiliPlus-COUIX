@@ -34,6 +34,7 @@ class MainController extends GetxController
 
   RxDouble? barOffset;
   RxBool? showBottomBar;
+  final RxBool floatingNavCollapsed = false.obs;
   late final bool hideBottomBar;
   late final barHideType = Pref.barHideType;
   bool isPortrait = true;
@@ -289,16 +290,32 @@ class MainController extends GetxController
     }
   }
 
+  void syncFloatingNavCollapsed() {
+    final bool next = hideBottomBar &&
+        ((barOffset?.value ?? 0.0) > 18.0 || (showBottomBar?.value == false));
+    if (floatingNavCollapsed.value != next) {
+      floatingNavCollapsed.value = next;
+    }
+  }
+
+  void expandFloatingNav() {
+    barOffset?.value = 0.0;
+    showBottomBar?.value = true;
+    floatingNavCollapsed.value = false;
+  }
+
   void setIndex(int value) {
+    if (value < 0 || value >= navigationBars.length) return;
     feedBack();
 
     final currentNav = navigationBars[value];
     if (value != selectedIndex.value) {
       selectedIndex.value = value;
       if (mainTabBarView) {
-        controller.animateTo(value);
-      } else {
-        controller.jumpToPage(value);
+        (controller as TabController).animateTo(value);
+      } else if (controller is PageController &&
+          (controller as PageController).hasClients) {
+        (controller as PageController).jumpToPage(value);
       }
       if (currentNav == NavigationBarType.home) {
         checkDefaultSearch();
@@ -348,6 +365,11 @@ class MainController extends GetxController
   @override
   void onClose() {
     barOffset?.close();
+    showBottomBar?.close();
+    floatingNavCollapsed.close();
+    selectedIndex.close();
+    dynCount.close();
+    msgUnReadCount.close();
     controller.dispose();
     super.onClose();
   }

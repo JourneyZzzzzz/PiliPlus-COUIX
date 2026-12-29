@@ -96,9 +96,33 @@ class VideoCardV extends StatelessWidget {
               children: [
                 AspectRatio(
                   aspectRatio: Style.aspectRatio,
-                  child: NetworkImgLayer.adaptive(
-                    src: videoItem.cover,
-                    borderRadius: const BorderRadius.all(Radius.circular(12)),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final double w = constraints.maxWidth;
+                      final double h = constraints.maxHeight;
+                      if (constraints.hasBoundedWidth &&
+                          w.isFinite &&
+                          w > 0) {
+                        final double resolvedH =
+                            constraints.hasBoundedHeight && h.isFinite && h > 0
+                            ? h
+                            : w / Style.aspectRatio;
+                        return NetworkImgLayer(
+                          src: videoItem.cover,
+                          width: w,
+                          height: resolvedH,
+                          borderRadius: const BorderRadius.all(
+                            Radius.circular(12),
+                          ),
+                        );
+                      }
+                      return NetworkImgLayer.adaptive(
+                        src: videoItem.cover,
+                        borderRadius: const BorderRadius.all(
+                          Radius.circular(12),
+                        ),
+                      );
+                    },
                   ),
                 ),
                 if (videoItem.duration > 0)
