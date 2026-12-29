@@ -46,9 +46,13 @@ class _RcmdPageState extends State<RcmdPage>
     );
     const double crossSpacing = 12.0;
 
-    final child = ValueListenableBuilder<int>(
-      valueListenable: GlobalData().homeFeedColumns,
-      builder: (context, preferredCols, _) {
+    final child = ListenableBuilder(
+      listenable: Listenable.merge([
+        GlobalData().homeFeedColumns,
+        GlasmioAdaptivePolicy.hardwareVersion,
+      ]),
+      builder: (context, _) {
+        final int preferredCols = GlobalData().homeFeedColumns.value;
         final int cols = GlasmioAdaptivePolicy.feedGridColumns(
           Size(availWidth, screenSize.height),
           screenSize: screenSize,

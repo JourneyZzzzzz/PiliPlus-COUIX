@@ -1,7 +1,10 @@
+import 'dart:async' show unawaited;
 import 'dart:io' show Platform, exit;
 
+import 'package:PiliPlus/glasmio/core/glasmio_adaptive.dart';
 import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter/widgets.dart' show WidgetsBinding, Size;
 import 'package:nativeapi/nativeapi.dart' as nativeapi show Size;
 import 'package:win32/win32.dart' as kernel32;
@@ -10,6 +13,42 @@ abstract final class DeviceUtils {
   static final int sdkInt = AndroidHelper.sdkInt();
 
   static final isChromeOS = Platform.isAndroid && AndroidHelper.isChromeOS;
+
+  static final bool isFoldableHardware =
+      Platform.isAndroid && AndroidHelper.isFoldable;
+
+  static const MethodChannel _displayMetricsChannel = MethodChannel(
+    'com.example.piliplus/display_metrics',
+  );
+
+  /// Initializes native hardware form-factor signals (hinge sensor
+  /// synchronously via JNI, plus physical diagonal inches via MethodChannel).
+  static void initDisplayMetrics() {
+    if (!Platform.isAndroid) return;
+    GlasmioAdaptivePolicy.updateHardwareHints(
+      hasHingeSensor: isFoldableHardware,
+    );
+    unawaited(refreshDisplayMetrics());
+  }
+
+  /// Refreshes physical screen diagonal inches from Android `DisplayMetrics`
+  /// (safe no-op on non-Android or if the engine channel is unavailable).
+  static Future<void> refreshDisplayMetrics() async {
+    if (!Platform.isAndroid) return;
+    try {
+      final Map<Object?, Object?>? raw = await _displayMetricsChannel
+          .invokeMethod<Map<Object?, Object?>>('getDisplayMetrics');
+      if (raw == null) return;
+      final Object? hinge = raw['hasHingeSensor'];
+      final Object? diag = raw['diagonalInches'];
+      GlasmioAdaptivePolicy.updateHardwareHints(
+        hasHingeSensor: hinge is bool ? hinge : isFoldableHardware,
+        physicalDiagonalInches: diag is num ? diag.toDouble() : null,
+      );
+    } catch (_) {
+      // Keep hinge sensor hint + dp-geometry fallback if channel fails.
+    }
+  }
 
   static bool get isTablet {
     return size.shortestSide >= 600;
