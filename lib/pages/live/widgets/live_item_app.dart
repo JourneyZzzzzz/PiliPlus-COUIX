@@ -47,11 +47,38 @@ class LiveCardVApp extends StatelessWidget {
                   children: [
                     AspectRatio(
                       aspectRatio: Style.aspectRatio,
-                      child: NetworkImgLayer.adaptive(
-                        src: showFirstFrame ? item.systemCover : item.cover,
-                        borderRadius: const BorderRadius.all(
-                          Radius.circular(12),
-                        ),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final String? src = showFirstFrame
+                              ? item.systemCover
+                              : item.cover;
+                          final double w = constraints.maxWidth;
+                          final double h = constraints.maxHeight;
+                          if (constraints.hasBoundedWidth &&
+                              w.isFinite &&
+                              w > 0) {
+                            final double resolvedH =
+                                constraints.hasBoundedHeight &&
+                                    h.isFinite &&
+                                    h > 0
+                                ? h
+                                : w / Style.aspectRatio;
+                            return NetworkImgLayer(
+                              src: src,
+                              width: w,
+                              height: resolvedH,
+                              borderRadius: const BorderRadius.all(
+                                Radius.circular(12),
+                              ),
+                            );
+                          }
+                          return NetworkImgLayer.adaptive(
+                            src: src,
+                            borderRadius: const BorderRadius.all(
+                              Radius.circular(12),
+                            ),
+                          );
+                        },
                       ),
                     ),
                     Positioned(

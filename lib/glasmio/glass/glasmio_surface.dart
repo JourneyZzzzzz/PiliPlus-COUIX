@@ -7,7 +7,7 @@ import 'package:PiliPlus/glasmio/glass/glasmio_backdrop.dart';
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter/rendering.dart'
     show OffsetLayer, PipelineOwner, RenderBox, RenderProxyBox;
-import 'package:flutter/scheduler.dart' show SchedulerBinding;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
 
 /// Live geometry & optical state of an active magnifying control lens
@@ -519,6 +519,10 @@ class _BackdropCaptureResult {
 }
 
 class _GlasmioSurfaceLayer extends OffsetLayer {
+  _GlasmioSurfaceLayer() {
+    GlasmioBackdropRegistry.registerSurfaceTrimCallback(_onTrimMemory);
+  }
+
   static const double _kBackdropPadding = 44.0;
   static const double _kLensSnapshotPadding = 32.0;
 
@@ -671,8 +675,91 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
   ui.Picture? _lastBarPicture;
   ui.Picture? _lastLensPicture;
 
+  // Memoization signature for `_lastBarPicture` so steady/throttled frames
+  // reuse the recorded SkPicture without re-allocating FragmentShader or
+  // re-uploading 37 uniforms on every 120Hz composite tick.
+  bool _lastBarIsFallback = false;
+  GlasmioDualBackdropImages? _lastBarImages;
+  Offset _lastBarCaptureOrigin = Offset.zero;
+  Size _lastBarCaptureSize = Size.zero;
+  Offset _lastBarSurfaceScale = const Offset(1.0, 1.0);
+  Size _lastBarSize = Size.zero;
+  double _lastBarCornerRadius = -1.0;
+  bool _lastBarDark = false;
+  double _lastBarPressProgress = -1.0;
+  double _lastBarDpr = -1.0;
+  GlasmioMaterialRecipe? _lastBarRecipe;
+  Color? _lastBarTint;
+  double _lastBarProminentOpacity = -1.0;
+  Rect? _lastBarPrimaryCapsule;
+  Rect? _lastBarSecondaryCapsule;
+  double _lastBarUnionSmoothness = -1.0;
+  int _lastBarShaderVersion = -1;
+
   @override
   bool get alwaysNeedsAddToScene => !_disableGlass;
+
+  void _disposePictureDeferred(ui.Picture? pic) {
+    if (pic == null) return;
+    if (_disposed ||
+        SchedulerBinding.instance.schedulerPhase == SchedulerPhase.idle) {
+      pic.dispose();
+    } else {
+      SchedulerBinding.instance.addPostFrameCallback((_) => pic.dispose());
+    }
+  }
+
+  void _clearBarPictureCache() {
+    final old = _lastBarPicture;
+    _lastBarPicture = null;
+    _lastBarImages = null;
+    _lastBarRecipe = null;
+    _lastBarSize = Size.zero;
+    _disposePictureDeferred(old);
+  }
+
+  void _onTrimMemory() {
+    if (_disposed) return;
+    _clearBarPictureCache();
+    final oldLens = _lastLensPicture;
+    _lastLensPicture = null;
+    _disposePictureDeferred(oldLens);
+    _invalidateBackdropCache();
+    markNeedsAddToScene();
+  }
+
+  bool _matchesGlassCache(_BackdropCaptureResult capture) {
+    return _lastBarPicture != null &&
+        !_lastBarIsFallback &&
+        identical(_lastBarImages, capture.images) &&
+        _lastBarCaptureOrigin == capture.captureOrigin &&
+        _lastBarCaptureSize == capture.captureSize &&
+        _lastBarSurfaceScale == capture.surfaceScale &&
+        _lastBarSize == _size &&
+        _lastBarCornerRadius == _cornerRadius &&
+        _lastBarDark == _dark &&
+        _lastBarPressProgress == _pressProgress &&
+        _lastBarDpr == _devicePixelRatio &&
+        identical(_lastBarRecipe, _recipe) &&
+        _lastBarTint == _prominentTint &&
+        _lastBarProminentOpacity == _prominentOpacity &&
+        _lastBarPrimaryCapsule == _primaryCapsule &&
+        _lastBarSecondaryCapsule == _secondaryCapsule &&
+        _lastBarUnionSmoothness == _unionSmoothness &&
+        _lastBarShaderVersion == _shaderVersion;
+  }
+
+  bool _matchesFallbackCache() {
+    return _lastBarPicture != null &&
+        _lastBarIsFallback &&
+        _lastBarSize == _size &&
+        _lastBarCornerRadius == _cornerRadius &&
+        _lastBarDark == _dark &&
+        _lastBarTint == _prominentTint &&
+        _lastBarProminentOpacity == _prominentOpacity &&
+        _lastBarPrimaryCapsule == _primaryCapsule &&
+        _lastBarSecondaryCapsule == _secondaryCapsule;
+  }
 
   void _invalidateBackdropCache() {
     _localTrailingTimer?.cancel();
@@ -682,7 +769,8 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
     _cachedRevision = -1;
     _cachedCaptureRect = null;
     if (old != null) {
-      if (_disposed) {
+      if (_disposed ||
+          SchedulerBinding.instance.schedulerPhase == SchedulerPhase.idle) {
         old.dispose();
       } else {
         SchedulerBinding.instance.addPostFrameCallback((_) => old.dispose());
@@ -693,12 +781,15 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
   @override
   void dispose() {
     _disposed = true;
+    GlasmioBackdropRegistry.unregisterSurfaceTrimCallback(_onTrimMemory);
     _localTrailingTimer?.cancel();
     _localTrailingTimer = null;
     _cachedBackdropImages?.dispose();
     _cachedBackdropImages = null;
     _lastBarPicture?.dispose();
     _lastBarPicture = null;
+    _lastBarImages = null;
+    _lastBarRecipe = null;
     _lastLensPicture?.dispose();
     _lastLensPicture = null;
     _ownerRenderBox = null;
@@ -732,16 +823,57 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
 
     ui.Picture? barPicture;
     if (validSize) {
+      _BackdropCaptureResult? capture;
       if (!_disableGlass && barProgram != null) {
-        final capture = _resolveBackdropCapture();
-        if (capture != null) {
-          barPicture = _recordGlassPicture(barProgram, capture);
+        capture = _resolveBackdropCapture();
+      }
+      if (capture != null && barProgram != null) {
+        if (_matchesGlassCache(capture)) {
+          barPicture = _lastBarPicture;
+        } else {
+          final ui.Picture recorded = _recordGlassPicture(barProgram, capture);
+          _disposePictureDeferred(_lastBarPicture);
+          _lastBarPicture = recorded;
+          _lastBarIsFallback = false;
+          _lastBarImages = capture.images;
+          _lastBarCaptureOrigin = capture.captureOrigin;
+          _lastBarCaptureSize = capture.captureSize;
+          _lastBarSurfaceScale = capture.surfaceScale;
+          _lastBarSize = _size;
+          _lastBarCornerRadius = _cornerRadius;
+          _lastBarDark = _dark;
+          _lastBarPressProgress = _pressProgress;
+          _lastBarDpr = _devicePixelRatio;
+          _lastBarRecipe = _recipe;
+          _lastBarTint = _prominentTint;
+          _lastBarProminentOpacity = _prominentOpacity;
+          _lastBarPrimaryCapsule = _primaryCapsule;
+          _lastBarSecondaryCapsule = _secondaryCapsule;
+          _lastBarUnionSmoothness = _unionSmoothness;
+          _lastBarShaderVersion = _shaderVersion;
+          barPicture = recorded;
+        }
+      } else {
+        if (_matchesFallbackCache()) {
+          barPicture = _lastBarPicture;
+        } else {
+          final ui.Picture recorded = _recordFallbackPicture();
+          _disposePictureDeferred(_lastBarPicture);
+          _lastBarPicture = recorded;
+          _lastBarIsFallback = true;
+          _lastBarImages = null;
+          _lastBarRecipe = null;
+          _lastBarSize = _size;
+          _lastBarCornerRadius = _cornerRadius;
+          _lastBarDark = _dark;
+          _lastBarTint = _prominentTint;
+          _lastBarProminentOpacity = _prominentOpacity;
+          _lastBarPrimaryCapsule = _primaryCapsule;
+          _lastBarSecondaryCapsule = _secondaryCapsule;
+          barPicture = recorded;
         }
       }
-      barPicture ??= _recordFallbackPicture();
-      _lastBarPicture?.dispose();
-      _lastBarPicture = barPicture;
-      builder.addPicture(Offset.zero, barPicture);
+      builder.addPicture(Offset.zero, barPicture!);
     }
 
     addChildrenToScene(builder);
@@ -759,15 +891,15 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
             lensProgram,
             barSnapshot,
           );
-          _lastLensPicture?.dispose();
+          _disposePictureDeferred(_lastLensPicture);
           _lastLensPicture = lensPicture;
           builder.addPicture(Offset.zero, lensPicture);
         } finally {
           barSnapshot.image.dispose();
         }
       }
-    } else {
-      _lastLensPicture?.dispose();
+    } else if (_lastLensPicture != null) {
+      _disposePictureDeferred(_lastLensPicture);
       _lastLensPicture = null;
     }
 

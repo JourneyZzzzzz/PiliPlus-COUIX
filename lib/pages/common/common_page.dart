@@ -46,20 +46,27 @@ abstract class CommonPageState<T extends StatefulWidget> extends State<T> {
       case .forward:
         _showTopBar?.value = true;
         _showBottomBar?.value = true;
+        _mainController.syncFloatingNavCollapsed();
       case .reverse:
         _showTopBar?.value = false;
         _showBottomBar?.value = false;
+        _mainController.syncFloatingNavCollapsed();
       case _:
     }
     return false;
   }
 
   void _updateOffset(double scrollDelta) {
-    _barOffset!.value = clampDouble(
-      _barOffset!.value + scrollDelta,
+    final double prev = _barOffset!.value;
+    final double next = clampDouble(
+      prev + scrollDelta,
       0.0,
       Style.topBarHeight,
     );
+    if (next != prev) {
+      _barOffset!.value = next;
+      _mainController.syncFloatingNavCollapsed();
+    }
   }
 
   bool onNotificationType2(ScrollNotification notification) {
@@ -83,6 +90,7 @@ abstract class CommonPageState<T extends StatefulWidget> extends State<T> {
         final offset = value - newValue;
         if (offset != 0) {
           _barOffset!.value = newValue;
+          _mainController.syncFloatingNavCollapsed();
           if (pixel < 0.0 && scrollDelta < 0.0 && value > 0.0) {
             return false;
           }

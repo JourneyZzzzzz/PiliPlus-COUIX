@@ -36,9 +36,29 @@ class PgcCardV extends StatelessWidget {
               children: [
                 AspectRatio(
                   aspectRatio: Style.aspectRatio3x4,
-                  child: NetworkImgLayer.adaptive(
-                    src: item.cover,
-                    borderRadius: Style.mdRadius,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final double w = constraints.maxWidth;
+                      final double h = constraints.maxHeight;
+                      if (constraints.hasBoundedWidth &&
+                          w.isFinite &&
+                          w > 0) {
+                        final double resolvedH =
+                            constraints.hasBoundedHeight && h.isFinite && h > 0
+                            ? h
+                            : w / Style.aspectRatio3x4;
+                        return NetworkImgLayer(
+                          src: item.cover,
+                          width: w,
+                          height: resolvedH,
+                          borderRadius: Style.mdRadius,
+                        );
+                      }
+                      return NetworkImgLayer.adaptive(
+                        src: item.cover,
+                        borderRadius: Style.mdRadius,
+                      );
+                    },
                   ),
                 ),
                 PBadge(

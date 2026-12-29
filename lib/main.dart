@@ -91,6 +91,11 @@ Future<void> _initAppPath() async {
 
 void main() async {
   ScaledWidgetsFlutterBinding.ensureInitialized();
+  if (PlatformUtils.isMobile) {
+    PaintingBinding.instance.imageCache
+      ..maximumSize = 250
+      ..maximumSizeBytes = 128 << 20;
+  }
   GlasmioShaderRegistry.ensureLoaded();
   MediaKit.ensureInitialized();
   await _initAppPath();

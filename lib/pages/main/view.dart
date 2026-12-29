@@ -34,6 +34,8 @@ class _MainAppState extends PopScopeState<MainApp>
     with RouteAware, RouteAwareMixin, WidgetsBindingObserver {
   final _mainController = Get.put(MainController());
   final _glassBackdropController = GlasmioBackdropController();
+  late final List<Widget> _pages;
+  late final List<FloatingNavigationDestination> _floatingDestinations;
   late EdgeInsets _padding;
   late ColorScheme _colorScheme;
   Brightness? _brightness;
@@ -44,6 +46,16 @@ class _MainAppState extends PopScopeState<MainApp>
   @override
   void initState() {
     super.initState();
+    _pages = _mainController.navigationBars.map((i) => i.page).toList();
+    _floatingDestinations = _mainController.navigationBars
+        .map(
+          (e) => FloatingNavigationDestination(
+            label: e.label,
+            icon: _buildIcon(type: e),
+            selectedIcon: _buildIcon(type: e, selected: true),
+          ),
+        )
+        .toList();
     addObserverMobile(this);
     if (Platform.isMacOS) {
       HardwareKeyboard.instance.addHandler(_handleKeyEvent);
@@ -101,7 +113,20 @@ class _MainAppState extends PopScopeState<MainApp>
         ..checkUnreadDynamic()
         ..checkDefaultSearch(true)
         ..checkUnread(_mainController.useBottomNav);
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      GlasmioBackdropRegistry.trimMemory();
+      PaintingBinding.instance.imageCache.clearLiveImages();
     }
+  }
+
+  @override
+  void didHaveMemoryPressure() {
+    super.didHaveMemoryPressure();
+    GlasmioBackdropRegistry.trimMemory();
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
   }
 
   @override
@@ -141,8 +166,7 @@ class _MainAppState extends PopScopeState<MainApp>
       if (_mainController.selectedIndex.value != 0) {
         _mainController
           ..setIndex(0)
-          ..barOffset?.value = 0.0
-          ..showBottomBar?.value = true
+          ..expandFloatingNav()
           ..setSearchBar();
       } else {
         _onBack();
@@ -156,31 +180,16 @@ class _MainAppState extends PopScopeState<MainApp>
       if (_mainController.floatingNavBar) {
         // Glasmio navigation-scroll.gif: instead of sliding the bar off-screen
         // when hideBottomBar triggers, smoothly collapse into dual glass orbs.
-        return Obx(() {
-          final bool collapsed = _mainController.hideBottomBar &&
-              ((_mainController.barOffset?.value ?? 0.0) > 18.0 ||
-                  (_mainController.showBottomBar?.value == false));
-          return FloatingNavigationBar(
+        return Obx(
+          () => FloatingNavigationBar(
             onDestinationSelected: _mainController.setIndex,
             onSearchTap: () => Get.toNamed('/search'),
-            collapsed: collapsed,
-            onExpandTap: () {
-              _mainController
-                ..barOffset?.value = 0.0
-                ..showBottomBar?.value = true;
-            },
+            collapsed: _mainController.floatingNavCollapsed.value,
+            onExpandTap: _mainController.expandFloatingNav,
             selectedIndex: _mainController.selectedIndex.value,
-            destinations: _mainController.navigationBars
-                .map(
-                  (e) => FloatingNavigationDestination(
-                    label: e.label,
-                    icon: _buildIcon(type: e),
-                    selectedIcon: _buildIcon(type: e, selected: true),
-                  ),
-                )
-                .toList(),
-          );
-        });
+            destinations: _floatingDestinations,
+          ),
+        );
       } else if (_mainController.enableMYBar) {
         bottomNav = Obx(
           () => NavigationBar(
@@ -250,33 +259,17 @@ class _MainAppState extends PopScopeState<MainApp>
 
   Widget? _buildFloatingNavBar({required bool topMode}) {
     if (_mainController.navigationBars.length <= 1) return null;
-    return Obx(() {
-      final bool collapsed = !topMode &&
-          _mainController.hideBottomBar &&
-          ((_mainController.barOffset?.value ?? 0.0) > 18.0 ||
-              (_mainController.showBottomBar?.value == false));
-      return FloatingNavigationBar(
+    return Obx(
+      () => FloatingNavigationBar(
         topMode: topMode,
         onDestinationSelected: _mainController.setIndex,
         onSearchTap: () => Get.toNamed('/search'),
-        collapsed: collapsed,
-        onExpandTap: () {
-          _mainController
-            ..barOffset?.value = 0.0
-            ..showBottomBar?.value = true;
-        },
+        collapsed: !topMode && _mainController.floatingNavCollapsed.value,
+        onExpandTap: _mainController.expandFloatingNav,
         selectedIndex: _mainController.selectedIndex.value,
-        destinations: _mainController.navigationBars
-            .map(
-              (e) => FloatingNavigationDestination(
-                label: e.label,
-                icon: _buildIcon(type: e),
-                selectedIcon: _buildIcon(type: e, selected: true),
-              ),
-            )
-            .toList(),
-      );
-    });
+        destinations: _floatingDestinations,
+      ),
+    );
   }
 
   Widget? get _floatingSideRail {
@@ -286,15 +279,7 @@ class _MainAppState extends PopScopeState<MainApp>
         selectedIndex: _mainController.selectedIndex.value,
         onDestinationSelected: _mainController.setIndex,
         onSearchTap: () => Get.toNamed('/search'),
-        destinations: _mainController.navigationBars
-            .map(
-              (e) => FloatingNavigationDestination(
-                label: e.label,
-                icon: _buildIcon(type: e),
-                selectedIcon: _buildIcon(type: e, selected: true),
-              ),
-            )
-            .toList(),
+        destinations: _floatingDestinations,
       ),
     );
   }
@@ -381,20 +366,19 @@ class _MainAppState extends PopScopeState<MainApp>
 
   @override
   Widget build(BuildContext context) {
-    final pages = _mainController.navigationBars.map((i) => i.page).toList();
     Widget child;
     if (_mainController.mainTabBarView) {
       child = TabBarView(
         controller: _mainController.controller,
         physics: const NeverScrollableScrollPhysics(),
         scrollDirection: _mainController.useSideBar ? .vertical : .horizontal,
-        children: pages,
+        children: _pages,
       );
     } else {
       child = PageView(
         controller: _mainController.controller,
         physics: const NeverScrollableScrollPhysics(),
-        children: pages,
+        children: _pages,
       );
     }
 
