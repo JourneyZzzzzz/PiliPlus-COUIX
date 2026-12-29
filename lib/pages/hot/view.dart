@@ -1,8 +1,11 @@
+import 'package:PiliPlus/common/skeleton/video_card_v.dart';
+import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
-import 'package:PiliPlus/common/widgets/video_card/video_card_h.dart';
+import 'package:PiliPlus/common/widgets/video_card/video_card_v.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/http/loading_state.dart';
@@ -23,8 +26,7 @@ class HotPage extends StatefulWidget {
   State<HotPage> createState() => _HotPageState();
 }
 
-class _HotPageState extends State<HotPage>
-    with AutomaticKeepAliveClientMixin, GridMixin {
+class _HotPageState extends State<HotPage> with AutomaticKeepAliveClientMixin {
   final HotController controller = Get.put(HotController());
 
   @override
@@ -64,100 +66,117 @@ class _HotPageState extends State<HotPage>
     final EdgeInsets viewPad = MediaQuery.viewPaddingOf(context);
     final bool useTopPadNav =
         GlasmioAdaptivePolicy.useTopCenterPadNav(screenSize);
-    final double extraPad =
-        (GlasmioAdaptivePolicy.horizontalInset(screenSize) - 14.0).clamp(
-          0.0,
-          20.0,
+    return ListenableBuilder(
+      listenable: Grid.homeFeedListenable,
+      builder: (context, _) {
+        final layout = Grid.homeFeedLayout(
+          context,
+          childAspectRatio: Style.aspectRatio,
+          textExtent: 68.0,
         );
-    return refreshIndicator(
-      key: controller.refreshKey,
-      onRefresh: controller.onRefresh,
-      child: CustomScrollView(
-        cacheExtent: 640.0,
-        physics: const AlwaysScrollableScrollPhysics(),
-        controller: controller.scrollController,
-        slivers: [
-          SliverToBoxAdapter(
-            child: SizedBox(height: GlasmioHeaderInset.of(context) + 8.0),
-          ),
-          if (Pref.showHotRcmd)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  viewPad.left + extraPad + 12.0,
-                  8.0,
-                  viewPad.right + extraPad + 12.0,
-                  4.0,
+        return refreshIndicator(
+          key: controller.refreshKey,
+          onRefresh: controller.onRefresh,
+          child: CustomScrollView(
+            cacheExtent: 640.0,
+            physics: const AlwaysScrollableScrollPhysics(),
+            controller: controller.scrollController,
+            slivers: [
+              SliverToBoxAdapter(
+                child: SizedBox(height: GlasmioHeaderInset.of(context) + 8.0),
+              ),
+              if (Pref.showHotRcmd)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      viewPad.left + layout.sidePad + 12.0,
+                      8.0,
+                      viewPad.right + layout.sidePad + 12.0,
+                      4.0,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: .spaceEvenly,
+                      children: [
+                        _buildEntranceItem(
+                          iconUrl: 'https://i0.hdslb.com/bfs/archive/a3f11218aaf4521b4967db2ae164ecd3052586b9.png',
+                          title: '排行榜',
+                          onTap: () {
+                            try {
+                              final homeController = Get.find<HomeController>();
+                              final index = homeController.tabs.indexOf(
+                                HomeTabType.rank,
+                              );
+                              if (index != -1) {
+                                homeController.tabController.animateTo(index);
+                              } else {
+                                Get.to(
+                                  SimpleScaffold(
+                                    appBar: AppBar(title: const Text('排行榜')),
+                                    body: const ViewSafeArea.horizontal(
+                                      child: RankPage(),
+                                    ),
+                                  ),
+                                );
+                              }
+                            } catch (_) {}
+                          },
+                        ),
+                        _buildEntranceItem(
+                          iconUrl: 'https://i0.hdslb.com/bfs/archive/552ebe8c4794aeef30ebd1568b59ad35f15e21ad.png',
+                          title: '每周必看',
+                          onTap: () => Get.toNamed('/popularSeries'),
+                        ),
+                        _buildEntranceItem(
+                          iconUrl: 'https://i0.hdslb.com/bfs/archive/3693ec9335b78ca57353ac0734f36a46f3d179a9.png',
+                          title: '入站必刷',
+                          onTap: () => Get.toNamed('/popularPrecious'),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-                child: Row(
-                  mainAxisAlignment: .spaceEvenly,
-                  children: [
-                    _buildEntranceItem(
-                      iconUrl: 'https://i0.hdslb.com/bfs/archive/a3f11218aaf4521b4967db2ae164ecd3052586b9.png',
-                      title: '排行榜',
-                      onTap: () {
-                        try {
-                          final homeController = Get.find<HomeController>();
-                          final index = homeController.tabs.indexOf(
-                            HomeTabType.rank,
-                          );
-                          if (index != -1) {
-                            homeController.tabController.animateTo(index);
-                          } else {
-                            Get.to(
-                              SimpleScaffold(
-                                appBar: AppBar(title: const Text('排行榜')),
-                                body: const ViewSafeArea.horizontal(
-                                  child: RankPage(),
-                                ),
-                              ),
-                            );
-                          }
-                        } catch (_) {}
-                      },
-                    ),
-                    _buildEntranceItem(
-                      iconUrl: 'https://i0.hdslb.com/bfs/archive/552ebe8c4794aeef30ebd1568b59ad35f15e21ad.png',
-                      title: '每周必看',
-                      onTap: () => Get.toNamed('/popularSeries'),
-                    ),
-                    _buildEntranceItem(
-                      iconUrl: 'https://i0.hdslb.com/bfs/archive/3693ec9335b78ca57353ac0734f36a46f3d179a9.png',
-                      title: '入站必刷',
-                      onTap: () => Get.toNamed('/popularPrecious'),
-                    ),
-                  ],
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  viewPad.left + layout.sidePad,
+                  8.0,
+                  viewPad.right + layout.sidePad,
+                  (useTopPadNav ? 36.0 : 100.0) + viewPad.bottom,
+                ),
+                sliver: Obx(
+                  () => _buildBody(
+                    controller.loadingState.value,
+                    layout.delegate,
+                  ),
                 ),
               ),
-            ),
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(
-              viewPad.left + extraPad,
-              8.0,
-              viewPad.right + extraPad,
-              (useTopPadNav ? 36.0 : 100.0) + viewPad.bottom,
-            ),
-            sliver: Obx(
-              () => _buildBody(controller.loadingState.value),
-            ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  Widget _buildBody(LoadingState<List<HotVideoItemModel>?> loadingState) {
+  Widget _buildBody(
+    LoadingState<List<HotVideoItemModel>?> loadingState,
+    SliverGridDelegate gridDelegate,
+  ) {
     return switch (loadingState) {
-      Loading() => gridSkeleton,
+      Loading() => SliverGrid(
+        gridDelegate: gridDelegate,
+        delegate: const SliverSingleChildDelegate(
+          count: 10,
+          child: VideoCardVSkeleton(),
+        ),
+      ),
       Success(:final response) =>
         response != null && response.isNotEmpty
             ? SliverGrid.builder(
                 gridDelegate: gridDelegate,
                 itemBuilder: (context, index) {
-                  if (index == response.length - 1) {
+                  if (index >= response.length - 4) {
                     controller.onLoadMore();
                   }
-                  return VideoCardH(
+                  return VideoCardVHorizontal(
                     videoItem: response[index],
                     onRemove: () => controller.loadingState
                       ..value.data!.removeAt(index)

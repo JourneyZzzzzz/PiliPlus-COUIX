@@ -56,31 +56,53 @@ class _PgcPageState extends State<PgcPage> with AutomaticKeepAliveClientMixin {
   Widget build(BuildContext context) {
     super.build(context);
     final ThemeData theme = Theme.of(context);
-    return refreshIndicator(
-      key: controller.refreshKey,
-      onRefresh: controller.onRefresh,
-      child: CustomScrollView(
-        controller: controller.scrollController,
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          SliverToBoxAdapter(
-            child: SizedBox(height: GlasmioHeaderInset.of(context)),
-          ),
-          _buildFollow(theme),
-          if (controller.showPgcTimeline)
-            SliverToBoxAdapter(
-              child: SizedBox(
-                height:
-                    Grid.smallCardWidth / 2 / 0.75 +
-                    MediaQuery.textScalerOf(context).scale(96),
-                child: Obx(
-                  () => _buildTimeline(theme, controller.timelineState.value),
-                ),
+    final Size screenSize = MediaQuery.sizeOf(context);
+    final EdgeInsets viewPad = MediaQuery.viewPaddingOf(context);
+    final bool useTopPadNav =
+        GlasmioAdaptivePolicy.useTopCenterPadNav(screenSize);
+    final bool showRecentFollow = widget.tabType == HomeTabType.bangumi;
+    return ListenableBuilder(
+      listenable: Grid.homeFeedListenable,
+      builder: (context, _) {
+        final layout = Grid.homeFeedLayout(
+          context,
+          childAspectRatio: Style.aspectRatio3x4,
+          textExtent: 50.0,
+        );
+        return refreshIndicator(
+          key: controller.refreshKey,
+          onRefresh: controller.onRefresh,
+          child: CustomScrollView(
+            cacheExtent: 640.0,
+            controller: controller.scrollController,
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(
+                child: SizedBox(height: GlasmioHeaderInset.of(context)),
               ),
-            ),
-          ..._buildRcmd(theme),
-        ],
-      ),
+              if (showRecentFollow) _buildFollow(theme),
+              if (controller.showPgcTimeline)
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    height:
+                        Grid.smallCardWidth / 2 / 0.75 +
+                        MediaQuery.textScalerOf(context).scale(96),
+                    child: Obx(
+                      () => _buildTimeline(theme, controller.timelineState.value),
+                    ),
+                  ),
+                ),
+              ..._buildRcmd(
+                theme,
+                gridDelegate: layout.delegate,
+                leftPad: viewPad.left + layout.sidePad,
+                rightPad: viewPad.right + layout.sidePad,
+                bottomPad: (useTopPadNav ? 36.0 : 100.0) + viewPad.bottom,
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -210,27 +232,37 @@ class _PgcPageState extends State<PgcPage> with AutomaticKeepAliveClientMixin {
     ),
   };
 
-  List<Widget> _buildRcmd(ThemeData theme) => [
-    _buildRcmdTitle(theme),
+  List<Widget> _buildRcmd(
+    ThemeData theme, {
+    required SliverGridDelegate gridDelegate,
+    required double leftPad,
+    required double rightPad,
+    required double bottomPad,
+  }) => [
+    _buildRcmdTitle(theme, leftPad: leftPad, rightPad: rightPad),
     SliverPadding(
-      padding: const EdgeInsets.only(
-        left: Style.safeSpace,
-        right: Style.safeSpace,
-        bottom: 100,
+      padding: EdgeInsets.only(
+        left: leftPad,
+        right: rightPad,
+        bottom: bottomPad,
       ),
       sliver: Obx(
-        () => _buildRcmdBody(controller.loadingState.value),
+        () => _buildRcmdBody(controller.loadingState.value, gridDelegate),
       ),
     ),
   ];
 
-  Widget _buildRcmdTitle(ThemeData theme) => SliverToBoxAdapter(
+  Widget _buildRcmdTitle(
+    ThemeData theme, {
+    required double leftPad,
+    required double rightPad,
+  }) => SliverToBoxAdapter(
     child: Padding(
-      padding: const EdgeInsets.only(
+      padding: EdgeInsets.only(
         top: 10,
         bottom: 10,
-        left: 16,
-        right: 10,
+        left: leftPad,
+        right: rightPad,
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -305,15 +337,10 @@ class _PgcPageState extends State<PgcPage> with AutomaticKeepAliveClientMixin {
     ),
   );
 
-  late final gridDelegate = SliverGridDelegateWithExtentAndRatio(
-    mainAxisSpacing: Style.cardSpace,
-    crossAxisSpacing: Style.cardSpace,
-    maxCrossAxisExtent: Grid.smallCardWidth * 0.6,
-    childAspectRatio: 0.75,
-    mainAxisExtent: MediaQuery.textScalerOf(context).scale(50),
-  );
-
-  Widget _buildRcmdBody(LoadingState<List<PgcIndexItem>?> loadingState) {
+  Widget _buildRcmdBody(
+    LoadingState<List<PgcIndexItem>?> loadingState,
+    SliverGridDelegate gridDelegate,
+  ) {
     return switch (loadingState) {
       Loading() => const SliverToBoxAdapter(),
       Success(:final response) =>

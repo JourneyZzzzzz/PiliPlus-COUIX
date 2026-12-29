@@ -585,7 +585,8 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
                     Expanded(
                       child: ValueListenableBuilder<double>(
                         valueListenable: _compactProgress,
-                        builder: (context, progress, _) => Obx(() {
+                        child: actions,
+                        builder: (context, progress, trailingChild) => Obx(() {
                           final String titleText =
                               !_dynamicsController.isUpMode.value &&
                                   _dynamicsController.feedType.value ==
@@ -601,7 +602,7 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
                             compactProgress: progress,
                             onTitleTap: _dynamicsController.animateToTop,
                             hideTrailingWhenCompact: false,
-                            trailing: actions,
+                            trailing: trailingChild,
                           );
                         }),
                       ),

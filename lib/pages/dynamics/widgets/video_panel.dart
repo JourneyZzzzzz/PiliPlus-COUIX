@@ -15,6 +15,7 @@ Widget videoSeasonWidget(
   required DynamicItemModel item,
   required bool isSave,
   required bool isDetail,
+  double? cardWidth,
 }) {
   // type archive  ugcSeason
   // archive 视频/显示发布人
@@ -49,28 +50,43 @@ Widget videoSeasonWidget(
           Stack(
             clipBehavior: Clip.none,
             children: [
-              LayoutBuilder(
-                builder: (_, constraints) {
-                  if (!constraints.hasBoundedWidth ||
-                      constraints.maxWidth <= 0) {
-                    return AspectRatio(
-                      aspectRatio: Style.aspectRatio,
-                      child: NetworkImgLayer.adaptive(
-                        src: cover,
-                        quality: isDetail ? 40 : 10,
-                      ),
-                    );
-                  }
-                  final double coverW = constraints.maxWidth;
-                  final double coverH = coverW / Style.aspectRatio;
+              if (cardWidth != null && cardWidth > 0)
+                () {
+                  final double coverW =
+                      (cardWidth - (floor == 1 ? 24.0 : 0.0)).clamp(
+                        80.0,
+                        2000.0,
+                      );
                   return NetworkImgLayer(
                     src: cover,
                     width: coverW,
-                    height: coverH,
+                    height: coverW / Style.aspectRatio,
                     quality: isDetail ? 40 : 10,
                   );
-                },
-              ),
+                }()
+              else
+                LayoutBuilder(
+                  builder: (_, constraints) {
+                    if (!constraints.hasBoundedWidth ||
+                        constraints.maxWidth <= 0) {
+                      return AspectRatio(
+                        aspectRatio: Style.aspectRatio,
+                        child: NetworkImgLayer.adaptive(
+                          src: cover,
+                          quality: isDetail ? 40 : 10,
+                        ),
+                      );
+                    }
+                    final double coverW = constraints.maxWidth;
+                    final double coverH = coverW / Style.aspectRatio;
+                    return NetworkImgLayer(
+                      src: cover,
+                      width: coverW,
+                      height: coverH,
+                      quality: isDetail ? 40 : 10,
+                    );
+                  },
+                ),
               if (video.badge?.text case final badge?)
                 PBadge(
                   text: badge,

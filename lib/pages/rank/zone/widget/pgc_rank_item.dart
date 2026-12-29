@@ -17,9 +17,11 @@ class PgcRankItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      type: MaterialType.transparency,
+    final theme = Theme.of(context);
+    return Card(
+      shape: const RoundedRectangleBorder(borderRadius: Style.mdRadius),
       child: InkWell(
+        borderRadius: Style.mdRadius,
         onTap: () {
           if (item.url != null) {
             PiliScheme.routePushFromUrl(item.url!);
@@ -27,60 +29,72 @@ class PgcRankItem extends StatelessWidget {
         },
         onLongPress: onLongPress,
         onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: Style.safeSpace,
-            vertical: 5,
-          ),
-          child: Row(
-            spacing: 10,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              AspectRatio(
-                aspectRatio: Style.aspectRatio3x4,
-                child: NetworkImgLayer.adaptive(
-                  src: item.cover,
-                  borderRadius: const .all(.circular(6)),
-                ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(
+              aspectRatio: Style.aspectRatio3x4,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final double w = constraints.maxWidth;
+                  final double h = constraints.maxHeight;
+                  if (constraints.hasBoundedWidth && w.isFinite && w > 0) {
+                    final double resolvedH =
+                        constraints.hasBoundedHeight && h.isFinite && h > 0
+                        ? h
+                        : w / Style.aspectRatio3x4;
+                    return NetworkImgLayer(
+                      src: item.cover,
+                      width: w,
+                      height: resolvedH,
+                      borderRadius: Style.mdRadius,
+                    );
+                  }
+                  return NetworkImgLayer.adaptive(
+                    src: item.cover,
+                    borderRadius: Style.mdRadius,
+                  );
+                },
               ),
-              Expanded(
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(6, 5, 6, 4),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(item.title!),
+                    Text(
+                      item.title!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(letterSpacing: 0.2),
                     ),
-                    if (item.newEp?.indexShow?.isNotEmpty == true) ...[
+                    const SizedBox(height: 2),
+                    if (item.newEp?.indexShow?.isNotEmpty == true)
                       Text(
                         item.newEp!.indexShow!,
                         maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 12,
-                          height: 1,
-                          color: Theme.of(context).colorScheme.outline,
-                          overflow: TextOverflow.clip,
+                          fontSize: 11.5,
+                          height: 1.15,
+                          color: theme.colorScheme.outline,
                         ),
+                      )
+                    else
+                      Row(
+                        children: [
+                          StatWidget(
+                            type: StatType.play,
+                            value: item.stat!.view,
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 4),
-                    ],
-                    Row(
-                      children: [
-                        StatWidget(
-                          type: StatType.play,
-                          value: item.stat!.view,
-                        ),
-                        const SizedBox(width: 8),
-                        StatWidget(
-                          type: StatType.follow,
-                          value: item.stat!.follow,
-                        ),
-                      ],
-                    ),
                   ],
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

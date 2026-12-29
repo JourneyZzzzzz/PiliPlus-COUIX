@@ -628,9 +628,9 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
   // Scrolling UI runs at full 120Hz with zero blocking; a trailing timer
   // snaps to the exact resting frame once scrolling stops.
   static const int _kMinSharedRecaptureIntervalUs = 33000;
-  static const int _kMinWidePadRecaptureIntervalUs = 48000;
+  static const int _kMinWidePadRecaptureIntervalUs = 85000;
   static const double _kMaxSharedTextureDim = 720.0;
-  static const double _kMaxWidePadTextureDim = 512.0;
+  static const double _kMaxWidePadTextureDim = 384.0;
 
   int _contentRevision = 0;
   int get contentRevision => _contentRevision;
@@ -781,7 +781,10 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
               logicalRect: sharedCaptureRect,
               sampleScale: sampleScale,
               mainBlurSigmaLogical: mainBlurSigmaLogical,
-              fillBlurSigmaLogical: fillBlurSigmaLogical,
+              // On wide Pad chrome bands, share mainBlur as fillBlur so we
+              // only run 2 GPU toImage passes instead of 3 on the single
+              // Flutter raster thread during 120/144Hz scrolling.
+              fillBlurSigmaLogical: isWideBand ? 0.0 : fillBlurSigmaLogical,
               surfaceColor: surfaceColor,
             );
         if (future != null) {
@@ -857,8 +860,15 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
         ..[13] = -logicalRect.top * sampleScale
         ..[15] = 1.0;
 
+      // Clip strictly to the target texture bounds so Skia culls off-band
+      // layers (e.g. Dynamics cards below the top bar) during offscreen capture.
+      snapBuilder.pushClipRect(
+        Rect.fromLTWH(0.0, 0.0, imgW.toDouble(), imgH.toDouble()),
+        clipBehavior: ui.Clip.hardEdge,
+      );
       snapBuilder.pushTransform(transform);
       addChildrenToScene(snapBuilder);
+      snapBuilder.pop();
       snapBuilder.pop();
       scene = snapBuilder.build();
     } finally {
@@ -1051,8 +1061,13 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
       ..[13] = -logicalRect.top * sampleScale
       ..[15] = 1.0;
 
+    snapBuilder.pushClipRect(
+      Rect.fromLTWH(0.0, 0.0, imgW.toDouble(), imgH.toDouble()),
+      clipBehavior: ui.Clip.hardEdge,
+    );
     snapBuilder.pushTransform(transform);
     addChildrenToScene(snapBuilder);
+    snapBuilder.pop();
     snapBuilder.pop();
 
     final ui.Scene scene = snapBuilder.build();

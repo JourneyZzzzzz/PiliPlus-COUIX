@@ -16,6 +16,7 @@ Widget forwardPanel(
   required bool isSave,
   required bool isDetail,
   bool isCompactCard = false,
+  double? cardWidth,
 }) {
   final moduleDynamic = orig.modules.moduleDynamic;
   final major = moduleDynamic?.major;
@@ -42,6 +43,7 @@ Widget forwardPanel(
           isSave: isSave,
           isDetail: isDetail,
           isCompactCard: isCompactCard,
+          cardWidth: cardWidth,
           item: orig,
           floor: floor + 1,
         ),

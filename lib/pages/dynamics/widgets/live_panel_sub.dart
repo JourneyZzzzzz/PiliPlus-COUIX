@@ -13,6 +13,7 @@ Widget livePanelSub(
   required ThemeData theme,
   required DynamicItemModel item,
   required bool isDetail,
+  double? cardWidth,
 }) {
   LivePlayInfo? live = item
       .modules
@@ -39,13 +40,39 @@ Widget livePanelSub(
         Stack(
           clipBehavior: Clip.none,
           children: [
-            AspectRatio(
-              aspectRatio: Style.aspectRatio,
-              child: NetworkImgLayer.adaptive(
-                src: live.cover,
-                quality: 40,
+            if (cardWidth != null && cardWidth > 0)
+              () {
+                final double coverW = (cardWidth - (floor == 1 ? 24.0 : 0.0))
+                    .clamp(80.0, 2000.0);
+                return NetworkImgLayer(
+                  src: live.cover,
+                  width: coverW,
+                  height: coverW / Style.aspectRatio,
+                  quality: isDetail ? 40 : 10,
+                );
+              }()
+            else
+              LayoutBuilder(
+                builder: (_, constraints) {
+                  if (!constraints.hasBoundedWidth ||
+                      constraints.maxWidth <= 0) {
+                    return AspectRatio(
+                      aspectRatio: Style.aspectRatio,
+                      child: NetworkImgLayer.adaptive(
+                        src: live.cover,
+                        quality: isDetail ? 40 : 10,
+                      ),
+                    );
+                  }
+                  final double coverW = constraints.maxWidth;
+                  return NetworkImgLayer(
+                    src: live.cover,
+                    width: coverW,
+                    height: coverW / Style.aspectRatio,
+                    quality: isDetail ? 40 : 10,
+                  );
+                },
               ),
-            ),
             PBadge(
               text: live.watchedShow?.textLarge,
               top: 6,

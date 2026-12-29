@@ -26,6 +26,7 @@ class DynamicPanel extends StatelessWidget {
   final VoidCallback? onEdit;
   final ValueChanged<int>? onSetReplySubject;
   final bool isMultiColumn;
+  final double? cardWidth;
 
   const DynamicPanel({
     super.key,
@@ -41,6 +42,7 @@ class DynamicPanel extends StatelessWidget {
     this.onEdit,
     this.onSetReplySubject,
     this.isMultiColumn = false,
+    this.cardWidth,
   });
 
   @override
@@ -83,6 +85,7 @@ class DynamicPanel extends StatelessWidget {
                 isSave: isSave,
                 isDetail: isDetail,
                 isCompactCard: true,
+                cardWidth: cardWidth,
                 item: item,
                 floor: 1,
               ),
