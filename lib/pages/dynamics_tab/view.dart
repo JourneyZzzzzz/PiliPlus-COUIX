@@ -59,9 +59,14 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
     final EdgeInsets viewPad = MediaQuery.viewPaddingOf(context);
     final bool isLandscape = GlasmioAdaptivePolicy.isLandscape(screenSize);
 
-    return ValueListenableBuilder<int>(
-      valueListenable: GlobalData().dynamicsColumns,
-      builder: (context, preferredCols, _) => LayoutBuilder(
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        GlobalData().dynamicsColumns,
+        GlasmioAdaptivePolicy.hardwareVersion,
+      ]),
+      builder: (context, _) {
+        final int preferredCols = GlobalData().dynamicsColumns.value;
+        return LayoutBuilder(
         builder: (context, constraints) {
           final double effectiveWidth =
               (constraints.maxWidth.isFinite
@@ -133,7 +138,8 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
             ),
           );
         },
-      ),
+      );
+      },
     );
   }
 

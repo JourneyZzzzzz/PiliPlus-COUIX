@@ -139,7 +139,9 @@ List<SettingsModel> get styleSettings => [
         preferredColumns: pref,
       );
       final String modeLabel = pref == 0 ? '自动（$active列）' : '$active列';
-      return '当前：$modeLabel · 已识别${form.label}（${size.width.round()}×${size.height.round()}dp）';
+      final String hwTag = GlasmioAdaptivePolicy.hardwareTelemetryTag(size);
+      final String hwSuffix = hwTag.isNotEmpty ? ' · $hwTag' : '';
+      return '当前：$modeLabel · 已识别${form.label}（${size.width.round()}×${size.height.round()}dp$hwSuffix）';
     },
     onTap: _showHomeFeedColumnsDialog,
   ),
@@ -156,7 +158,9 @@ List<SettingsModel> get styleSettings => [
         preferredColumns: pref,
       );
       final String modeLabel = pref == 0 ? '自动（$active列）' : '$active列';
-      return '当前：$modeLabel · ${form.label}（${size.width.round()}dp，折叠屏/平板可选 2/3 列）';
+      final String hwTag = GlasmioAdaptivePolicy.hardwareTelemetryTag(size);
+      final String hwSuffix = hwTag.isNotEmpty ? ' · $hwTag' : '';
+      return '当前：$modeLabel · ${form.label}（${size.width.round()}dp$hwSuffix，折叠屏/平板可选 2/3 列）';
     },
     onTap: _showDynamicsColumnsDialog,
   ),

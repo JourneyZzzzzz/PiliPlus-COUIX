@@ -42,16 +42,89 @@ abstract final class GlasmioAdaptivePolicy {
   static bool useTopCenterPadNav(Size size) =>
       size.width >= 900.0 && size.height >= 600.0;
 
+  /// Notifies adaptive listeners when native hardware display hints arrive
+  /// or refresh (e.g. physical diagonal inches after foldable posture change).
+  static final ValueNotifier<int> hardwareVersion = ValueNotifier<int>(0);
+
+  static bool? _hasHingeSensor;
+  static double? _physicalDiagonalInches;
+
+  static bool? get hasHingeSensor => _hasHingeSensor;
+  static double? get physicalDiagonalInches => _physicalDiagonalInches;
+
+  /// Updates cached native hardware signals (Android `FEATURE_SENSOR_HINGE_ANGLE`
+  /// and validated physical diagonal inches from `DisplayMetrics`).
+  static void updateHardwareHints({
+    bool? hasHingeSensor,
+    double? physicalDiagonalInches,
+  }) {
+    bool changed = false;
+    if (hasHingeSensor != null && _hasHingeSensor != hasHingeSensor) {
+      _hasHingeSensor = hasHingeSensor;
+      changed = true;
+    }
+    if (physicalDiagonalInches != null &&
+        physicalDiagonalInches.isFinite &&
+        physicalDiagonalInches >= 3.0 &&
+        physicalDiagonalInches <= 30.0) {
+      if (_physicalDiagonalInches == null ||
+          (_physicalDiagonalInches! - physicalDiagonalInches).abs() > 0.05) {
+        _physicalDiagonalInches = physicalDiagonalInches;
+        changed = true;
+      }
+    }
+    if (changed) {
+      hardwareVersion.value++;
+    }
+  }
+
+  /// Short diagnostic tag describing the active hardware detection signals
+  /// for display in Settings (e.g. `7.9" 铰链` or `11.5"`).
+  static String hardwareTelemetryTag(Size screenSize) {
+    final parts = <String>[];
+    final double? diag = _physicalDiagonalInches;
+    if (diag != null && diag >= 3.0 && diag <= 30.0) {
+      parts.add('${diag.toStringAsFixed(1)}"');
+    }
+    if (_hasHingeSensor == true) {
+      parts.add(
+        math.min(screenSize.width, screenSize.height) < 540.0
+            ? '折叠外屏'
+            : '铰链识别',
+      );
+    }
+    return parts.join(' ');
+  }
+
   /// Classifies the active viewport into phone, unfolded foldable inner
-  /// display, or tablet using logical dp dimensions and aspect ratio:
-  /// - Phone: shortestSide < 540dp
-  /// - Foldable inner display: shortestSide >= 540dp, near-square (ratio <= 1.38)
-  ///   and longestSide < 960dp (e.g. Z Fold / Find N / Mate X / Mix Fold)
-  /// - Tablet: shortestSide >= 540dp with wider aspect ratio or longestSide >= 960dp
+  /// display, or tablet using a 4-tier hardware + physical + dp hierarchy:
+  /// 1. Compact viewport (`shortestSide < 540dp`): phone (also covers folded
+  ///    cover screens and narrow split-screen windows).
+  /// 2. Android `FEATURE_SENSOR_HINGE_ANGLE` (`_hasHingeSensor == true`):
+  ///    unfolded foldable — accurately captures wide 4:3 / 16:10 foldables
+  ///    (e.g. Pura X, Xiaomi 18 Fold, Mix Fold, Find N, Z Fold) whose dp
+  ///    aspect ratio overlaps small tablets.
+  /// 3. Physical screen diagonal in inches (`DisplayMetrics`):
+  ///    `>= 8.2"` -> tablet (8.3" iPad mini, 8.8" Y700, 11"–14" Pads);
+  ///    `6.2"..8.2"` with `shortestSide >= 540dp` -> foldable fallback.
+  /// 4. Cross-platform dp-geometry fallback (iOS / desktop / unknown ROMs):
+  ///    near-square (`ratio <= 1.38 && longestSide < 960dp`) -> foldable;
+  ///    otherwise tablet.
   static GlasmioDeviceForm deviceForm(Size screenSize) {
     final double minSide = math.min(screenSize.width, screenSize.height);
     final double maxSide = math.max(screenSize.width, screenSize.height);
     if (minSide < 540.0) return GlasmioDeviceForm.phone;
+
+    if (_hasHingeSensor == true) {
+      return GlasmioDeviceForm.foldable;
+    }
+
+    final double? diag = _physicalDiagonalInches;
+    if (diag != null && diag >= 3.0 && diag <= 30.0) {
+      if (diag >= 8.2) return GlasmioDeviceForm.tablet;
+      if (diag >= 6.2) return GlasmioDeviceForm.foldable;
+    }
+
     if (maxSide < 960.0 && (maxSide / math.max(minSide, 1.0)) <= 1.38) {
       return GlasmioDeviceForm.foldable;
     }

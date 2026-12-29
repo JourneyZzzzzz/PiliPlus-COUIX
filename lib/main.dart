@@ -114,7 +114,10 @@ void main() async {
   HttpOverrides.global = _CustomHttpOverrides();
 
   if (PlatformUtils.isMobile) {
-    if (Platform.isAndroid) MaxScreenSize.init();
+    if (Platform.isAndroid) {
+      MaxScreenSize.init();
+      DeviceUtils.initDisplayMetrics();
+    }
     await Future.wait([
       ?fullMode(),
       setupServiceLocator(),
