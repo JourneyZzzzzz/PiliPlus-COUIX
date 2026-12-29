@@ -1,7 +1,10 @@
+import 'package:PiliPlus/common/skeleton/video_card_v.dart';
+import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
-import 'package:PiliPlus/common/widgets/video_card/video_card_h.dart';
+import 'package:PiliPlus/common/widgets/video_card/video_card_v.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
 import 'package:PiliPlus/http/loading_state.dart';
@@ -22,23 +25,43 @@ class PopularPreciousPage extends StatefulWidget {
 }
 
 class _PopularPreciousPageState extends State<PopularPreciousPage>
-    with GridMixin, PlayAllBtnMixin {
+    with PlayAllBtnMixin {
   final _controller = Get.put(PopularPreciousController());
 
   @override
   Widget build(BuildContext context) {
     return SimpleScaffold(
       appBar: AppBar(title: const Text('入站必刷')),
-      body: refreshIndicator(
-        onRefresh: _controller.onRefresh,
-        child: CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            ViewSliverSafeArea.all(
-              sliver: Obx(() => _buildBody(_controller.loadingState.value)),
+      body: ListenableBuilder(
+        listenable: Grid.homeFeedListenable,
+        builder: (context, _) {
+          final layout = Grid.homeFeedLayout(
+            context,
+            childAspectRatio: Style.aspectRatio,
+            textExtent: 68.0,
+          );
+          return refreshIndicator(
+            onRefresh: _controller.onRefresh,
+            child: CustomScrollView(
+              cacheExtent: 640.0,
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                ViewSliverSafeArea.all(
+                  minLeft: layout.sidePad,
+                  minRight: layout.sidePad,
+                  minTop: 8.0,
+                  minBottom: 24.0,
+                  sliver: Obx(
+                    () => _buildBody(
+                      _controller.loadingState.value,
+                      layout.delegate,
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
       fab: ViewSafeArea.fab(
         minRight: kFloatingActionButtonMargin,
@@ -77,17 +100,26 @@ class _PopularPreciousPageState extends State<PopularPreciousPage>
     );
   }
 
-  Widget _buildBody(LoadingState<List<HotVideoItemModel>?> value) {
+  Widget _buildBody(
+    LoadingState<List<HotVideoItemModel>?> value,
+    SliverGridDelegate gridDelegate,
+  ) {
     switch (value) {
       case Loading _:
-        return gridSkeleton;
+        return SliverGrid(
+          gridDelegate: gridDelegate,
+          delegate: const SliverSingleChildDelegate(
+            count: 10,
+            child: VideoCardVSkeleton(),
+          ),
+        );
       case Success<List<HotVideoItemModel>?>(:final response):
         return SliverGrid.builder(
           gridDelegate: gridDelegate,
           itemCount: response!.length,
           itemBuilder: (context, index) {
             final item = response[index];
-            return VideoCardH(
+            return VideoCardVHorizontal(
               videoItem: item,
               onTap: () => toVideoPage(
                 item,

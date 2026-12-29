@@ -2,6 +2,9 @@ import 'dart:math';
 
 import 'package:PiliPlus/common/skeleton/video_card_h.dart';
 import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
+import 'package:PiliPlus/common/style.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
+import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,6 +23,50 @@ mixin GridMixin {
 
 abstract final class Grid {
   static final double smallCardWidth = Pref.smallCardWidth;
+
+  static Listenable get homeFeedListenable => Listenable.merge([
+    GlobalData().homeFeedColumns,
+    GlasmioAdaptivePolicy.hardwareVersion,
+  ]);
+
+  /// Single source of truth for unified Home tabs (推荐/直播/热门/影视) and Hot
+  /// sub-pages (排行榜/每周必看/入站必刷/影视索引) so every feed matches the
+  /// active Home Recommended column count (Phone 2, Fold 3/4, Pad 3/4/5).
+  static ({
+    int cols,
+    double sidePad,
+    SliverGridDelegateWithFixedColumnsAndRatio delegate,
+  }) homeFeedLayout(
+    BuildContext context, {
+    double childAspectRatio = Style.aspectRatio,
+    double textExtent = 68.0,
+    double mainAxisSpacing = 14.0,
+    double crossAxisSpacing = 12.0,
+  }) {
+    final Size screenSize = MediaQuery.sizeOf(context);
+    final EdgeInsets viewPad = MediaQuery.viewPaddingOf(context);
+    final double hInset = GlasmioAdaptivePolicy.horizontalInset(screenSize);
+    final double availWidth =
+        (screenSize.width - viewPad.left - viewPad.right).clamp(280.0, 4096.0);
+    final double sidePad = GlasmioAdaptivePolicy.readableHorizontalMargin(
+      availWidth,
+      baseInset: hInset,
+      maxContentWidth: GlasmioAdaptivePolicy.multiColumnFeedMaxWidth,
+    );
+    final int cols = GlasmioAdaptivePolicy.feedGridColumns(
+      Size(availWidth, screenSize.height),
+      screenSize: screenSize,
+      preferredColumns: GlobalData().homeFeedColumns.value,
+    );
+    final delegate = SliverGridDelegateWithFixedColumnsAndRatio(
+      crossAxisCount: cols,
+      mainAxisSpacing: mainAxisSpacing,
+      crossAxisSpacing: crossAxisSpacing,
+      childAspectRatio: childAspectRatio,
+      mainAxisExtent: MediaQuery.textScalerOf(context).scale(textExtent),
+    );
+    return (cols: cols, sidePad: sidePad, delegate: delegate);
+  }
 
   static SliverGridDelegateWithMaxCrossAxisExtent videoCardHDelegate({
     double mainAxisExtent = 104,

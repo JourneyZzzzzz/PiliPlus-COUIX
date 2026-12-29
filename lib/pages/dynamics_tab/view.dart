@@ -92,11 +92,15 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
               : 0.0;
 
           final double headerInset = GlasmioHeaderInset.of(context);
+          final double masonryCardWidth = useMultiColumn
+              ? ((effectiveWidth - hPad * 2.0 - 12.0 * (cols - 1)) / cols)
+                    .clamp(140.0, 2000.0)
+              : effectiveWidth;
           return refreshIndicator(
             key: controller.refreshKey,
             onRefresh: onRefresh,
             child: CustomScrollView(
-              cacheExtent: useMultiColumn ? 250.0 : 640.0,
+              cacheExtent: useMultiColumn ? 360.0 : 640.0,
               physics: const AlwaysScrollableScrollPhysics(),
               controller: controller.scrollController,
               slivers: [
@@ -122,6 +126,7 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
                             controller.loadingState.value,
                             cols: cols,
                             useMultiColumn: true,
+                            cardWidth: masonryCardWidth,
                           ),
                         )
                       : buildPage(
@@ -130,6 +135,7 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
                               controller.loadingState.value,
                               cols: 1,
                               useMultiColumn: false,
+                              cardWidth: null,
                             ),
                           ),
                         ),
@@ -147,6 +153,7 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
     LoadingState<List<DynamicItemModel>?> loadingState, {
     required int cols,
     required bool useMultiColumn,
+    double? cardWidth,
   }) {
     return switch (loadingState) {
       Loading() => dynSkeleton,
@@ -156,6 +163,7 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
                   ? _buildMasonryGrid(
                       response,
                       cols: cols,
+                      cardWidth: cardWidth,
                     )
                   : SliverList.builder(
                       itemBuilder: (context, index) =>
@@ -173,6 +181,7 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
   Widget _buildMasonryGrid(
     List<DynamicItemModel> response, {
     required int cols,
+    double? cardWidth,
   }) {
     // Filter out hidden/folded items before SliverMasonryGrid so they never
     // leave empty gaps in the waterfall columns.
@@ -199,12 +208,14 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
             key: ValueKey(item.idStr),
             item: item,
             isMultiColumn: true,
+            cardWidth: cardWidth,
             onRemove: (idStr) => controller.onRemove(origIndex, idStr),
             onBlock: () => controller.onBlock(origIndex),
             onUnfold: () => controller.onUnfold(item, origIndex),
           );
         },
         childCount: visibleEntries.length,
+        addAutomaticKeepAlives: false,
       ),
     );
   }

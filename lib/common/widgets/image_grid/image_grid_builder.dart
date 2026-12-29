@@ -444,17 +444,11 @@ class ImageGridRenderObjectElement extends RenderObjectElement {
 
   @override
   void update(ImageGridBuilder newWidget) {
+    final oldWidget = widget as ImageGridBuilder;
     super.update(newWidget);
-    final multiChildRenderObjectWidget = widget as ImageGridBuilder;
     assert(widget == newWidget);
-    // _children = updateChildren(
-    //   _children,
-    //   multiChildRenderObjectWidget.children,
-    //   forgottenChildren: _forgottenChildren,
-    // );
-    // _forgottenChildren.clear();
     renderObject._updateCallback(_rebuildWithConstraints);
-    if (newWidget.updateShouldRebuild(multiChildRenderObjectWidget)) {
+    if (newWidget.updateShouldRebuild(oldWidget)) {
       _needsBuild = true;
       renderObject.scheduleLayoutCallback();
     }

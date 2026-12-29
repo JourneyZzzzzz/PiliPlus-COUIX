@@ -39,6 +39,7 @@ Widget module(
   required bool isSave,
   required bool isDetail,
   bool isCompactCard = false,
+  double? cardWidth,
 }) {
   final moduleDynamic = item.modules.moduleDynamic;
   final major = moduleDynamic?.major;
@@ -75,6 +76,7 @@ Widget module(
         floor: floor,
         isSave: isSave,
         isDetail: isDetail,
+        cardWidth: cardWidth,
       );
     // 转发
     case 'DYNAMIC_TYPE_FORWARD':
@@ -85,6 +87,7 @@ Widget module(
         orig: item.orig!,
         isDetail: isDetail,
         isCompactCard: isCompactCard,
+        cardWidth: cardWidth != null ? (cardWidth - 30.0).clamp(80.0, 2000.0) : null,
         floor: floor + 1,
       );
     // 直播
@@ -95,6 +98,7 @@ Widget module(
         isDetail: isDetail,
         item: item,
         floor: floor,
+        cardWidth: cardWidth,
       );
     // 直播
     case 'DYNAMIC_TYPE_LIVE':
@@ -308,6 +312,7 @@ Widget module(
         isDetail: isDetail,
         item: item,
         floor: floor,
+        cardWidth: cardWidth,
       );
 
     default:
