@@ -1477,7 +1477,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   double screenRatio = 0.0;
   bool isManualFS = true;
   late final FullScreenMode mode = Pref.fullScreenMode;
-  late final horizontalScreen = GlobalData().horizontalScreen;
+  bool get horizontalScreen => GlobalData().horizontalScreen;
   late final removeSafeArea = Pref.removeSafeArea;
 
   Future<void>? changeOrientation({
@@ -1646,9 +1646,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   bool get isCloseAll => _isCloseAll;
 
   Future<void>? resetScreenRotation() {
-    // Always restore unconstrained orientation so foldables and tablets are
-    // never trapped in OEM portrait letterbox windows after exiting playback.
-    return fullMode();
+    // Restore portrait lock on phones / folded cover screens, and
+    // unconstrained rotation on unfolded foldables & tablets.
+    return DeviceUtils.applyDefaultOrientation(force: true);
   }
 
   void onCloseAll() {
