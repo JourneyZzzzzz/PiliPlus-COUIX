@@ -635,14 +635,7 @@ abstract final class Pref {
   static bool get optTabletNav =>
       _setting.get(SettingBoxKey.optTabletNav, defaultValue: true);
 
-  static bool get horizontalScreen {
-    bool? horizontalScreen = _setting.get(SettingBoxKey.horizontalScreen);
-    if (horizontalScreen == null) {
-      _setting.put(SettingBoxKey.horizontalScreen, true);
-      return true;
-    }
-    return horizontalScreen;
-  }
+  static bool get horizontalScreen => DeviceUtils.allowsLandscapeFeed;
 
   static String get banWordForDyn =>
       _setting.get(SettingBoxKey.banWordForDyn, defaultValue: '');

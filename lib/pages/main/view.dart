@@ -10,10 +10,12 @@ import 'package:PiliPlus/common/widgets/route_aware_mixin.dart';
 import 'package:PiliPlus/models/common/nav_bar_config.dart';
 import 'package:PiliPlus/pages/home/view.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
+import 'package:PiliPlus/plugin/pl_player/controller.dart' show PlPlayerController;
 import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/desktop/tray_controller.dart';
 import 'package:PiliPlus/utils/desktop/window_controller.dart';
+import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/mobile_observer.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
@@ -117,6 +119,17 @@ class _MainAppState extends PopScopeState<MainApp>
         state == AppLifecycleState.hidden) {
       GlasmioBackdropRegistry.trimMemory();
       PaintingBinding.instance.imageCache.clearLiveImages();
+    }
+  }
+
+  @override
+  void didChangeMetrics() {
+    super.didChangeMetrics();
+    if (PlatformUtils.isMobile) {
+      DeviceUtils.refreshDisplayMetrics();
+      if (PlPlayerController.instance?.isFullScreen.value != true) {
+        DeviceUtils.applyDefaultOrientation();
+      }
     }
   }
 

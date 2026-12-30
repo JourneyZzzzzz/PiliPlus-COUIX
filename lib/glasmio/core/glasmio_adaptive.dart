@@ -135,6 +135,13 @@ abstract final class GlasmioAdaptivePolicy {
   static bool isUnfoldedInnerDisplay(Size size) =>
       deviceForm(size) == GlasmioDeviceForm.foldable;
 
+  /// Whether the active display form factor supports landscape feed browsing:
+  /// - Regular phones and folded foldable cover screens (`phone`): `false`
+  ///   (main feeds stay portrait; fullscreen video still rotates freely).
+  /// - Unfolded foldables (`foldable`) and tablets (`tablet`): `true`.
+  static bool allowsLandscapeFeed(Size screenSize) =>
+      deviceForm(screenSize) != GlasmioDeviceForm.phone;
+
   static GlasmioWidthTier widthTier(Size size) {
     final double w = math.max(size.width, 0.0);
     if (w < 560.0) return GlasmioWidthTier.compact;

@@ -2,7 +2,11 @@ import 'dart:async' show unawaited;
 import 'dart:io' show Platform, exit;
 
 import 'package:PiliPlus/glasmio/core/glasmio_adaptive.dart';
+import 'package:PiliPlus/plugin/pl_player/controller.dart' show PlPlayerController;
+import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart'
+    show fullMode, portraitUpMode;
 import 'package:PiliPlus/utils/android/bindings.g.dart';
+import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter/widgets.dart' show WidgetsBinding, Size;
@@ -45,9 +49,44 @@ abstract final class DeviceUtils {
         hasHingeSensor: hinge is bool ? hinge : isFoldableHardware,
         physicalDiagonalInches: diag is num ? diag.toDouble() : null,
       );
+      if (PlPlayerController.instance?.isFullScreen.value != true) {
+        applyDefaultOrientation();
+      }
     } catch (_) {
       // Keep hinge sensor hint + dp-geometry fallback if channel fails.
     }
+  }
+
+  static bool? _lastAppliedAllowLandscape;
+
+  /// Whether the current viewport allows landscape feed browsing (desktop,
+  /// ChromeOS, tablets, and unfolded foldables only — regular phones and
+  /// folded cover screens remain portrait outside fullscreen video).
+  static bool get allowsLandscapeFeed {
+    if (PlatformUtils.isDesktop || isChromeOS) return true;
+    return GlasmioAdaptivePolicy.allowsLandscapeFeed(size);
+  }
+
+  /// Applies the form-factor-appropriate default screen orientation and keeps
+  /// [GlobalData.horizontalScreen] in sync (portrait lock on regular phones
+  /// and folded cover screens; unconstrained rotation on unfolded foldables
+  /// and tablets).
+  ///
+  /// When [force] is `false` (e.g. from `didChangeMetrics`), skips redundant
+  /// platform orientation calls if the policy hasn't changed. Pass `force: true`
+  /// on startup and when exiting fullscreen video playback.
+  static Future<void>? applyDefaultOrientation({bool force = false}) {
+    if (!PlatformUtils.isMobile || isChromeOS) return null;
+    final Size currentSize = size;
+    if (currentSize.shortestSide <= 0) return null;
+    final bool allowLandscape =
+        GlasmioAdaptivePolicy.allowsLandscapeFeed(currentSize);
+    GlobalData().horizontalScreen = allowLandscape;
+    if (!force && _lastAppliedAllowLandscape == allowLandscape) {
+      return null;
+    }
+    _lastAppliedAllowLandscape = allowLandscape;
+    return allowLandscape ? fullMode() : portraitUpMode();
   }
 
   static bool get isTablet {

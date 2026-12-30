@@ -545,11 +545,12 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
                     _setFeedMenuOpen(false);
                   }
                 }
-                final double next = (notification.metrics.pixels / 36.0).clamp(
-                  0.0,
-                  1.0,
-                );
-                if ((next - _compactProgress.value).abs() > 0.01) {
+                final double next =
+                    ((notification.metrics.pixels - 8.0) / 48.0).clamp(
+                      0.0,
+                      1.0,
+                    );
+                if ((next - _compactProgress.value).abs() > 0.015) {
                   _compactProgress.value = next;
                 }
               }
