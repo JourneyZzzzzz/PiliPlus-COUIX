@@ -624,13 +624,15 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
     GlasmioBackdropRegistry.registerSourceTrimCallback(trimMemory);
   }
 
-  // Coalesced shared backdrop refresh cadence during scrolling (~30Hz async).
-  // Scrolling UI runs at full 120Hz with zero blocking; a trailing timer
-  // snaps to the exact resting frame once scrolling stops.
-  static const int _kMinSharedRecaptureIntervalUs = 33000;
-  static const int _kMinWidePadRecaptureIntervalUs = 85000;
-  static const double _kMaxSharedTextureDim = 720.0;
-  static const double _kMaxWidePadTextureDim = 384.0;
+  // Coalesced shared backdrop refresh cadence:
+  // - Compact/phone bands (~60Hz async) keep crystal refraction tightly locked
+  //   to tab transitions and scrolling with zero UI-thread blocking.
+  // - Wide Pad bands (~20Hz async) protect 144Hz scrolling while staying sharp.
+  // A trailing timer always snaps to the exact resting frame on idle.
+  static const int _kMinSharedRecaptureIntervalUs = 16000;
+  static const int _kMinWidePadRecaptureIntervalUs = 50000;
+  static const double _kMaxSharedTextureDim = 960.0;
+  static const double _kMaxWidePadTextureDim = 768.0;
 
   int _contentRevision = 0;
   int get contentRevision => _contentRevision;
@@ -769,10 +771,12 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
             ? _kMaxWidePadTextureDim
             : _kMaxSharedTextureDim;
         final double capByMaxDim = textureDimCap / math.max(maxDim, 1.0);
-        final double baseScale = (devicePixelRatio * 0.36).clamp(0.55, 1.05);
+        final double baseScale = isWideBand
+            ? (devicePixelRatio * 0.45).clamp(0.85, 1.35)
+            : (devicePixelRatio * 0.52).clamp(1.10, 1.85);
         final double sampleScale = math.min(baseScale, capByMaxDim).clamp(
-          0.35,
-          1.05,
+          isWideBand ? 0.65 : 0.75,
+          isWideBand ? 1.35 : 1.85,
         );
 
         final int capturedRevision = _contentRevision;
@@ -781,9 +785,6 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
               logicalRect: sharedCaptureRect,
               sampleScale: sampleScale,
               mainBlurSigmaLogical: mainBlurSigmaLogical,
-              // On wide Pad chrome bands, share mainBlur as fillBlur so we
-              // only run 2 GPU toImage passes instead of 3 on the single
-              // Flutter raster thread during 120/144Hz scrolling.
               fillBlurSigmaLogical: isWideBand ? 0.0 : fillBlurSigmaLogical,
               surfaceColor: surfaceColor,
             );
@@ -818,11 +819,9 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
       }
     }
 
-    if (existing != null &&
-        existing.capturedLogicalRect.overlaps(surfaceRect)) {
-      return existing;
-    }
-    return null;
+    // Always retain the last valid shared backdrop while recapturing so
+    // surfaces never flash to an opaque fallback during resize or motion.
+    return existing;
   }
 
   Future<GlasmioDualBackdropImages?>? captureDualBackdropAsync({
@@ -917,7 +916,7 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
     ui.Image? fillImage;
     try {
       final mainRec = ui.PictureRecorder();
-      final mainPaint = Paint()..filterQuality = FilterQuality.low;
+      final mainPaint = Paint()..filterQuality = FilterQuality.medium;
       if (mainSigma >= 0.35) {
         mainPaint.imageFilter = ui.ImageFilter.blur(
           sigmaX: mainSigma,
@@ -1049,8 +1048,17 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
     required double sampleScale,
     required Color surfaceColor,
   }) {
-    final int imgW = (logicalRect.width * sampleScale).ceil().clamp(1, 2048);
-    final int imgH = (logicalRect.height * sampleScale).ceil().clamp(1, 2048);
+    final int imgW = (logicalRect.width * sampleScale).ceil().clamp(1, 1024);
+    final int imgH = (logicalRect.height * sampleScale).ceil().clamp(1, 1024);
+
+    // Paint the opaque backdrop fill directly into the capture scene so the
+    // raw snapshot completes in a single scene.toImageSync pass instead of two.
+    final bgRec = ui.PictureRecorder();
+    Canvas(bgRec).drawRect(
+      Rect.fromLTWH(0.0, 0.0, imgW.toDouble(), imgH.toDouble()),
+      Paint()..color = surfaceColor,
+    );
+    final ui.Picture bgPic = bgRec.endRecording();
 
     final snapBuilder = ui.SceneBuilder();
     final transform = Float64List(16)
@@ -1065,37 +1073,20 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
       Rect.fromLTWH(0.0, 0.0, imgW.toDouble(), imgH.toDouble()),
       clipBehavior: ui.Clip.hardEdge,
     );
+    snapBuilder.addPicture(Offset.zero, bgPic);
     snapBuilder.pushTransform(transform);
     addChildrenToScene(snapBuilder);
     snapBuilder.pop();
     snapBuilder.pop();
 
     final ui.Scene scene = snapBuilder.build();
-    ui.Image? rawImage;
     try {
-      rawImage = scene.toImageSync(imgW, imgH);
+      return scene.toImageSync(imgW, imgH);
     } catch (_) {
       return null;
     } finally {
       scene.dispose();
-    }
-
-    final bounds = Rect.fromLTWH(0, 0, imgW.toDouble(), imgH.toDouble());
-    try {
-      final rec = ui.PictureRecorder();
-      Canvas(rec)
-        ..drawRect(bounds, Paint()..color = surfaceColor)
-        ..drawImage(rawImage, Offset.zero, Paint());
-      final ui.Picture pic = rec.endRecording();
-      try {
-        return pic.toImageSync(imgW, imgH);
-      } finally {
-        pic.dispose();
-      }
-    } catch (_) {
-      return null;
-    } finally {
-      rawImage.dispose();
+      bgPic.dispose();
     }
   }
 }

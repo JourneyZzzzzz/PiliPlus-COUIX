@@ -108,18 +108,20 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
   );
   final GlasmioSpring1D _contactSpring = GlasmioSpring1D.fromResponse(
     value: 0.0,
-    dampingRatio: 0.80,
-    response: 0.16,
+    dampingRatio: 0.96,
+    response: 0.18,
     tolerance: 0.001,
   );
   final GlasmioSpring1D _searchPressSpring = GlasmioSpring1D.fromResponse(
     value: 0.0,
-    dampingRatio: 0.76,
-    response: 0.20,
+    dampingRatio: 0.80,
+    response: 0.18,
     tolerance: 0.001,
   );
   late final GlasmioSpring1D _collapseSpring;
 
+  int? _activePointer;
+  Offset? _pointerDownPos;
   bool _isPointerDown = false;
   bool _isDragging = false;
   bool _searchPressed = false;
@@ -152,6 +154,15 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     super.didUpdateWidget(oldWidget);
     final maxIdx = (widget.destinations.length - 1).toDouble();
     if (widget.collapsed != oldWidget.collapsed) {
+      if (widget.collapsed) {
+        _activePointer = null;
+        _pointerDownPos = null;
+        _isPointerDown = false;
+        _isDragging = false;
+        _dragTargetIndex = null;
+        _liftSpring.target = 0.0;
+        _barScaleSpring.target = 1.0;
+      }
       _collapseSpring.target = widget.collapsed ? 1.0 : 0.0;
       _ensureTicking();
     }
@@ -414,12 +425,12 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
         ..damping = 26.0
         ..target = index.toDouble();
       if (switched) {
-        _tapPulseRemaining = 0.16;
+        _tapPulseRemaining = 0.10;
         _liftSpring
           ..stiffness = 560.0
           ..damping = 28.0
-          ..target = 0.92;
-        _barScaleSpring.target = 1.022;
+          ..target = 0.88;
+        _barScaleSpring.target = 1.018;
       } else {
         _tapPulseRemaining = 0.0;
         _liftSpring
@@ -511,8 +522,11 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     final double expandedOpacity = (1.0 - collapseT * 2.2).clamp(0.0, 1.0);
     final double compactOpacity = ((collapseT - 0.35) * 1.8).clamp(0.0, 1.0);
 
+    final double expandedRowW = showSearchOrb
+        ? (barWidth + _kSearchGap + _kBarHeight)
+        : barWidth;
     final double availableRowW = math.max(
-      currentBarW + orbReserve,
+      expandedRowW,
       screenWidth - safe.left - safe.right - 32.0,
     );
     const double expandedGap = _kSearchGap;
@@ -533,13 +547,20 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     final double rowWidth = showSearchOrb
         ? (currentBarW + currentGap + _kBarHeight)
         : currentBarW;
-    final double surfaceW = rowWidth + _kSurfaceHPad * 2.0;
+    // Keep GlasmioSurface's layout box strictly invariant across contact &
+    // collapse springs so animated pills never force MainLayout relayouts or
+    // surface size invalidations.
+    final double fixedRowW = (widget.topMode || !showSearchOrb)
+        ? expandedRowW
+        : availableRowW;
+    final double rowOffsetX = math.max(0.0, (fixedRowW - rowWidth) * 0.5);
+    final double surfaceW = fixedRowW + _kSurfaceHPad * 2.0;
     const double surfaceH = _kBarHeight + _kSurfaceVPad * 2.0;
     const double centerY = surfaceH * 0.5;
 
     final double primaryLeft = rtl
-        ? (surfaceW - _kSurfaceHPad - currentBarW)
-        : _kSurfaceHPad;
+        ? (surfaceW - _kSurfaceHPad - rowOffsetX - currentBarW)
+        : (_kSurfaceHPad + rowOffsetX);
     final Rect primaryHitRect = Rect.fromLTWH(
       primaryLeft,
       _kSurfaceVPad,
@@ -557,8 +578,8 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     Rect? secondaryCapsule;
     if (showSearchOrb) {
       final double orbLeft = rtl
-          ? _kSurfaceHPad
-          : (surfaceW - _kSurfaceHPad - _kBarHeight);
+          ? (_kSurfaceHPad + rowOffsetX)
+          : (surfaceW - _kSurfaceHPad - rowOffsetX - _kBarHeight);
       secondaryHitRect = Rect.fromLTWH(
         orbLeft,
         _kSurfaceVPad,
@@ -620,45 +641,65 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
               ),
             ),
           )
-        : GestureDetector(
+        : Listener(
             behavior: HitTestBehavior.opaque,
-            onTapDown: (d) => _handlePointerDown(
-              d.localPosition.dx,
-              contentWidth,
-              count,
-              rtl,
-              reduced,
-            ),
-            onTapUp: (d) {
-              final idx = _localXToIndex(
-                d.localPosition.dx,
+            onPointerDown: (e) {
+              if (_activePointer != null) return;
+              _activePointer = e.pointer;
+              _pointerDownPos = e.localPosition;
+              _handlePointerDown(
+                e.localPosition.dx,
                 contentWidth,
                 count,
                 rtl,
-              ).round().clamp(0, count - 1);
-              _handleTapCommit(idx, reduced);
+                reduced,
+              );
             },
-            onTapCancel: () {
+            onPointerMove: (e) {
+              if (e.pointer != _activePointer) return;
               if (!_isDragging) {
-                _handleTouchCancel(reduced);
+                final Offset? start = _pointerDownPos;
+                if (start != null && (e.localPosition - start).distance > 8.0) {
+                  _handleDragStart(
+                    e.localPosition.dx,
+                    contentWidth,
+                    count,
+                    rtl,
+                    reduced,
+                  );
+                }
+              } else {
+                _handleDragUpdate(
+                  e.localPosition.dx,
+                  contentWidth,
+                  count,
+                  rtl,
+                  reduced,
+                );
               }
             },
-            onHorizontalDragStart: (d) => _handleDragStart(
-              d.localPosition.dx,
-              contentWidth,
-              count,
-              rtl,
-              reduced,
-            ),
-            onHorizontalDragUpdate: (d) => _handleDragUpdate(
-              d.localPosition.dx,
-              contentWidth,
-              count,
-              rtl,
-              reduced,
-            ),
-            onHorizontalDragEnd: (_) => _handleDragEnd(count, reduced),
-            onHorizontalDragCancel: () => _handleTouchCancel(reduced),
+            onPointerUp: (e) {
+              if (e.pointer != _activePointer) return;
+              _activePointer = null;
+              _pointerDownPos = null;
+              if (_isDragging) {
+                _handleDragEnd(count, reduced);
+              } else {
+                final idx = _localXToIndex(
+                  e.localPosition.dx,
+                  contentWidth,
+                  count,
+                  rtl,
+                ).round().clamp(0, count - 1);
+                _handleTapCommit(idx, reduced);
+              }
+            },
+            onPointerCancel: (e) {
+              if (e.pointer != _activePointer) return;
+              _activePointer = null;
+              _pointerDownPos = null;
+              _handleTouchCancel(reduced);
+            },
             child: ClipRect(
               child: Opacity(
                 opacity: expandedOpacity,
@@ -948,6 +989,8 @@ class _FloatingSideRailState extends State<FloatingSideRail>
     tolerance: 0.001,
   );
 
+  int? _activePointer;
+  Offset? _pointerDownPos;
   bool _isDragging = false;
   bool _isPointerDown = false;
   bool _searchPressed = false;
@@ -1070,10 +1113,9 @@ class _FloatingSideRailState extends State<FloatingSideRail>
     _ensureTicking();
   }
 
-  void _onRailDragUpdate(DragUpdateDetails details) {
+  void _onRailDragMove(double localY, double dy) {
     _isDragging = true;
-    final double nextPos = _posForLocalY(details.localPosition.dy);
-    final double dy = details.delta.dy;
+    final double nextPos = _posForLocalY(localY);
     _posSpring
       ..stiffness = 780.0
       ..damping = 34.0
@@ -1194,18 +1236,40 @@ class _FloatingSideRailState extends State<FloatingSideRail>
                   pressProgress: lift,
                   lens: lensState,
                   disableGlass: reduced,
-                  child: GestureDetector(
+                  child: Listener(
                     behavior: HitTestBehavior.opaque,
-                    onTapDown: (d) => _onRailDown(d.localPosition.dy),
-                    onTapUp: (d) => _commitRailSelection(d.localPosition.dy),
-                    onTapCancel: _cancelRailInteraction,
-                    onVerticalDragStart: (d) {
-                      _isDragging = true;
-                      _onRailDown(d.localPosition.dy);
+                    onPointerDown: (e) {
+                      if (_activePointer != null) return;
+                      _activePointer = e.pointer;
+                      _pointerDownPos = e.localPosition;
+                      _onRailDown(e.localPosition.dy);
                     },
-                    onVerticalDragUpdate: _onRailDragUpdate,
-                    onVerticalDragEnd: (_) => _commitRailSelection(null),
-                    onVerticalDragCancel: _cancelRailInteraction,
+                    onPointerMove: (e) {
+                      if (e.pointer != _activePointer) return;
+                      if (!_isDragging) {
+                        final Offset? start = _pointerDownPos;
+                        if (start != null &&
+                            (e.localPosition - start).distance > 8.0) {
+                          _onRailDragMove(e.localPosition.dy, e.delta.dy);
+                        }
+                      } else {
+                        _onRailDragMove(e.localPosition.dy, e.delta.dy);
+                      }
+                    },
+                    onPointerUp: (e) {
+                      if (e.pointer != _activePointer) return;
+                      _activePointer = null;
+                      _pointerDownPos = null;
+                      _commitRailSelection(
+                        _isDragging ? null : e.localPosition.dy,
+                      );
+                    },
+                    onPointerCancel: (e) {
+                      if (e.pointer != _activePointer) return;
+                      _activePointer = null;
+                      _pointerDownPos = null;
+                      _cancelRailInteraction();
+                    },
                     child: Material(
                       type: MaterialType.transparency,
                       child: Stack(
