@@ -409,6 +409,7 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
   late final GlasmioSpring1D _openSpring;
   late final GlasmioSpring1D _hoverYSpring;
 
+  int? _activePointer;
   int? _hoveredIndex;
   bool _inPan = false;
 
@@ -436,6 +437,7 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
     if (widget.visible != oldWidget.visible) {
       _openSpring.target = widget.visible ? 1.0 : 0.0;
       if (!widget.visible) {
+        _activePointer = null;
         _hoveredIndex = null;
         _inPan = false;
       }
@@ -595,7 +597,7 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
               .clamp(0.2, 1.06);
     final double opacity = reduced
         ? (widget.visible ? 1.0 : 0.0)
-        : (clamped * 1.45).clamp(0.0, 1.0);
+        : (clamped * 2.8).clamp(0.0, 1.0);
 
     final double menuHeight =
         widget.items.length * widget.itemHeight + _kVerticalPad * 2.0;
@@ -605,7 +607,7 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
       children: [
         if (widget.visible)
           GestureDetector(
-            behavior: HitTestBehavior.translucent,
+            behavior: HitTestBehavior.opaque,
             onTap: widget.onDismiss,
             child: const SizedBox.expand(),
           ),
@@ -639,37 +641,31 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
                     ],
                   ),
                   child: Listener(
-                    onPointerCancel: (_) {
+                    behavior: HitTestBehavior.opaque,
+                    onPointerDown: (e) {
+                      if (_activePointer != null) return;
+                      _activePointer = e.pointer;
+                      _inPan = true;
+                      _setHoveredIndex(_hitTestLocal(e.localPosition));
+                    },
+                    onPointerMove: (e) {
+                      if (e.pointer != _activePointer) return;
+                      _setHoveredIndex(_hitTestLocal(e.localPosition));
+                    },
+                    onPointerUp: (e) {
+                      if (e.pointer != _activePointer) return;
+                      _activePointer = null;
+                      final int? hit =
+                          _hitTestLocal(e.localPosition) ?? _hoveredIndex;
+                      _commitIndex(hit);
+                    },
+                    onPointerCancel: (e) {
+                      if (e.pointer != _activePointer) return;
+                      _activePointer = null;
                       _inPan = false;
                       _clearHover();
                     },
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapDown: (d) =>
-                          _setHoveredIndex(_hitTestLocal(d.localPosition)),
-                      onTapUp: (d) {
-                        final int? hit =
-                            _hitTestLocal(d.localPosition) ?? _hoveredIndex;
-                        _commitIndex(hit);
-                      },
-                      onPanStart: (d) {
-                        _inPan = true;
-                        _setHoveredIndex(_hitTestLocal(d.localPosition));
-                      },
-                      onPanUpdate: (d) {
-                        _setHoveredIndex(_hitTestLocal(d.localPosition));
-                      },
-                      onPanEnd: (_) {
-                        _inPan = false;
-                        _commitIndex(_hoveredIndex);
-                      },
-                      onPanCancel: () {
-                        if (_inPan) {
-                          _inPan = false;
-                          _clearHover();
-                        }
-                      },
-                      child: SizedBox(
+                    child: SizedBox(
                       key: _menuBoxKey,
                       width: widget.width,
                       height: menuHeight,
@@ -730,7 +726,6 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
                           ),
                         ),
                       ),
-                    ),
                     ),
                   ),
                 ),

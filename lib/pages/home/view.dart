@@ -274,7 +274,7 @@ class _HomePageState extends CommonPageState<HomePage>
           GlasmioPopUpMenu(
             key: _menuKey,
             visible: _menuOpen,
-            anchorTop: topInset + 52.0,
+            anchorTop: topInset + 54.0,
             anchorLeft: leftPad,
             width: 212.0,
             itemHeight: 46.0,
@@ -352,13 +352,6 @@ class _HomePageState extends CommonPageState<HomePage>
         expandedTitleTrailing: expandedChevron,
         compactTitleTrailing: compactChevron,
         trailing: trailingAvatar,
-      );
-    }
-
-    if (_menuOpen) {
-      return Align(
-        alignment: Alignment.centerRight,
-        child: trailingAvatar ?? const SizedBox.shrink(),
       );
     }
 
