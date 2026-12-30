@@ -198,6 +198,10 @@ class GlasmioBackdropController {
     _cachedRectsFrameStamp = null;
   }
 
+  void requestImmediateRefresh() {
+    _sourceLayer?.requestImmediateRefresh();
+  }
+
   void trimMemory() {
     _cachedRectsFrameStamp = null;
     _cachedVisibleConsumerRects.clear();
@@ -288,7 +292,21 @@ class GlasmioBackdropController {
         if (r == null || r.isEmpty || !r.overlaps(hostBounds)) {
           continue;
         }
-        _cachedVisibleConsumerRects.add(r);
+        // When a glass surface is animating inside Transform.scale(scale < 1.0)
+        // such as GlasmioPopUpMenu opening, reserve its full unscaled bounds so
+        // the shared backdrop texture covers the menu cleanly from frame 0.
+        final Rect fullRect;
+        if (r.width < s.width - 1.0 || r.height < s.height - 1.0) {
+          final double targetW = math.max(r.width, s.width);
+          final double targetH = math.max(r.height, s.height);
+          final double fullLeft = r.center.dx > hostSize.width * 0.5
+              ? (r.right - targetW)
+              : r.left;
+          fullRect = Rect.fromLTWH(fullLeft, r.top, targetW, targetH);
+        } else {
+          fullRect = r;
+        }
+        _cachedVisibleConsumerRects.add(fullRect);
       }
     }
 
@@ -651,6 +669,16 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
 
   bool get hasContent => firstChild != null;
 
+  void requestImmediateRefresh() {
+    if (_disposed) return;
+    for (final slot in _sharedSlots.values) {
+      slot.lastCaptureUs = 0;
+      slot.trailingTimer?.cancel();
+      slot.trailingTimer = null;
+    }
+    _contentRevision++;
+  }
+
   void trimMemory() {
     if (_disposed || _sharedSlots.isEmpty) return;
     final List<GlasmioDualBackdropImages> toDispose =
@@ -821,7 +849,20 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
 
     // Always retain the last valid shared backdrop while recapturing so
     // surfaces never flash to an opaque fallback during resize or motion.
-    return existing;
+    if (existing != null) {
+      return existing;
+    }
+    // Cold-start warmup for newly opened overlays (e.g. GlasmioPopUpMenu):
+    // reuse any warm sibling backdrop in the same vertical band and surface
+    // color for the first frame while the exact-sigma capture finishes.
+    for (final entry in _sharedSlots.entries) {
+      if (entry.key.bandBucket == bandBucket &&
+          entry.key.surfaceColor == surfaceColor &&
+          entry.value.images != null) {
+        return entry.value.images;
+      }
+    }
+    return null;
   }
 
   Future<GlasmioDualBackdropImages?>? captureDualBackdropAsync({

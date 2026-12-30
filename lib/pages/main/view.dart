@@ -48,6 +48,8 @@ class _MainAppState extends PopScopeState<MainApp>
   @override
   void initState() {
     super.initState();
+    _mainController.onTabSwitched =
+        _glassBackdropController.requestImmediateRefresh;
     _pages = _mainController.navigationBars.map((i) => i.page).toList();
     _floatingDestinations = _mainController.navigationBars
         .map(
@@ -144,6 +146,7 @@ class _MainAppState extends PopScopeState<MainApp>
 
   @override
   void dispose() {
+    _mainController.onTabSwitched = null;
     if (Platform.isMacOS) {
       HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     }
@@ -379,21 +382,11 @@ class _MainAppState extends PopScopeState<MainApp>
 
   @override
   Widget build(BuildContext context) {
-    Widget child;
-    if (_mainController.mainTabBarView) {
-      child = TabBarView(
-        controller: _mainController.controller,
-        physics: const NeverScrollableScrollPhysics(),
-        scrollDirection: _mainController.useSideBar ? .vertical : .horizontal,
-        children: _pages,
-      );
-    } else {
-      child = PageView(
-        controller: _mainController.controller,
-        physics: const NeverScrollableScrollPhysics(),
-        children: _pages,
-      );
-    }
+    Widget child = PageView(
+      controller: _mainController.controller,
+      physics: const NeverScrollableScrollPhysics(),
+      children: _pages,
+    );
 
     final Size screenSize = MediaQuery.sizeOf(context);
     final bool useTopPadNav =
