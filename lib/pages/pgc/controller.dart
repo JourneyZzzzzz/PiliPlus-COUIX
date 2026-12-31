@@ -34,7 +34,9 @@ class PgcController
     super.onInit();
 
     queryData();
-    queryPgcFollow();
+    if (tabType == HomeTabType.bangumi) {
+      queryPgcFollow();
+    }
     if (showPgcTimeline) {
       queryPgcTimeline();
     }
@@ -42,7 +44,7 @@ class PgcController
 
   @override
   Future<void> onRefresh() {
-    if (accountService.isLogin.value) {
+    if (tabType == HomeTabType.bangumi && accountService.isLogin.value) {
       _refreshPgcFollow();
     }
     if (showPgcTimeline) {
@@ -148,6 +150,7 @@ class PgcController
 
   @override
   void onChangeAccount(bool isLogin) {
+    if (tabType != HomeTabType.bangumi) return;
     if (isLogin) {
       _refreshPgcFollow();
     } else {

@@ -1367,10 +1367,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     key: videoDetailController.videoPlayerKey,
     canPop:
         !isFullScreen &&
-        !videoDetailController.plPlayerController.isDesktopPip &&
-        (videoDetailController.horizontalScreen ||
-            isPortrait ||
-            _isTabletopHover),
+        !videoDetailController.plPlayerController.isDesktopPip,
     onPopInvokedWithResult:
         videoDetailController.plPlayerController.onPopInvokedWithResult,
     child: Obx(
@@ -1485,8 +1482,133 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         ? null
         : SimpleAppBar(height: padding.top, brightness: colorScheme.brightness);
 
-    final showIntro =
-        videoDetailController.isUgc && videoDetailController.showRelatedVideo;
+    final glasmio = _glasmio;
+    final bool isFile = videoDetailController.isFileSource;
+    final bool showReplyPane = !isFile && videoDetailController.showReply;
+    final bool showSeasonTab = !isFile && _shouldShowSeasonPanel;
+    final bool hasMultipleRightTabs = showReplyPane && showSeasonTab;
+
+    // Landscape two-column split (modeled on cilicili):
+    // - Left column: 16:9 player + scrollable Intro, Actions, Season & Related
+    // - Right column: dedicated live Comments panel (plus Playlist tab if any)
+    //   with a hairline separator and bottom-right floating Liquid Glass dock.
+    Widget buildRightPane() {
+      final Widget paneContent;
+      if (isFile) {
+        paneContent = localIntroPanel();
+      } else if (hasMultipleRightTabs) {
+        paneContent = ScaffoldLayout(
+          appBar: buildTabBar(showIntro: false),
+          body: tabBarView(
+            controller: videoDetailController.tabCtr,
+            children: [
+              videoReplyPanel(),
+              seasonPanel,
+            ],
+          ),
+        );
+      } else if (showReplyPane) {
+        paneContent = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 8.0),
+              child: Text(
+                '评论',
+                style: TextStyle(
+                  fontSize: 16.0,
+                  fontWeight: FontWeight.w600,
+                  color: glasmio.content,
+                ),
+              ),
+            ),
+            Divider(
+              height: 0.5,
+              thickness: 0.5,
+              color: glasmio.separator.withValues(alpha: 0.35),
+            ),
+            Expanded(child: videoReplyPanel()),
+          ],
+        );
+      } else if (showSeasonTab) {
+        paneContent = seasonPanel;
+      } else {
+        paneContent = CustomScrollView(
+          key: const PageStorageKey(CommonIntroController),
+          controller: videoDetailController.effectiveIntroScrollCtr,
+          slivers: [
+            RelatedVideoPanel(
+              key: videoRelatedKey,
+              heroTag: heroTag,
+            ),
+          ],
+        );
+      }
+
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            left: BorderSide(
+              color: glasmio.separator.withValues(alpha: 0.45),
+              width: 0.5,
+            ),
+          ),
+        ),
+        child: GlasmioBackdropHost(
+          sampledContent: paneContent,
+          overlayContent: Positioned(
+            right: 12.0,
+            bottom: padding.bottom + 12.0,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 10.0,
+              children: [
+                GlasmioGlassButton.icon(
+                  size: 44.0,
+                  semanticLabel: '返回',
+                  onTap: () => Navigator.of(context).maybePop(),
+                  child: Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    size: 17.5,
+                    color: glasmio.content,
+                  ),
+                ),
+                if (showReplyPane)
+                  GlasmioGlassButton.icon(
+                    size: 44.0,
+                    semanticLabel: '发表评论',
+                    onTap: () {
+                      feedBack();
+                      _videoReplyController.onReply(
+                        null,
+                        oid: videoDetailController.aid,
+                        replyType: _videoReplyController.replyType,
+                        mentionItem: _videoReplyController.mentionItem,
+                      );
+                    },
+                    child: Icon(
+                      Icons.edit_rounded,
+                      size: 18.5,
+                      color: glasmio.content,
+                    ),
+                  ),
+                if (!isFile)
+                  GlasmioGlassButton.icon(
+                    size: 44.0,
+                    semanticLabel: '发弹幕',
+                    onTap: videoDetailController.showShootDanmakuSheet,
+                    child: Icon(
+                      Icons.add_comment_outlined,
+                      size: 19.0,
+                      color: glasmio.content,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return Obx(() {
       FoldableUtils.revision.value;
@@ -1498,40 +1620,16 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         player: videoPlayer(),
         body: MiniScaffold(
           key: videoDetailController.childKey,
-          body: ScaffoldLayout(
-            appBar: buildTabBar(
-              introText: '相关视频',
-              showIntro: videoDetailController.isFileSource ? true : showIntro,
-            ),
-            body: tabBarView(
-              controller: videoDetailController.tabCtr,
-              children: [
-                if (videoDetailController.isFileSource)
-                  localIntroPanel()
-                else if (showIntro)
-                  KeepAliveWrapper(
-                    child: CustomScrollView(
-                      key: const PageStorageKey(CommonIntroController),
-                      controller: videoDetailController.effectiveIntroScrollCtr,
-                      slivers: [
-                        RelatedVideoPanel(
-                          key: videoRelatedKey,
-                          heroTag: heroTag,
-                        ),
-                      ],
-                    ),
-                  ),
-                if (videoDetailController.showReply) videoReplyPanel(),
-                if (_shouldShowSeasonPanel) seasonPanel,
-              ],
-            ),
-          ),
+          body: buildRightPane(),
         ),
         padding: padding,
         isPortrait: isPortrait,
         isFullScreen: isFullScreen || isPipMode,
         isVertical: videoDetailController.isVertical.value,
-        intro: videoIntro(needRelated: false, needCtr: false),
+        intro: videoIntro(
+          needRelated: !isFile && (showReplyPane || showSeasonTab),
+          needCtr: false,
+        ),
         hingeBounds: layoutInfo.hingeBounds,
         rightFraction: useFoldDivider ? _dualPaneRightFraction.value : null,
         divider: useFoldDivider ? _buildDualPaneDivider(maxWidth) : null,

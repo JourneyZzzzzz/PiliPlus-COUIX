@@ -12,6 +12,8 @@ List<Widget> dynContent(
   required DynamicItemModel item,
   required bool isSave,
   required bool isDetail,
+  bool isCompactCard = false,
+  double? cardWidth,
 }) {
   final moduleDynamic = item.modules.moduleDynamic;
   return [
@@ -21,6 +23,7 @@ List<Widget> dynContent(
         theme: theme,
         isSave: isSave,
         isDetail: isDetail,
+        isCompactCard: isCompactCard,
         item: item,
         floor: floor,
       ),
@@ -29,6 +32,8 @@ List<Widget> dynContent(
       theme: theme,
       isSave: isSave,
       isDetail: isDetail,
+      isCompactCard: isCompactCard,
+      cardWidth: cardWidth,
       item: item,
       floor: floor,
     ),

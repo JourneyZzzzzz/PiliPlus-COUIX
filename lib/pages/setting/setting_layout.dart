@@ -18,6 +18,7 @@
 // ignore_for_file: library_private_types_in_public_api
 
 import 'package:PiliPlus/common/widgets/slotted_helper.dart';
+import 'package:PiliPlus/glasmio/core/glasmio_adaptive.dart';
 import 'package:flutter/rendering.dart' show BoxHitTestResult;
 import 'package:flutter/widgets.dart';
 
@@ -97,7 +98,7 @@ class _RenderSettingLayout extends RenderBox
       left.layout(BoxConstraints.tightFor(width: maxWidth, height: maxHeight));
       setOffset(left, .zero);
     } else {
-      var leftWidth = maxWidth * 0.4;
+      var leftWidth = GlasmioAdaptivePolicy.masterDetailSidebarWidth(maxWidth);
       left.layout(BoxConstraints.tightFor(width: leftWidth, height: maxHeight));
       setOffset(left, .zero);
 

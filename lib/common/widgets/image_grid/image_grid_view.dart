@@ -17,7 +17,6 @@
 
 import 'dart:io' show Platform;
 
-import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
@@ -25,7 +24,6 @@ import 'package:PiliPlus/common/widgets/image_grid/image_grid_builder.dart';
 import 'package:PiliPlus/common/widgets/image_viewer/gallery_viewer.dart';
 import 'package:PiliPlus/common/widgets/scaffold/mini_scaffold.dart';
 import 'package:PiliPlus/models/common/image_preview_type.dart';
-import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
@@ -85,11 +83,13 @@ class ImageGridView extends StatelessWidget {
     required this.picArr,
     this.onViewImage,
     this.fullScreen = false,
+    this.enableHero = true,
   });
 
   final List<ImageModel> picArr;
   final VoidCallback? onViewImage;
   final bool fullScreen;
+  final bool enableHero;
 
   static bool horizontalPreview = Pref.horizontalPreview;
   static final _regex = RegExp(r'/videoV|/dynamicDetail$|/articlePage');
@@ -224,19 +224,13 @@ class ImageGridView extends StatelessWidget {
         builder: (BuildContext context, ImageGridInfo info) {
           final width = info.size.width;
           final height = info.size.height;
-          late final placeHolder = Container(
+          final Widget placeHolder = SizedBox(
             width: width,
             height: height,
-            decoration: BoxDecoration(
+            child: ColoredBox(
               color: ColorScheme.of(
                 context,
               ).onInverseSurface.withValues(alpha: 0.4),
-            ),
-            child: Image.asset(
-              Assets.loading,
-              width: width,
-              height: height,
-              cacheWidth: width.cacheSize(context),
             ),
           );
           return List.generate(picArr.length, (index) {
@@ -266,7 +260,7 @@ class ImageGridView extends StatelessWidget {
                   const PBadge(text: '长图', right: 8, bottom: 8),
               ],
             );
-            if (!item.isLongPic) {
+            if (enableHero && !item.isLongPic) {
               child = Hero(tag: '${item.url}$hashCode', child: child);
             }
             child = Semantics(

@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'dart:ui'
     show DisplayFeature, DisplayFeatureState, DisplayFeatureType, Rect, Size;
 
+import 'package:PiliPlus/glasmio/core/glasmio_adaptive.dart';
 import 'package:PiliPlus/models/common/fold_inner_watch_style.dart';
 import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/max_screen_size.dart';
@@ -164,9 +165,15 @@ abstract final class FoldableUtils {
     return slot == FoldableSlot.innerLandscape && !_isTabletopHover;
   }
 
+  static void _bumpRevision() {
+    revision.value++;
+    GlasmioAdaptivePolicy.hardwareVersion.value++;
+  }
+
   static Future<void> init() async {
     if (_initialized || !Platform.isAndroid) return;
     _initialized = true;
+    GlasmioAdaptivePolicy.feedGridColumnsOverride = columnsForViewport;
     try {
       final raw = await _methodChannel.invokeMethod<dynamic>('getMetrics');
       if (raw is Map) {
@@ -184,7 +191,7 @@ abstract final class FoldableUtils {
           if (event is Map) {
             nativeMetrics.value = FoldableNativeMetrics.fromMap(event);
             MaxScreenSize.refresh();
-            revision.value++;
+            _bumpRevision();
           }
         },
         onError: (Object error) {
@@ -197,7 +204,7 @@ abstract final class FoldableUtils {
   }
 
   static void notifyPrefsChanged() {
-    revision.value++;
+    _bumpRevision();
     syncNativePolicy();
   }
 
@@ -331,7 +338,7 @@ abstract final class FoldableUtils {
         SettingBoxKey.foldColsOuter,
     };
     await GStorage.setting.put(key, clamped);
-    revision.value++;
+    _bumpRevision();
   }
 
   static Future<void> setDualPaneRightFraction(double fraction) async {
@@ -344,7 +351,7 @@ abstract final class FoldableUtils {
       SettingBoxKey.foldDualPaneRightFraction,
       clamped,
     );
-    revision.value++;
+    _bumpRevision();
   }
 
   static Future<void> dispose() async {

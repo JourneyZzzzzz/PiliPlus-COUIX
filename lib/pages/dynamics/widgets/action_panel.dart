@@ -11,8 +11,10 @@ class ActionPanel extends StatelessWidget {
   const ActionPanel({
     super.key,
     required this.item,
+    this.isCompact = false,
   });
   final DynamicItemModel item;
+  final bool isCompact;
 
   @override
   Widget build(BuildContext context) {
@@ -39,24 +41,25 @@ class ActionPanel extends StatelessWidget {
       bool active = false,
     }) {
       return Expanded(
-        child: Material(
-          color: active
-              ? primary.withValues(alpha: dark ? 0.20 : 0.11)
-              : pillFill,
-          shape: StadiumBorder(
-            side: BorderSide(
-              color: active ? primary.withValues(alpha: 0.30) : pillBorder,
-              width: 0.65,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: active
+                  ? primary.withValues(alpha: dark ? 0.20 : 0.11)
+                  : pillFill,
+              borderRadius: const BorderRadius.all(Radius.circular(18.0)),
+              border: Border.all(
+                color: active ? primary.withValues(alpha: 0.30) : pillBorder,
+                width: 0.65,
+              ),
             ),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
             child: SizedBox(
-              height: 36.0,
+              height: isCompact ? 32.0 : 36.0,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
-                spacing: 6.0,
+                spacing: isCompact ? 4.5 : 6.0,
                 children: [
                   icon,
                   DefaultTextStyle(
@@ -77,9 +80,11 @@ class ActionPanel extends StatelessWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16.0, 8.0, 16.0, 14.0),
+      padding: isCompact
+          ? const EdgeInsets.fromLTRB(12.0, 6.0, 12.0, 12.0)
+          : const EdgeInsets.fromLTRB(16.0, 8.0, 16.0, 14.0),
       child: Row(
-        spacing: 8.0,
+        spacing: isCompact ? 6.0 : 8.0,
         children: [
           Builder(
             builder: (context) => buildGlassPill(
@@ -154,18 +159,25 @@ class ActionPanel extends StatelessWidget {
                   color: color,
                   semanticLabel: isLiked ? '已赞' : '点赞',
                 ),
-                label: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 280),
-                  transitionBuilder: (child, animation) =>
-                      ScaleTransition(scale: animation, child: child),
-                  child: Text(
-                    like.count != null
-                        ? NumUtils.numFormat(like.count)
-                        : '点赞',
-                    key: ValueKey<int?>(like.count),
-                    style: TextStyle(color: color),
-                  ),
-                ),
+                label: isCompact
+                    ? Text(
+                        like.count != null
+                            ? NumUtils.numFormat(like.count)
+                            : '点赞',
+                        style: TextStyle(color: color),
+                      )
+                    : AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 280),
+                        transitionBuilder: (child, animation) =>
+                            ScaleTransition(scale: animation, child: child),
+                        child: Text(
+                          like.count != null
+                              ? NumUtils.numFormat(like.count)
+                              : '点赞',
+                          key: ValueKey<int?>(like.count),
+                          style: TextStyle(color: color),
+                        ),
+                      ),
               );
             },
           ),

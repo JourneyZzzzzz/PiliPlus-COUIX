@@ -43,6 +43,7 @@ class FloatingNavigationBar extends StatefulWidget {
     this.labelTextStyle,
     this.labelPadding,
     this.bottomPadding = 8.0,
+    this.topMode = false,
     this.onSearchTap,
     this.collapsed = false,
     this.onExpandTap,
@@ -64,6 +65,7 @@ class FloatingNavigationBar extends StatefulWidget {
   final WidgetStateProperty<TextStyle?>? labelTextStyle;
   final EdgeInsetsGeometry? labelPadding;
   final double bottomPadding;
+  final bool topMode;
   final VoidCallback? onSearchTap;
   final bool collapsed;
   final VoidCallback? onExpandTap;
@@ -106,18 +108,20 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
   );
   final GlasmioSpring1D _contactSpring = GlasmioSpring1D.fromResponse(
     value: 0.0,
-    dampingRatio: 0.80,
-    response: 0.16,
+    dampingRatio: 0.96,
+    response: 0.18,
     tolerance: 0.001,
   );
   final GlasmioSpring1D _searchPressSpring = GlasmioSpring1D.fromResponse(
     value: 0.0,
-    dampingRatio: 0.76,
-    response: 0.20,
+    dampingRatio: 0.80,
+    response: 0.18,
     tolerance: 0.001,
   );
   late final GlasmioSpring1D _collapseSpring;
 
+  int? _activePointer;
+  Offset? _pointerDownPos;
   bool _isPointerDown = false;
   bool _isDragging = false;
   bool _searchPressed = false;
@@ -150,6 +154,15 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     super.didUpdateWidget(oldWidget);
     final maxIdx = (widget.destinations.length - 1).toDouble();
     if (widget.collapsed != oldWidget.collapsed) {
+      if (widget.collapsed) {
+        _activePointer = null;
+        _pointerDownPos = null;
+        _isPointerDown = false;
+        _isDragging = false;
+        _dragTargetIndex = null;
+        _liftSpring.target = 0.0;
+        _barScaleSpring.target = 1.0;
+      }
       _collapseSpring.target = widget.collapsed ? 1.0 : 0.0;
       _ensureTicking();
     }
@@ -412,12 +425,12 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
         ..damping = 26.0
         ..target = index.toDouble();
       if (switched) {
-        _tapPulseRemaining = 0.16;
+        _tapPulseRemaining = 0.10;
         _liftSpring
           ..stiffness = 560.0
           ..damping = 28.0
-          ..target = 0.92;
-        _barScaleSpring.target = 1.022;
+          ..target = 0.88;
+        _barScaleSpring.target = 1.018;
       } else {
         _tapPulseRemaining = 0.0;
         _liftSpring
@@ -509,8 +522,11 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     final double expandedOpacity = (1.0 - collapseT * 2.2).clamp(0.0, 1.0);
     final double compactOpacity = ((collapseT - 0.35) * 1.8).clamp(0.0, 1.0);
 
+    final double expandedRowW = showSearchOrb
+        ? (barWidth + _kSearchGap + _kBarHeight)
+        : barWidth;
     final double availableRowW = math.max(
-      currentBarW + orbReserve,
+      expandedRowW,
       screenWidth - safe.left - safe.right - 32.0,
     );
     const double expandedGap = _kSearchGap;
@@ -531,13 +547,20 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     final double rowWidth = showSearchOrb
         ? (currentBarW + currentGap + _kBarHeight)
         : currentBarW;
-    final double surfaceW = rowWidth + _kSurfaceHPad * 2.0;
+    // Keep GlasmioSurface's layout box strictly invariant across contact &
+    // collapse springs so animated pills never force MainLayout relayouts or
+    // surface size invalidations.
+    final double fixedRowW = (widget.topMode || !showSearchOrb)
+        ? expandedRowW
+        : availableRowW;
+    final double rowOffsetX = math.max(0.0, (fixedRowW - rowWidth) * 0.5);
+    final double surfaceW = fixedRowW + _kSurfaceHPad * 2.0;
     const double surfaceH = _kBarHeight + _kSurfaceVPad * 2.0;
     const double centerY = surfaceH * 0.5;
 
     final double primaryLeft = rtl
-        ? (surfaceW - _kSurfaceHPad - currentBarW)
-        : _kSurfaceHPad;
+        ? (surfaceW - _kSurfaceHPad - rowOffsetX - currentBarW)
+        : (_kSurfaceHPad + rowOffsetX);
     final Rect primaryHitRect = Rect.fromLTWH(
       primaryLeft,
       _kSurfaceVPad,
@@ -555,8 +578,8 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     Rect? secondaryCapsule;
     if (showSearchOrb) {
       final double orbLeft = rtl
-          ? _kSurfaceHPad
-          : (surfaceW - _kSurfaceHPad - _kBarHeight);
+          ? (_kSurfaceHPad + rowOffsetX)
+          : (surfaceW - _kSurfaceHPad - rowOffsetX - _kBarHeight);
       secondaryHitRect = Rect.fromLTWH(
         orbLeft,
         _kSurfaceVPad,
@@ -618,45 +641,65 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
               ),
             ),
           )
-        : GestureDetector(
+        : Listener(
             behavior: HitTestBehavior.opaque,
-            onTapDown: (d) => _handlePointerDown(
-              d.localPosition.dx,
-              contentWidth,
-              count,
-              rtl,
-              reduced,
-            ),
-            onTapUp: (d) {
-              final idx = _localXToIndex(
-                d.localPosition.dx,
+            onPointerDown: (e) {
+              if (_activePointer != null) return;
+              _activePointer = e.pointer;
+              _pointerDownPos = e.localPosition;
+              _handlePointerDown(
+                e.localPosition.dx,
                 contentWidth,
                 count,
                 rtl,
-              ).round().clamp(0, count - 1);
-              _handleTapCommit(idx, reduced);
+                reduced,
+              );
             },
-            onTapCancel: () {
+            onPointerMove: (e) {
+              if (e.pointer != _activePointer) return;
               if (!_isDragging) {
-                _handleTouchCancel(reduced);
+                final Offset? start = _pointerDownPos;
+                if (start != null && (e.localPosition - start).distance > 8.0) {
+                  _handleDragStart(
+                    e.localPosition.dx,
+                    contentWidth,
+                    count,
+                    rtl,
+                    reduced,
+                  );
+                }
+              } else {
+                _handleDragUpdate(
+                  e.localPosition.dx,
+                  contentWidth,
+                  count,
+                  rtl,
+                  reduced,
+                );
               }
             },
-            onHorizontalDragStart: (d) => _handleDragStart(
-              d.localPosition.dx,
-              contentWidth,
-              count,
-              rtl,
-              reduced,
-            ),
-            onHorizontalDragUpdate: (d) => _handleDragUpdate(
-              d.localPosition.dx,
-              contentWidth,
-              count,
-              rtl,
-              reduced,
-            ),
-            onHorizontalDragEnd: (_) => _handleDragEnd(count, reduced),
-            onHorizontalDragCancel: () => _handleTouchCancel(reduced),
+            onPointerUp: (e) {
+              if (e.pointer != _activePointer) return;
+              _activePointer = null;
+              _pointerDownPos = null;
+              if (_isDragging) {
+                _handleDragEnd(count, reduced);
+              } else {
+                final idx = _localXToIndex(
+                  e.localPosition.dx,
+                  contentWidth,
+                  count,
+                  rtl,
+                ).round().clamp(0, count - 1);
+                _handleTapCommit(idx, reduced);
+              }
+            },
+            onPointerCancel: (e) {
+              if (e.pointer != _activePointer) return;
+              _activePointer = null;
+              _pointerDownPos = null;
+              _handleTouchCancel(reduced);
+            },
             child: ClipRect(
               child: Opacity(
                 opacity: expandedOpacity,
@@ -720,15 +763,24 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
           );
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        math.max(0.0, safe.left + 16.0 - _kSurfaceHPad),
-        0.0,
-        math.max(0.0, safe.right + 16.0 - _kSurfaceHPad),
-        math.max(0.0, safe.bottom + widget.bottomPadding - _kSurfaceVPad),
-      ),
+      padding: widget.topMode
+          ? EdgeInsets.fromLTRB(
+              math.max(0.0, safe.left + 16.0 - _kSurfaceHPad),
+              math.max(0.0, safe.top + 4.0 - _kSurfaceVPad),
+              math.max(0.0, safe.right + 16.0 - _kSurfaceHPad),
+              0.0,
+            )
+          : EdgeInsets.fromLTRB(
+              math.max(0.0, safe.left + 16.0 - _kSurfaceHPad),
+              0.0,
+              math.max(0.0, safe.right + 16.0 - _kSurfaceHPad),
+              math.max(0.0, safe.bottom + widget.bottomPadding - _kSurfaceVPad),
+            ),
       child: Align(
         heightFactor: 1.0,
-        alignment: Alignment.bottomCenter,
+        alignment: widget.topMode
+            ? Alignment.topCenter
+            : Alignment.bottomCenter,
         child: SizedBox(
           width: surfaceW,
           height: surfaceH,
@@ -871,6 +923,506 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
             child: active ? (item.selectedIcon ?? item.icon) : item.icon,
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Floating right-edge vertical Liquid Glass navigation rail for landscape and
+/// unfolded foldable displays (modeled on cilicili's trailing glass rail).
+///
+/// Supports full vertical finger drag-scrubbing across tabs with the live
+/// magnifying water-droplet lens ([GlasmioLensState]) and spring tap bounce
+/// on both tab slots and the independent Search orb.
+class FloatingSideRail extends StatefulWidget {
+  const FloatingSideRail({
+    super.key,
+    required this.selectedIndex,
+    required this.destinations,
+    this.onDestinationSelected,
+    this.onSearchTap,
+  }) : assert(destinations.length >= 2),
+       assert(0 <= selectedIndex && selectedIndex < destinations.length);
+
+  final int selectedIndex;
+  final List<FloatingNavigationDestination> destinations;
+  final ValueChanged<int>? onDestinationSelected;
+  final VoidCallback? onSearchTap;
+
+  @override
+  State<FloatingSideRail> createState() => _FloatingSideRailState();
+}
+
+class _FloatingSideRailState extends State<FloatingSideRail>
+    with SingleTickerProviderStateMixin {
+  static const double _kRailWidth = 54.0;
+  static const double _kItemHeight = 48.0;
+  static const double _kInnerVPad = 5.0;
+  static const double _kInnerHPad = 4.0;
+  static const double _kOrbGap = 12.0;
+
+  late final Ticker _ticker;
+  Duration _lastTick = Duration.zero;
+  late final GlasmioSpring1D _posSpring;
+  final GlasmioSpring1D _liftSpring = GlasmioSpring1D(
+    value: 0.0,
+    stiffness: 560.0,
+    damping: 30.0,
+    tolerance: 0.001,
+  );
+  final GlasmioSpring1D _velSpring = GlasmioSpring1D(
+    value: 0.0,
+    stiffness: 260.0,
+    damping: 24.0,
+    tolerance: 0.002,
+  );
+  final GlasmioSpring1D _railScaleSpring = GlasmioSpring1D(
+    value: 1.0,
+    stiffness: 420.0,
+    damping: 26.0,
+    tolerance: 0.0005,
+  );
+  final GlasmioSpring1D _searchPressSpring = GlasmioSpring1D(
+    value: 0.0,
+    stiffness: 520.0,
+    damping: 26.0,
+    tolerance: 0.001,
+  );
+
+  int? _activePointer;
+  Offset? _pointerDownPos;
+  bool _isDragging = false;
+  bool _isPointerDown = false;
+  bool _searchPressed = false;
+  double _tapPulseRemaining = 0.0;
+  double _searchPulseRemaining = 0.0;
+  int _lastHapticIdx = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    _posSpring = GlasmioSpring1D(
+      value: widget.selectedIndex.toDouble(),
+      stiffness: 420.0,
+      damping: 26.0,
+      tolerance: 0.001,
+    );
+    _lastHapticIdx = widget.selectedIndex;
+    _ticker = createTicker(_onTick);
+  }
+
+  @override
+  void didUpdateWidget(FloatingSideRail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selectedIndex != widget.selectedIndex && !_isDragging) {
+      _posSpring.target = widget.selectedIndex.toDouble();
+      _ensureTicking();
+    }
+  }
+
+  void _ensureTicking() {
+    if (!_ticker.isActive) {
+      _lastTick = Duration.zero;
+      _ticker.start();
+    }
+  }
+
+  void _onTick(Duration elapsed) {
+    final double dt = _lastTick == Duration.zero
+        ? (1.0 / 60.0)
+        : ((elapsed - _lastTick).inMicroseconds / 1000000.0).clamp(
+            1.0 / 240.0,
+            1.0 / 24.0,
+          );
+    _lastTick = elapsed;
+
+    if (_tapPulseRemaining > 0.0) {
+      _tapPulseRemaining = math.max(0.0, _tapPulseRemaining - dt);
+      if (_tapPulseRemaining <= 0.0 && !_isPointerDown && !_isDragging) {
+        _liftSpring.target = 0.0;
+        _railScaleSpring.target = 1.0;
+      }
+    }
+    if (_searchPulseRemaining > 0.0) {
+      _searchPulseRemaining = math.max(0.0, _searchPulseRemaining - dt);
+      if (_searchPulseRemaining <= 0.0 && !_searchPressed) {
+        _searchPressSpring.target = 0.0;
+      }
+    }
+    if (!_isDragging) {
+      _velSpring.target = 0.0;
+    } else {
+      _velSpring.target *= math.pow(0.04, dt).toDouble();
+    }
+
+    final bool sPos = _posSpring.step(dt);
+    final bool sLift = _liftSpring.step(dt);
+    final bool sVel = _velSpring.step(dt);
+    final bool sRail = _railScaleSpring.step(dt);
+    final bool sSearch = _searchPressSpring.step(dt);
+
+    if (mounted) setState(() {});
+    if (sPos &&
+        sLift &&
+        sVel &&
+        sRail &&
+        sSearch &&
+        _tapPulseRemaining <= 0.0 &&
+        _searchPulseRemaining <= 0.0 &&
+        !_isPointerDown &&
+        !_isDragging &&
+        !_searchPressed &&
+        _ticker.isActive) {
+      _ticker.stop();
+      _lastTick = Duration.zero;
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  double _posForLocalY(double localY) {
+    final int count = widget.destinations.length;
+    final double raw = (localY - _kInnerVPad) / _kItemHeight - 0.5;
+    if (raw < 0.0) {
+      return raw * 0.25;
+    }
+    final double maxIdx = (count - 1).toDouble();
+    if (raw > maxIdx) {
+      return maxIdx + (raw - maxIdx) * 0.25;
+    }
+    return raw;
+  }
+
+  void _onRailDown(double localY) {
+    _isPointerDown = true;
+    _tapPulseRemaining = 0.14;
+    final double targetPos = _posForLocalY(localY).clamp(
+      0.0,
+      (widget.destinations.length - 1).toDouble(),
+    );
+    _posSpring
+      ..stiffness = 460.0
+      ..damping = 26.0
+      ..target = targetPos;
+    _liftSpring.target = 1.0;
+    _railScaleSpring.target = 1.035;
+    _ensureTicking();
+  }
+
+  void _onRailDragMove(double localY, double dy) {
+    _isDragging = true;
+    final double nextPos = _posForLocalY(localY);
+    _posSpring
+      ..stiffness = 780.0
+      ..damping = 34.0
+      ..target = nextPos;
+    _velSpring.target = (dy / 14.0).clamp(-1.0, 1.0);
+    _liftSpring.target = 1.0;
+    _railScaleSpring.target = 1.045;
+    final int snapped = nextPos.round().clamp(0, widget.destinations.length - 1);
+    if (snapped != _lastHapticIdx) {
+      _lastHapticIdx = snapped;
+      if (enableFeedback) {
+        HapticFeedback.selectionClick();
+      }
+    }
+    _ensureTicking();
+  }
+
+  void _commitRailSelection(double? localY) {
+    final double pos = localY != null
+        ? _posForLocalY(localY)
+        : _posSpring.target;
+    final int index = pos.round().clamp(0, widget.destinations.length - 1);
+    _isDragging = false;
+    _isPointerDown = false;
+    _posSpring
+      ..stiffness = 400.0
+      ..damping = 25.0
+      ..target = index.toDouble();
+    if (_tapPulseRemaining <= 0.0) {
+      _liftSpring.target = 0.0;
+      _railScaleSpring.target = 1.0;
+    }
+    if (enableFeedback) {
+      HapticFeedback.selectionClick();
+    }
+    _lastHapticIdx = index;
+    _ensureTicking();
+    widget.onDestinationSelected?.call(index);
+  }
+
+  void _cancelRailInteraction() {
+    _isDragging = false;
+    _isPointerDown = false;
+    _posSpring
+      ..stiffness = 400.0
+      ..damping = 26.0
+      ..target = widget.selectedIndex.toDouble();
+    _liftSpring.target = 0.0;
+    _railScaleSpring.target = 1.0;
+    _ensureTicking();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final glasmio = GlasmioColors.of(context);
+    final bool dark = glasmio.isDark;
+    final bool reduced = MediaQuery.disableAnimationsOf(context);
+    final EdgeInsets viewPad = MediaQuery.viewPaddingOf(context);
+    final int count = widget.destinations.length;
+    final double capsuleH = count * _kItemHeight + _kInnerVPad * 2.0;
+    final double clampedPos = (reduced
+            ? widget.selectedIndex.toDouble()
+            : _posSpring.value)
+        .clamp(-0.22, (count - 1) + 0.22);
+    final int activeVisual = clampedPos.round().clamp(0, count - 1);
+    final double lift = reduced ? 0.0 : _liftSpring.value.clamp(0.0, 1.0);
+    final double railScale = reduced ? 1.0 : _railScaleSpring.value;
+    final double searchPress = reduced
+        ? (_searchPressed ? 1.0 : 0.0)
+        : _searchPressSpring.value.clamp(0.0, 1.0);
+    final double searchScale = 1.0 + 0.09 * searchPress;
+
+    final double lensCenterY =
+        _kInnerVPad + (clampedPos + 0.5) * _kItemHeight;
+    final GlasmioLensState lensState = lift > 0.01
+        ? GlasmioLensState(
+            centerX: _kRailWidth * 0.5,
+            centerY: lensCenterY,
+            width: _kRailWidth - _kInnerHPad * 2.0 + 10.0 * lift,
+            height: _kItemHeight + 12.0 * lift,
+            lift: lift,
+            velocity: _velSpring.value,
+          )
+        : GlasmioLensState.resting;
+
+    final List<BoxShadow> glassShadow = [
+      BoxShadow(
+        color: Colors.black.withValues(alpha: dark ? 0.34 : 0.085),
+        blurRadius: 18.0,
+        spreadRadius: -3.0,
+        offset: const Offset(0.0, 6.0),
+      ),
+    ];
+
+    return Padding(
+      padding: EdgeInsets.only(
+        right: viewPad.right + 12.0,
+        bottom: viewPad.bottom + 14.0,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Transform.scale(
+            scale: railScale,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: const BorderRadius.all(
+                  Radius.circular(_kRailWidth * 0.5),
+                ),
+                boxShadow: glassShadow,
+              ),
+              child: SizedBox(
+                width: _kRailWidth,
+                height: capsuleH,
+                child: GlasmioSurface(
+                  cornerRadius: _kRailWidth * 0.5,
+                  material: GlasmioMaterialPreset.regularSmall,
+                  pressProgress: lift,
+                  lens: lensState,
+                  disableGlass: reduced,
+                  child: Listener(
+                    behavior: HitTestBehavior.opaque,
+                    onPointerDown: (e) {
+                      if (_activePointer != null) return;
+                      _activePointer = e.pointer;
+                      _pointerDownPos = e.localPosition;
+                      _onRailDown(e.localPosition.dy);
+                    },
+                    onPointerMove: (e) {
+                      if (e.pointer != _activePointer) return;
+                      if (!_isDragging) {
+                        final Offset? start = _pointerDownPos;
+                        if (start != null &&
+                            (e.localPosition - start).distance > 8.0) {
+                          _onRailDragMove(e.localPosition.dy, e.delta.dy);
+                        }
+                      } else {
+                        _onRailDragMove(e.localPosition.dy, e.delta.dy);
+                      }
+                    },
+                    onPointerUp: (e) {
+                      if (e.pointer != _activePointer) return;
+                      _activePointer = null;
+                      _pointerDownPos = null;
+                      _commitRailSelection(
+                        _isDragging ? null : e.localPosition.dy,
+                      );
+                    },
+                    onPointerCancel: (e) {
+                      if (e.pointer != _activePointer) return;
+                      _activePointer = null;
+                      _pointerDownPos = null;
+                      _cancelRailInteraction();
+                    },
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: Stack(
+                        children: [
+                          if (lift < 0.85)
+                            Positioned(
+                              left: _kInnerHPad,
+                              right: _kInnerHPad,
+                              top:
+                                  _kInnerVPad +
+                                  clampedPos.clamp(
+                                        0.0,
+                                        (count - 1).toDouble(),
+                                      ) *
+                                      _kItemHeight,
+                              height: _kItemHeight,
+                              child: IgnorePointer(
+                                child: Opacity(
+                                  opacity: (1.0 - lift * 1.15).clamp(0.0, 1.0),
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      borderRadius: const BorderRadius.all(
+                                        Radius.circular(23.0),
+                                      ),
+                                      color: dark
+                                          ? Colors.white.withValues(alpha: 0.14)
+                                          : Colors.black.withValues(
+                                              alpha: 0.075,
+                                            ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: _kInnerVPad,
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (int i = 0; i < count; i++)
+                                  SizedBox(
+                                    width: _kRailWidth,
+                                    height: _kItemHeight,
+                                    child: Semantics(
+                                      button: true,
+                                      selected: i == widget.selectedIndex,
+                                      label:
+                                          widget.destinations[i].tooltip ??
+                                          widget.destinations[i].label,
+                                      child: Center(
+                                        child: AnimatedScale(
+                                          duration: reduced
+                                              ? Duration.zero
+                                              : const Duration(
+                                                  milliseconds: 160,
+                                                ),
+                                          curve: Curves.easeOutCubic,
+                                          scale: i == activeVisual && !reduced
+                                              ? 1.08
+                                              : 1.0,
+                                          child: IconTheme(
+                                            data: IconThemeData(
+                                              size: 24.0,
+                                              color: i == activeVisual
+                                                  ? glasmio.content
+                                                  : glasmio.content.withValues(
+                                                      alpha: dark ? 0.68 : 0.78,
+                                                    ),
+                                            ),
+                                            child: i == activeVisual
+                                                ? (widget
+                                                          .destinations[i]
+                                                          .selectedIcon ??
+                                                      widget
+                                                          .destinations[i]
+                                                          .icon)
+                                                : widget.destinations[i].icon,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (widget.onSearchTap != null) ...[
+            const SizedBox(height: _kOrbGap),
+            Transform.scale(
+              scale: searchScale,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  boxShadow: glassShadow,
+                ),
+                child: SizedBox.square(
+                  dimension: _kRailWidth,
+                  child: GlasmioSurface(
+                    cornerRadius: _kRailWidth * 0.5,
+                    material: GlasmioMaterialPreset.regularSmall,
+                    pressProgress: searchPress,
+                    disableGlass: reduced,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: (_) {
+                        _searchPressed = true;
+                        _searchPulseRemaining = 0.14;
+                        _searchPressSpring.target = 1.0;
+                        _ensureTicking();
+                      },
+                      onTapCancel: () {
+                        _searchPressed = false;
+                        _searchPressSpring.target = 0.0;
+                        _ensureTicking();
+                      },
+                      onTapUp: (_) {
+                        _searchPressed = false;
+                        if (_searchPulseRemaining <= 0.0) {
+                          _searchPressSpring.target = 0.0;
+                        }
+                        _ensureTicking();
+                        if (enableFeedback) {
+                          HapticFeedback.selectionClick();
+                        }
+                        widget.onSearchTap?.call();
+                      },
+                      child: Semantics(
+                        button: true,
+                        label: '搜索',
+                        child: Center(
+                          child: Icon(
+                            Icons.search_rounded,
+                            size: 23.0,
+                            color: glasmio.content.withValues(alpha: 0.88),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

@@ -1,5 +1,7 @@
-import 'dart:ui';
+import 'dart:async' show unawaited;
+import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart' show PipelineOwner;
 import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -22,11 +24,65 @@ class PlayIcon extends LeafRenderObjectWidget {
 class RenderPlay extends RenderBox {
   RenderPlay(this._imgSize);
 
+  static const int _kRasterSize = 180;
+  static const Rect _kSrcRect = Rect.fromLTWH(
+    0,
+    0,
+    180,
+    180,
+  );
+  static final Paint _kImagePaint = Paint()..filterQuality = FilterQuality.low;
+
+  static ui.Image? _cachedImage;
+  static bool _rasterizing = false;
+  static final Set<RenderPlay> _pendingRepaints = <RenderPlay>{};
+
+  static void _ensureRasterized(RenderPlay target) {
+    if (_cachedImage != null) return;
+    _pendingRepaints.add(target);
+    if (_rasterizing) return;
+    _rasterizing = true;
+    final ui.Picture pic = _buildShadowedPicture(scale: _kRasterSize / 60.0);
+    unawaited(
+      pic.toImage(_kRasterSize, _kRasterSize).then(
+        (img) {
+          pic.dispose();
+          _cachedImage = img;
+          _rasterizing = false;
+          final targets = List<RenderPlay>.of(_pendingRepaints);
+          _pendingRepaints.clear();
+          for (final ro in targets) {
+            if (ro.attached) {
+              ro.markNeedsPaint();
+            }
+          }
+        },
+        onError: (_) {
+          pic.dispose();
+          _rasterizing = false;
+          _pendingRepaints.clear();
+        },
+      ),
+    );
+  }
+
   double _imgSize;
   set imgSize(double value) {
     if (_imgSize == value) return;
     _imgSize = value;
     markNeedsLayout();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _ensureRasterized(this);
+  }
+
+  @override
+  void detach() {
+    _pendingRepaints.remove(this);
+    super.detach();
   }
 
   @override
@@ -42,16 +98,29 @@ class RenderPlay extends RenderBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     final canvas = context.canvas;
-    final size = this.size.shortestSide;
-    if (offset != .zero || size != 60) {
+    final side = size.shortestSide;
+    final ui.Image? img = _cachedImage;
+    if (img != null) {
+      canvas.drawImageRect(
+        img,
+        _kSrcRect,
+        Rect.fromLTWH(offset.dx, offset.dy, side, side),
+        _kImagePaint,
+      );
+      return;
+    }
+
+    _ensureRasterized(this);
+    // Single-frame flat fallback (zero MaskFilter.blur) until cached image arrives.
+    if (offset != Offset.zero || side != 60) {
       canvas.save();
-      if (offset != .zero) canvas.translate(offset.dx, offset.dy);
-      if (size != 60) {
-        canvas.scale(size / 60);
+      if (offset != Offset.zero) canvas.translate(offset.dx, offset.dy);
+      if (side != 60) {
+        canvas.scale(side / 60);
       }
     }
-    canvas.drawPicture(_picture);
-    if (offset != .zero || size != 60) {
+    canvas.drawPicture(_flatPicture);
+    if (offset != Offset.zero || side != 60) {
       canvas.restore();
     }
   }
@@ -64,13 +133,8 @@ class RenderPlay extends RenderBox {
       ..label = '播放';
   }
 
-  /// [SvgPicture] can not parse mask filter
-  /// fom i0.hdslb.com/bfs/static/player/img/play.svg
-  /// scale size from 80 to 60
-  static final _picture = () {
-    final rec = PictureRecorder();
-    final canvas = Canvas(rec);
-    final path = Path()
+  static final Path _iconPath = () {
+    return Path()
       ..moveTo(41.576, 7.318)
       ..cubicTo(41.244, 5.892, 39.91, 4.886, 38.41, 5.011)
       ..cubicTo(38.068, 5.039, 37.813, 5.13, 37.59, 5.245)
@@ -190,31 +254,46 @@ class RenderPlay extends RenderBox {
       ..cubicTo(21.04, 37.126, 20.949, 35.005, 20.949, 32.884)
       ..cubicTo(20.949, 29.361, 20.949, 29.361, 21.283, 26.038)
       ..close();
+  }();
+
+  static final ui.Picture _flatPicture = () {
+    final rec = ui.PictureRecorder();
+    final canvas = Canvas(rec);
+    canvas.drawPath(
+      _iconPath,
+      Paint()..color = Colors.white.withValues(alpha: 0.8),
+    );
+    return rec.endRecording();
+  }();
+
+  /// Pre-rasterized once into [_cachedImage] so scrolling Dynamics video cards
+  /// never replay two complex-path MaskFilter.blur passes every frame.
+  static ui.Picture _buildShadowedPicture({required double scale}) {
+    final rec = ui.PictureRecorder();
+    final canvas = Canvas(rec);
+    canvas.scale(scale);
+    final path = _iconPath;
 
     final paint = Paint()
       ..color = Colors.black.withValues(alpha: 0.3 * 0.8)
-      ..maskFilter = const .blur(.normal, 1.0);
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.0);
 
-    // feOffset dy="2"
     canvas
       ..save()
       ..translate(0, 2)
       ..drawPath(path, paint)
       ..restore();
 
-    // dy=0, blur=3.5
     paint
       ..color = Colors.black.withValues(alpha: 0.2 * 0.8)
-      ..maskFilter = const .blur(.normal, 3.5);
-
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.5);
     canvas.drawPath(path, paint);
 
     paint
       ..color = Colors.white.withValues(alpha: 0.8)
       ..maskFilter = null;
-
     canvas.drawPath(path, paint);
 
     return rec.endRecording();
-  }();
+  }
 }

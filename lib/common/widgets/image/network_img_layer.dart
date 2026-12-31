@@ -107,18 +107,20 @@ class NetworkImgLayer extends StatelessWidget {
       clipBehavior: isEmote ? .none : .antiAlias,
       decoration: BoxDecoration(
         shape: isAvatar ? .circle : .rectangle,
-        color: ColorScheme.of(context).onInverseSurface.withValues(alpha: 0.4),
+        color: ColorScheme.of(context).onInverseSurface,
         borderRadius: isEmote || isAvatar ? null : borderRadius,
       ),
-      child: Image.asset(
-        gaplessPlayback: true,
-        isAvatar ? Assets.avatarPlaceHolder : Assets.loading,
-        width: width,
-        height: height,
-        cacheWidth: width?.cacheSize(context),
-        colorBlendMode: reduce ? .modulate : null,
-        color: reduce ? reduceLuxColor : null,
-      ),
+      child: isAvatar
+          ? Image.asset(
+              gaplessPlayback: true,
+              Assets.avatarPlaceHolder,
+              width: width,
+              height: height,
+              cacheWidth: width?.cacheSize(context),
+              colorBlendMode: reduce ? .modulate : null,
+              color: reduce ? reduceLuxColor : null,
+            )
+          : null,
     );
   }
 }

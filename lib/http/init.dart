@@ -116,8 +116,13 @@ class Request {
   }
 
   static Timer? _networkChangeDebounce;
+  static List<ConnectivityResult>? _lastConnectivity;
 
   static void _onConnectivityChanged(List<ConnectivityResult> result) {
+    if (listEquals(result, _lastConnectivity)) {
+      return;
+    }
+    _lastConnectivity = List<ConnectivityResult>.of(result);
     if (listEquals(result, const [ConnectivityResult.none])) {
       return;
     }
@@ -251,7 +256,7 @@ class Request {
         return status != null && status >= 200 && status < 300;
       };
 
-    if (Platform.isIOS) _watchConnectivity();
+    if (Platform.isIOS || Platform.isAndroid) _watchConnectivity();
   }
 
   /*

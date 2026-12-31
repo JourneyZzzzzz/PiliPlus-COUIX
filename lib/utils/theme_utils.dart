@@ -61,13 +61,45 @@ abstract final class ThemeUtils {
       accent: accentPink,
     );
 
-    // Align Material surfaces with Glasmio iOS 27 grouped/elevated hierarchy
-    // and lock primary accent to authentic Bilibili Pink (#FB7299).
+    // Align Material surfaces with Glasmio iOS 27 neutral hierarchy and
+    // strictly constrain Bilibili Pink (#FB7299) to intentional emphasis roles
+    // (primary / active focus), preventing pastel-pink washes across skeletons,
+    // chips, search fields, and secondary containers.
     final resolvedScheme = colorScheme.copyWith(
       primary: accentPink,
       onPrimary: Colors.white,
+      primaryContainer: isDark
+          ? const Color(0xFF332028)
+          : const Color(0xFFFDF0F3),
+      onPrimaryContainer: accentPink,
+      secondary: isDark
+          ? const Color(0xFFAEAEB2)
+          : const Color(0xFF636366),
+      onSecondary: isDark ? Colors.black : Colors.white,
+      secondaryContainer: isDark
+          ? const Color(0xFF262629)
+          : const Color(0xFFEFEFF4),
+      onSecondaryContainer: glasmio.content,
+      tertiary: isDark
+          ? const Color(0xFF8E8E93)
+          : const Color(0xFF6E6E73),
+      onTertiary: isDark ? Colors.black : Colors.white,
+      tertiaryContainer: isDark
+          ? const Color(0xFF222226)
+          : const Color(0xFFF2F2F7),
+      onTertiaryContainer: glasmio.content,
       onSurface: glasmio.content,
       onSurfaceVariant: glasmio.secondaryContent,
+      onInverseSurface: isDark
+          ? const Color(0xFF1F1F23)
+          : const Color(0xFFF2F2F7),
+      inverseSurface: isDark
+          ? const Color(0xFFF2F2F7)
+          : const Color(0xFF1C1C1E),
+      inversePrimary: accentPink,
+      outline: isDark
+          ? const Color(0xFF636366)
+          : const Color(0xFF8E8E93),
       surfaceTint: Colors.transparent,
       surface: glasmio.groupedBackground,
       surfaceContainerLowest: glasmio.elevatedBackground,
@@ -104,11 +136,22 @@ abstract final class ThemeUtils {
       );
     }
 
+    final Color pressOverlay = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.black.withValues(alpha: 0.05);
+
     final theme = ThemeData(
       useMaterial3: true,
       colorScheme: resolvedScheme,
       scaffoldBackgroundColor: glasmio.groupedBackground,
       canvasColor: glasmio.groupedBackground,
+      splashFactory: NoSplash.splashFactory,
+      splashColor: Colors.transparent,
+      highlightColor: pressOverlay,
+      hoverColor: isDark
+          ? Colors.white.withValues(alpha: 0.05)
+          : Colors.black.withValues(alpha: 0.035),
+      focusColor: pressOverlay,
       fontFamily: fontFamily,
       textTheme: textTheme,
       extensions: <ThemeExtension<dynamic>>[glasmio],
@@ -226,11 +269,23 @@ abstract final class ThemeUtils {
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        elevation: 4,
-        highlightElevation: 6,
-        backgroundColor: glasmio.accent,
-        foregroundColor: Colors.white,
-        shape: const StadiumBorder(),
+        elevation: 2,
+        highlightElevation: 3,
+        hoverElevation: 2,
+        focusElevation: 2,
+        backgroundColor: isDark
+            ? const Color(0xDC222228)
+            : const Color(0xECFFFFFF),
+        foregroundColor: glasmio.content,
+        splashColor: Colors.transparent,
+        shape: StadiumBorder(
+          side: BorderSide(
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.16)
+                : Colors.black.withValues(alpha: 0.08),
+            width: 0.7,
+          ),
+        ),
       ),
       chipTheme: ChipThemeData(
         backgroundColor: glasmio.segmentedBackground,
@@ -299,11 +354,17 @@ abstract final class ThemeUtils {
       // ignore: deprecated_member_use
       sliderTheme: SliderThemeData(
         year2023: false,
-        trackHeight: 5.0,
+        trackHeight: 4.0,
         activeTrackColor: glasmio.accent,
         inactiveTrackColor: glasmio.segmentedBackground,
         thumbColor: Colors.white,
-        overlayColor: glasmio.accent.withValues(alpha: 0.14),
+        thumbShape: const RoundSliderThumbShape(
+          enabledThumbRadius: 9.5,
+          elevation: 2.0,
+          pressedElevation: 3.0,
+        ),
+        overlayShape: SliderComponentShape.noOverlay,
+        overlayColor: Colors.transparent,
       ),
       tooltipTheme: TooltipThemeData(
         textStyle: TextStyle(
@@ -343,24 +404,47 @@ abstract final class ThemeUtils {
         shape: Border(),
         collapsedShape: Border(),
       ),
-      listTileTheme: const ListTileThemeData(controlAffinity: .leading),
-      filledButtonTheme: const FilledButtonThemeData(
+      listTileTheme: ListTileThemeData(
+        controlAffinity: .leading,
+        selectedColor: glasmio.accent,
+        selectedTileColor: glasmio.segmentedBackground,
+        iconColor: glasmio.secondaryContent,
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
         style: ButtonStyle(
-          shape: WidgetStatePropertyAll(StadiumBorder()),
-          shadowColor: WidgetStatePropertyAll(Colors.transparent),
+          elevation: const WidgetStatePropertyAll(0),
+          shadowColor: const WidgetStatePropertyAll(Colors.transparent),
+          splashFactory: NoSplash.splashFactory,
+          backgroundColor: WidgetStatePropertyAll(glasmio.segmentedBackground),
+          foregroundColor: WidgetStatePropertyAll(glasmio.content),
+          overlayColor: WidgetStatePropertyAll(pressOverlay),
+          shape: const WidgetStatePropertyAll(StadiumBorder()),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: ButtonStyle(
+          elevation: const WidgetStatePropertyAll(0),
+          shadowColor: const WidgetStatePropertyAll(Colors.transparent),
+          splashFactory: NoSplash.splashFactory,
+          overlayColor: WidgetStatePropertyAll(pressOverlay),
+          shape: const WidgetStatePropertyAll(StadiumBorder()),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: ButtonStyle(
+          splashFactory: NoSplash.splashFactory,
+          overlayColor: WidgetStatePropertyAll(pressOverlay),
           shape: const WidgetStatePropertyAll(StadiumBorder()),
           side: WidgetStatePropertyAll(
             BorderSide(color: glasmio.separator, width: 1.0),
           ),
         ),
       ),
-      textButtonTheme: const TextButtonThemeData(
+      textButtonTheme: TextButtonThemeData(
         style: ButtonStyle(
-          shape: WidgetStatePropertyAll(StadiumBorder()),
+          splashFactory: NoSplash.splashFactory,
+          overlayColor: WidgetStatePropertyAll(pressOverlay),
+          shape: const WidgetStatePropertyAll(StadiumBorder()),
         ),
       ),
       pageTransitionsTheme: const PageTransitionsTheme(

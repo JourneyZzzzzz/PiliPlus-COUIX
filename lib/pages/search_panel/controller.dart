@@ -61,6 +61,7 @@ class SearchPanelController<R extends SearchNumData<T>, T>
 
   void cancelListener() {
     _listener?.cancel();
+    _listener = null;
   }
 
   @override
@@ -68,8 +69,8 @@ class SearchPanelController<R extends SearchNumData<T>, T>
     super.onInit();
     try {
       searchResultController = Get.find<SearchResultController>(tag: tag);
-      _listener = searchResultController!.toTopIndex.listen((index) {
-        if (index == searchType.index) {
+      _listener = searchResultController!.toTopType.listen((type) {
+        if (type == searchType) {
           scrollController.animToTop();
         }
       });
@@ -85,8 +86,10 @@ class SearchPanelController<R extends SearchNumData<T>, T>
   @override
   bool customHandleResponse(bool isRefresh, Success<R> response) {
     if (isRefresh) {
-      searchResultController?.count[searchType.index] =
-          response.response.numResults ?? 0;
+      searchResultController?.setCount(
+        searchType,
+        response.response.numResults ?? 0,
+      );
     }
     return false;
   }
@@ -139,6 +142,7 @@ class SearchPanelController<R extends SearchNumData<T>, T>
   @override
   void onClose() {
     _stopTimer();
+    cancelListener();
     super.onClose();
   }
 }

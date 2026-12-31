@@ -21,6 +21,7 @@ import 'dart:math' as math;
 
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/slotted_helper.dart';
+import 'package:PiliPlus/glasmio/core/glasmio_adaptive.dart';
 import 'package:PiliPlus/pages/video/widgets/video_layout_constraints.dart';
 import 'package:flutter/foundation.dart' show clampDouble;
 import 'package:flutter/rendering.dart'
@@ -272,10 +273,15 @@ class _RenderVideoLayout extends RenderBox
           maxHeight,
         );
       }
-      final double maxPlayerH = math.max(0.0, maxHeight - appBarSize.height);
-      playerHeight = math.min(
-        maxPlayerH,
-        math.max(0.0, playerWidth - padding.left) / Style.aspectRatio16x9,
+      final double availableHeight =
+          (maxHeight - appBarSize.height).clamp(160.0, math.max(160.0, maxHeight));
+      final double maxPlayerHeight =
+          availableHeight * (maxHeight < 460.0 ? 0.62 : 0.68);
+      final double naturalHeight =
+          math.max(0.0, playerWidth - padding.left) / Style.aspectRatio16x9;
+      playerHeight = naturalHeight.clamp(
+        math.min(150.0, maxPlayerHeight),
+        maxPlayerHeight,
       );
     } else {
       if (_rightFraction != null) {
@@ -287,19 +293,20 @@ class _RenderVideoLayout extends RenderBox
         );
         playerWidth = math.max(0.0, maxWidth - rightWidth);
       } else {
-        playerWidth =
-            clampDouble(maxHeight / maxWidth * 1.08, 0.5, 0.7) * maxWidth;
-        rightWidth = maxWidth - playerWidth;
-        if (maxWidth >= 720) {
-          rightWidth = clampDouble(rightWidth, 360, 425);
-          playerWidth = maxWidth - rightWidth;
-        }
+        final split = GlasmioAdaptivePolicy.videoSplitWidths(maxWidth);
+        playerWidth = split.playerWidth;
+        rightWidth = split.rightWidth;
       }
       rightStart = playerWidth;
-      final double maxPlayerH = math.max(0.0, maxHeight - appBarSize.height);
-      playerHeight = math.min(
-        maxPlayerH,
-        math.max(0.0, playerWidth - padding.left) / Style.aspectRatio16x9,
+      final double availableHeight =
+          (maxHeight - appBarSize.height).clamp(160.0, math.max(160.0, maxHeight));
+      final double maxPlayerHeight =
+          availableHeight * (maxHeight < 460.0 ? 0.62 : 0.68);
+      final double naturalHeight =
+          math.max(0.0, playerWidth - padding.left) / Style.aspectRatio16x9;
+      playerHeight = naturalHeight.clamp(
+        math.min(150.0, maxPlayerHeight),
+        maxPlayerHeight,
       );
     }
 
@@ -403,14 +410,12 @@ class _RenderVideoLayout extends RenderBox
     if (_isTabletop) {
       visitor(player);
       visitor(body);
-      final appBar = this.appBar;
-      if (appBar != null) visitor(appBar);
-    } else if (_isFullScreen) {
+      return;
+    }
+    if (_isFullScreen) {
       visitor(player);
-      final appBar = this.appBar;
-      if (appBar != null) visitor(appBar);
     } else {
-      children.forEach(visitor);
+      super.visitChildren(visitor);
     }
   }
 }

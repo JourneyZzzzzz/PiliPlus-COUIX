@@ -1660,11 +1660,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   bool get isCloseAll => _isCloseAll;
 
   Future<void>? resetScreenRotation() {
-    if (horizontalScreen) {
-      return fullMode();
-    } else {
-      return portraitUpMode();
-    }
+    // Restore portrait lock on phones / folded cover screens, and
+    // unconstrained rotation on unfolded foldables & tablets.
+    return DeviceUtils.applyDefaultOrientation(force: true);
   }
 
   void onCloseAll() {

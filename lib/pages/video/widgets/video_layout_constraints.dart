@@ -19,6 +19,7 @@
 
 import 'dart:ui' show Rect;
 
+import 'package:PiliPlus/glasmio/core/glasmio_adaptive.dart';
 import 'package:PiliPlus/utils/extension/size_ext.dart';
 import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:flutter/rendering.dart' show BoxConstraints;
@@ -37,10 +38,10 @@ VideoLayoutType defineVideoLayoutType(
         ? VideoLayoutType.TABLETOP
         : VideoLayoutType.BOOK;
   }
-
+  if (GlasmioAdaptivePolicy.shouldUseVideoSplit(constraints.biggest)) {
+    return .HLH;
+  }
   if (!horizontalScreen) return .V;
-
-  // TODO(dom): refa
   return constraints.isPortrait ? .V : .HLH;
 }
 

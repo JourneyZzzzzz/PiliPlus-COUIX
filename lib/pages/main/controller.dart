@@ -34,11 +34,13 @@ class MainController extends GetxController
 
   RxDouble? barOffset;
   RxBool? showBottomBar;
+  final RxBool floatingNavCollapsed = false.obs;
   late final bool hideBottomBar;
   late final barHideType = Pref.barHideType;
   bool isPortrait = true;
   bool get useBottomNav => !useSideBar && isPortrait;
-  late dynamic controller;
+  late final PageController controller;
+  VoidCallback? onTabSwitched;
   final RxInt selectedIndex = 0.obs;
 
   final RxInt dynCount = 0.obs;
@@ -62,7 +64,6 @@ class MainController extends GetxController
   final floatingNavBar = Pref.floatingNavBar;
   final useSideBar = Pref.useSideBar;
   final hideSideBarLabel = Pref.hideSideBarLabel;
-  final mainTabBarView = Pref.mainTabBarView;
   late final optTabletNav = Pref.optTabletNav;
 
   late bool directExitOnBack = Pref.directExitOnBack;
@@ -79,13 +80,10 @@ class MainController extends GetxController
 
     setNavBarConfig();
 
-    controller = mainTabBarView
-        ? TabController(
-            vsync: this,
-            initialIndex: selectedIndex.value,
-            length: navigationBars.length,
-          )
-        : PageController(initialPage: selectedIndex.value);
+    // Always use PageController with instant jumpToPage for top-level main tabs
+    // (native iOS UITabBarController behavior): eliminates TabBarView
+    // _warpToCurrentIndex carousel flashes and 300ms sliding backdrop smear.
+    controller = PageController(initialPage: selectedIndex.value);
 
     hideBottomBar =
         !useSideBar && navigationBars.length > 1 && Pref.hideBottomBar;
@@ -289,17 +287,31 @@ class MainController extends GetxController
     }
   }
 
+  void syncFloatingNavCollapsed() {
+    final bool next = hideBottomBar &&
+        ((barOffset?.value ?? 0.0) > 18.0 || (showBottomBar?.value == false));
+    if (floatingNavCollapsed.value != next) {
+      floatingNavCollapsed.value = next;
+    }
+  }
+
+  void expandFloatingNav() {
+    barOffset?.value = 0.0;
+    showBottomBar?.value = true;
+    floatingNavCollapsed.value = false;
+  }
+
   void setIndex(int value) {
+    if (value < 0 || value >= navigationBars.length) return;
     feedBack();
 
     final currentNav = navigationBars[value];
     if (value != selectedIndex.value) {
       selectedIndex.value = value;
-      if (mainTabBarView) {
-        controller.animateTo(value);
-      } else {
+      if (controller.hasClients) {
         controller.jumpToPage(value);
       }
+      onTabSwitched?.call();
       if (currentNav == NavigationBarType.home) {
         checkDefaultSearch();
         checkUnread();
@@ -348,6 +360,11 @@ class MainController extends GetxController
   @override
   void onClose() {
     barOffset?.close();
+    showBottomBar?.close();
+    floatingNavCollapsed.close();
+    selectedIndex.close();
+    dynCount.close();
+    msgUnReadCount.close();
     controller.dispose();
     super.onClose();
   }

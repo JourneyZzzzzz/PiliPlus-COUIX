@@ -21,7 +21,7 @@ import 'dart:math' as math;
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/image_grid/image_grid_view.dart'
     show ImageModel;
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, listEquals;
 import 'package:flutter/gestures.dart'
     show TapGestureRecognizer, LongPressGestureRecognizer;
 import 'package:flutter/rendering.dart'
@@ -64,7 +64,8 @@ class ImageGridBuilder extends RenderObjectWidget {
   builder;
 
   @protected
-  bool updateShouldRebuild(ImageGridBuilder oldWidget) => true;
+  bool updateShouldRebuild(ImageGridBuilder oldWidget) =>
+      !listEquals(oldWidget.picArr, picArr);
 
   @override
   ImageGridRenderObjectElement createElement() =>
@@ -443,17 +444,11 @@ class ImageGridRenderObjectElement extends RenderObjectElement {
 
   @override
   void update(ImageGridBuilder newWidget) {
+    final oldWidget = widget as ImageGridBuilder;
     super.update(newWidget);
-    final multiChildRenderObjectWidget = widget as ImageGridBuilder;
     assert(widget == newWidget);
-    // _children = updateChildren(
-    //   _children,
-    //   multiChildRenderObjectWidget.children,
-    //   forgottenChildren: _forgottenChildren,
-    // );
-    // _forgottenChildren.clear();
     renderObject._updateCallback(_rebuildWithConstraints);
-    if (newWidget.updateShouldRebuild(multiChildRenderObjectWidget)) {
+    if (newWidget.updateShouldRebuild(oldWidget)) {
       _needsBuild = true;
       renderObject.scheduleLayoutCallback();
     }

@@ -34,7 +34,6 @@ import 'package:PiliPlus/plugin/pl_player/models/bottom_progress_behavior.dart';
 import 'package:PiliPlus/plugin/pl_player/models/fullscreen_mode.dart';
 import 'package:PiliPlus/plugin/pl_player/models/hwdec_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
-import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:PiliPlus/utils/global_data.dart';
@@ -187,6 +186,14 @@ abstract final class Pref {
 
   static double get recommendCardWidth =>
       _setting.get(SettingBoxKey.recommendCardWidth, defaultValue: 240.0);
+
+  /// 0 = auto by dp width; foldable supports 3/4, tablet supports 3/4/5.
+  static int get homeFeedColumns =>
+      _setting.get(SettingBoxKey.homeFeedColumns, defaultValue: 0);
+
+  /// 0 = auto by dp width; foldable & tablet support 2/3.
+  static int get dynamicsColumns =>
+      _setting.get(SettingBoxKey.dynamicsColumns, defaultValue: 0);
 
   static UpPanelPosition get upPanelPosition =>
       UpPanelPosition.values[_setting.get(
@@ -629,17 +636,7 @@ abstract final class Pref {
   static bool get optTabletNav =>
       _setting.get(SettingBoxKey.optTabletNav, defaultValue: true);
 
-  static bool get horizontalScreen {
-    bool? horizontalScreen = _setting.get(SettingBoxKey.horizontalScreen);
-    if (horizontalScreen == null) {
-      final isTablet =
-          DeviceUtils.isTablet ||
-          (Platform.isAndroid && AndroidHelper.isFoldable);
-      _setting.put(SettingBoxKey.horizontalScreen, isTablet);
-      return isTablet;
-    }
-    return horizontalScreen;
-  }
+  static bool get horizontalScreen => DeviceUtils.allowsLandscapeFeed;
 
   static String get banWordForDyn =>
       _setting.get(SettingBoxKey.banWordForDyn, defaultValue: '');
@@ -1149,7 +1146,7 @@ abstract final class Pref {
   static bool get foldOuterLockPortrait =>
       _setting.get(SettingBoxKey.foldOuterLockPortrait, defaultValue: true);
 
-  /// 0 = 自动（沿用列表宽度设置），2..4 = 固定列数
+  /// 0 = 自动（沿用列表/自适应列数设置），2..4 = 固定列数
   static int get foldColsOuter =>
       (_setting.get(SettingBoxKey.foldColsOuter, defaultValue: 2) as num)
           .toInt();

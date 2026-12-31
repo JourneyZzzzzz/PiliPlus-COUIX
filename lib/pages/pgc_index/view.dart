@@ -72,32 +72,48 @@ class _PgcIndexPageState extends State<PgcIndexPage>
               (response.order?.isNotEmpty == true ? 1 : 0) +
               (response.filter?.length ?? 0);
           if (count == 0) return const SizedBox.shrink();
-          return ViewSafeArea.horizontal(
-            child: CustomScrollView(
-              controller: _ctr.scrollController,
-              slivers: [
-                if (widget.indexType != null)
-                  const SliverToBoxAdapter(child: SizedBox(height: 12)),
-                SliverToBoxAdapter(
-                  child: count > 5
-                      ? Obx(
-                          () => AnimatedHeightWidget(
-                            curve: Curves.easeInOut,
-                            expand: _ctr.isExpand.value,
-                            duration: const Duration(milliseconds: 200),
-                            child: _buildSortsWidget(count, response),
-                          ),
-                        )
-                      : _buildSortsWidget(count, response),
+          return ListenableBuilder(
+            listenable: Grid.homeFeedListenable,
+            builder: (context, _) {
+              final layout = Grid.homeFeedLayout(
+                context,
+                childAspectRatio: Style.aspectRatio3x4,
+                textExtent: 50.0,
+              );
+              return ViewSafeArea.horizontal(
+                child: CustomScrollView(
+                  cacheExtent: 640.0,
+                  controller: _ctr.scrollController,
+                  slivers: [
+                    if (widget.indexType != null)
+                      const SliverToBoxAdapter(child: SizedBox(height: 12)),
+                    SliverToBoxAdapter(
+                      child: count > 5
+                          ? Obx(
+                              () => AnimatedHeightWidget(
+                                curve: Curves.easeInOut,
+                                expand: _ctr.isExpand.value,
+                                duration: const Duration(milliseconds: 200),
+                                child: _buildSortsWidget(count, response),
+                              ),
+                            )
+                          : _buildSortsWidget(count, response),
+                    ),
+                    ViewSliverSafeArea.bottom(
+                      minLeft: layout.sidePad,
+                      minTop: Style.safeSpace,
+                      minRight: layout.sidePad,
+                      sliver: Obx(
+                        () => _buildList(
+                          _ctr.loadingState.value,
+                          layout.delegate,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                ViewSliverSafeArea.bottom(
-                  minLeft: Style.safeSpace,
-                  minTop: Style.safeSpace,
-                  minRight: Style.safeSpace,
-                  sliver: Obx(() => _buildList(_ctr.loadingState.value)),
-                ),
-              ],
-            ),
+              );
+            },
           );
         },
       ),
@@ -223,15 +239,10 @@ class _PgcIndexPageState extends State<PgcIndexPage>
     ],
   );
 
-  late final gridDelegate = SliverGridDelegateWithExtentAndRatio(
-    mainAxisSpacing: Style.cardSpace,
-    crossAxisSpacing: Style.cardSpace,
-    maxCrossAxisExtent: Grid.smallCardWidth * 0.6,
-    childAspectRatio: 0.75,
-    mainAxisExtent: MediaQuery.textScalerOf(context).scale(50),
-  );
-
-  Widget _buildList(LoadingState<List<PgcIndexItem>?> loadingState) {
+  Widget _buildList(
+    LoadingState<List<PgcIndexItem>?> loadingState,
+    SliverGridDelegate gridDelegate,
+  ) {
     return switch (loadingState) {
       Loading() => linearLoading,
       Success(:final response) =>

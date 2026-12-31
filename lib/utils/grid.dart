@@ -2,6 +2,9 @@ import 'dart:math';
 
 import 'package:PiliPlus/common/skeleton/video_card_h.dart';
 import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
+import 'package:PiliPlus/common/style.dart';
+import 'package:PiliPlus/glasmio/glasmio.dart';
+import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,6 +23,50 @@ mixin GridMixin {
 
 abstract final class Grid {
   static final double smallCardWidth = Pref.smallCardWidth;
+
+  static Listenable get homeFeedListenable => Listenable.merge([
+    GlobalData().homeFeedColumns,
+    GlasmioAdaptivePolicy.hardwareVersion,
+  ]);
+
+  /// Single source of truth for unified Home tabs (推荐/直播/热门/影视) and Hot
+  /// sub-pages (排行榜/每周必看/入站必刷/影视索引) so every feed matches the
+  /// active Home Recommended column count (Phone 2, Fold 3/4, Pad 3/4/5).
+  static ({
+    int cols,
+    double sidePad,
+    SliverGridDelegateWithFixedColumnsAndRatio delegate,
+  }) homeFeedLayout(
+    BuildContext context, {
+    double childAspectRatio = Style.aspectRatio,
+    double textExtent = 68.0,
+    double mainAxisSpacing = 14.0,
+    double crossAxisSpacing = 12.0,
+  }) {
+    final Size screenSize = MediaQuery.sizeOf(context);
+    final EdgeInsets viewPad = MediaQuery.viewPaddingOf(context);
+    final double hInset = GlasmioAdaptivePolicy.horizontalInset(screenSize);
+    final double availWidth =
+        (screenSize.width - viewPad.left - viewPad.right).clamp(280.0, 4096.0);
+    final double sidePad = GlasmioAdaptivePolicy.readableHorizontalMargin(
+      availWidth,
+      baseInset: hInset,
+      maxContentWidth: GlasmioAdaptivePolicy.multiColumnFeedMaxWidth,
+    );
+    final int cols = GlasmioAdaptivePolicy.feedGridColumns(
+      Size(availWidth, screenSize.height),
+      screenSize: screenSize,
+      preferredColumns: GlobalData().homeFeedColumns.value,
+    );
+    final delegate = SliverGridDelegateWithFixedColumnsAndRatio(
+      crossAxisCount: cols,
+      mainAxisSpacing: mainAxisSpacing,
+      crossAxisSpacing: crossAxisSpacing,
+      childAspectRatio: childAspectRatio,
+      mainAxisExtent: MediaQuery.textScalerOf(context).scale(textExtent),
+    );
+    return (cols: cols, sidePad: sidePad, delegate: delegate);
+  }
 
   static SliverGridDelegateWithMaxCrossAxisExtent videoCardHDelegate({
     double mainAxisExtent = 104,
@@ -43,12 +90,10 @@ class SliverGridDelegateWithExtentAndRatio extends SliverGridDelegate {
     this.crossAxisSpacing = 0.0,
     this.childAspectRatio = 1.0,
     this.mainAxisExtent = 0.0,
-    this.fixedCrossAxisCount,
   }) : assert(maxCrossAxisExtent > 0),
        assert(mainAxisSpacing >= 0),
        assert(crossAxisSpacing >= 0),
-       assert(childAspectRatio > 0),
-       assert(fixedCrossAxisCount == null || fixedCrossAxisCount > 0);
+       assert(childAspectRatio > 0);
 
   /// The maximum extent of tiles in the cross axis.
   ///
@@ -76,10 +121,6 @@ class SliverGridDelegateWithExtentAndRatio extends SliverGridDelegate {
   /// after [childAspectRatio] is used.
   final double mainAxisExtent;
 
-  /// Optional explicit column count override (used for foldable per-screen
-  /// column configuration such as Xiaomi 18 Fold outer / inner portrait / inner landscape).
-  final int? fixedCrossAxisCount;
-
   bool _debugAssertIsValid(double crossAxisExtent) {
     assert(crossAxisExtent > 0.0);
     assert(maxCrossAxisExtent > 0.0);
@@ -103,15 +144,11 @@ class SliverGridDelegateWithExtentAndRatio extends SliverGridDelegate {
     crossAxisExtentCache = constraints.crossAxisExtent;
     // Ensure a minimum count of 1, can be zero and result in an infinite extent
     // below when the window size is 0.
-    final crossAxisCount =
-        fixedCrossAxisCount != null && fixedCrossAxisCount! > 0
-        ? fixedCrossAxisCount!
-        : max(
-            1,
-            (constraints.crossAxisExtent /
-                    (maxCrossAxisExtent + crossAxisSpacing))
-                .ceil(),
-          );
+    final crossAxisCount = max(
+      1,
+      (constraints.crossAxisExtent / (maxCrossAxisExtent + crossAxisSpacing))
+          .ceil(),
+    );
     final double usableCrossAxisExtent = max(
       0.0,
       constraints.crossAxisExtent - crossAxisSpacing * (crossAxisCount - 1),
@@ -136,8 +173,7 @@ class SliverGridDelegateWithExtentAndRatio extends SliverGridDelegate {
         oldDelegate.mainAxisSpacing != mainAxisSpacing ||
         oldDelegate.crossAxisSpacing != crossAxisSpacing ||
         oldDelegate.childAspectRatio != childAspectRatio ||
-        oldDelegate.mainAxisExtent != mainAxisExtent ||
-        oldDelegate.fixedCrossAxisCount != fixedCrossAxisCount;
+        oldDelegate.mainAxisExtent != mainAxisExtent;
     if (flag) layoutCache = null;
     return flag;
   }
@@ -243,6 +279,67 @@ class SliverGridDelegateWithMaxCrossAxisExtent extends SliverGridDelegate {
         oldDelegate.childAspectRatio != childAspectRatio ||
         oldDelegate.mainAxisExtent != mainAxisExtent;
     if (flag) layoutCache = null;
+    return flag;
+  }
+}
+
+/// Exact fixed-column grid delegate whose tile height is computed from
+/// `tileWidth / childAspectRatio + mainAxisExtent` (e.g. 16:10 cover + title).
+class SliverGridDelegateWithFixedColumnsAndRatio extends SliverGridDelegate {
+  SliverGridDelegateWithFixedColumnsAndRatio({
+    required this.crossAxisCount,
+    this.mainAxisSpacing = 0.0,
+    this.crossAxisSpacing = 0.0,
+    this.childAspectRatio = 1.0,
+    this.mainAxisExtent = 0.0,
+  }) : assert(crossAxisCount > 0),
+       assert(mainAxisSpacing >= 0),
+       assert(crossAxisSpacing >= 0),
+       assert(childAspectRatio > 0);
+
+  final int crossAxisCount;
+  final double mainAxisSpacing;
+  final double crossAxisSpacing;
+  final double childAspectRatio;
+  final double mainAxisExtent;
+
+  SliverGridLayout? _layoutCache;
+  double? _crossAxisExtentCache;
+
+  @override
+  SliverGridLayout getLayout(SliverConstraints constraints) {
+    assert(constraints.crossAxisExtent > 0.0);
+    if (_layoutCache != null &&
+        constraints.crossAxisExtent == _crossAxisExtentCache) {
+      return _layoutCache!;
+    }
+    _crossAxisExtentCache = constraints.crossAxisExtent;
+    final double usableCrossAxisExtent = max(
+      0.0,
+      constraints.crossAxisExtent - crossAxisSpacing * (crossAxisCount - 1),
+    );
+    final double childCrossAxisExtent = usableCrossAxisExtent / crossAxisCount;
+    final double childMainAxisExtent =
+        childCrossAxisExtent / childAspectRatio + mainAxisExtent;
+    return _layoutCache = SliverGridRegularTileLayout(
+      crossAxisCount: crossAxisCount,
+      mainAxisStride: childMainAxisExtent + mainAxisSpacing,
+      crossAxisStride: childCrossAxisExtent + crossAxisSpacing,
+      childMainAxisExtent: childMainAxisExtent,
+      childCrossAxisExtent: childCrossAxisExtent,
+      reverseCrossAxis: axisDirectionIsReversed(constraints.crossAxisDirection),
+    );
+  }
+
+  @override
+  bool shouldRelayout(SliverGridDelegateWithFixedColumnsAndRatio oldDelegate) {
+    final flag =
+        oldDelegate.crossAxisCount != crossAxisCount ||
+        oldDelegate.mainAxisSpacing != mainAxisSpacing ||
+        oldDelegate.crossAxisSpacing != crossAxisSpacing ||
+        oldDelegate.childAspectRatio != childAspectRatio ||
+        oldDelegate.mainAxisExtent != mainAxisExtent;
+    if (flag) _layoutCache = null;
     return flag;
   }
 }

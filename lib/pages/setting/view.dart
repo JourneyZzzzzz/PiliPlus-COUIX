@@ -42,74 +42,51 @@ class SettingPage extends StatefulWidget {
 }
 
 class _SettingPageState extends State<SettingPage> {
-  late SettingType _type = .privacySetting;
+  late SettingType _type = .styleSetting;
   final RxBool _noAccount = Accounts.account.isEmpty.obs;
   final ValueNotifier<double> _compactProgress = ValueNotifier<double>(0.0);
   late bool _isPortrait;
   late ThemeData theme;
 
-  static const List<_SettingsModel> _coreItems = [
+  static const List<_SettingsModel> _experienceItems = [
     _SettingsModel(
-      type: .privacySetting,
-      subtitle: '账号、黑名单',
-      icon: Icons.privacy_tip_rounded,
-      badgeColor: Color(0xFF007AFF),
-    ),
-    _SettingsModel(
-      type: .recommendSetting,
-      subtitle: '推荐来源（web/app）、刷新保留内容、过滤器',
-      icon: Icons.explore_rounded,
-      badgeColor: Color(0xFF5856D6),
-    ),
-    _SettingsModel(
-      type: .videoSetting,
-      subtitle: '画质、音质、解码、缓冲、音频输出等',
-      icon: Icons.video_settings_rounded,
-      badgeColor: Color(0xFFFF2D55),
+      type: .styleSetting,
+      subtitle: '主题、首页与动态列数、图片质量、字体、帧率',
+      icon: Icons.palette_rounded,
+      badgeColor: Color(0xFF34C759),
     ),
     _SettingsModel(
       type: .playSetting,
-      subtitle: '双击/长按、全屏、后台播放、弹幕、字幕、底部进度条等',
-      icon: Icons.touch_app_rounded,
+      subtitle: '倍速、空降助手、画质音质、硬解、手势与画中画',
+      icon: Icons.play_circle_filled_rounded,
       badgeColor: Color(0xFFFF9500),
     ),
     _SettingsModel(
-      type: .dmSetting,
-      subtitle: '点击弹幕、弹幕行高、彩色弹幕、合并弹幕',
+      type: .interactionSetting,
+      subtitle: '弹幕、评论、动态过滤、快速收藏、AI总结',
       icon: CustomIcons.dm_settings,
       badgeColor: Color(0xFFAF52DE),
     ),
   ];
 
-  static const List<_SettingsModel> _contentItems = [
+  static const List<_SettingsModel> _contentSystemItems = [
     _SettingsModel(
-      type: .replySetting,
-      subtitle: '过滤、屏蔽、记录、默认展示等',
-      icon: Icons.comment_rounded,
-      badgeColor: Color(0xFF30B0C7),
+      type: .recommendSetting,
+      subtitle: '推荐来源、关键词与时长过滤、搜索建议',
+      icon: Icons.explore_rounded,
+      badgeColor: Color(0xFF5856D6),
     ),
     _SettingsModel(
-      type: .dynSetting,
-      subtitle: '过滤、屏蔽、默认展示等',
-      icon: CustomIcons.motion_photos_on_outlined,
-      badgeColor: Color(0xFF32ADE6),
-    ),
-    _SettingsModel(
-      type: .styleSetting,
-      subtitle: '横屏适配（平板）、侧栏、列宽、首页、动态红点、深浅模式、字号、图片、帧率等',
-      icon: Icons.style_rounded,
-      badgeColor: Color(0xFF34C759),
-    ),
-    _SettingsModel(
-      type: .extraSetting,
-      subtitle: '震动、搜索、收藏、ai、评论、动态、代理、更新检查等',
-      icon: Icons.extension_rounded,
-      badgeColor: Color(0xFFFFCC00),
+      type: .privacySetting,
+      subtitle: '黑名单、代理、缓存上限、震动反馈、检查更新',
+      icon: Icons.shield_rounded,
+      badgeColor: Color(0xFF007AFF),
     ),
   ];
 
   static const _SettingsModel _webdavItem = _SettingsModel(
     type: .webdavSetting,
+    subtitle: '设置备份与云端同步',
     icon: MdiIcons.databaseCogOutline,
     badgeColor: Color(0xFF5AC8FA),
   );
@@ -124,27 +101,36 @@ class _SettingPageState extends State<SettingPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     theme = Theme.of(context);
-    _isPortrait = MediaQuery.isPortraitOf(context);
+    final Size size = MediaQuery.sizeOf(context);
+    _isPortrait = !GlasmioAdaptivePolicy.shouldUseMasterDetail(size);
   }
 
   @override
   Widget build(BuildContext context) {
     final glasmio = GlasmioColors.of(context);
+    final EdgeInsets viewPad = MediaQuery.viewPaddingOf(context);
+    final Size screenSize = MediaQuery.sizeOf(context);
     final double topInset = MediaQuery.paddingOf(context).top;
     const double headerHeight = 56.0;
     final double totalHeaderHeight = topInset + headerHeight;
+    final double availW =
+        (screenSize.width - viewPad.left - viewPad.right).clamp(280.0, 4096.0);
+    final double sidebarW =
+        GlasmioAdaptivePolicy.masterDetailSidebarWidth(availW);
 
     final Widget body = ViewSafeArea.horizontal(
       child: SettingLayout(
-        left: _buildList(totalHeaderHeight),
+        left: RepaintBoundary(child: _buildList(totalHeaderHeight)),
         dividerColor: glasmio.separator.withValues(alpha: 0.45),
         right: _isPortrait
             ? null
-            : switch (_type) {
-                .webdavSetting => const WebDavSettingPage(showAppBar: false),
-                .about => const AboutPage(showAppBar: false),
-                _ => CommonSetting(settingType: _type, showAppBar: false),
-              },
+            : RepaintBoundary(
+                child: switch (_type) {
+                  .webdavSetting => const WebDavSettingPage(showAppBar: false),
+                  .about => const AboutPage(showAppBar: false),
+                  _ => CommonSetting(settingType: _type, showAppBar: false),
+                },
+              ),
       ),
     );
 
@@ -152,39 +138,87 @@ class _SettingPageState extends State<SettingPage> {
       backgroundColor: glasmio.groupedBackground,
       body: GlasmioBackdropHost(
         sampledContent: GlasmioProgressiveTopBlur(
-          blurHeight: totalHeaderHeight + 28.0,
+          blurHeight: totalHeaderHeight + 4.0,
           child: body,
         ),
         overlayContent: Positioned(
           top: topInset + 6.0,
-          left: 16.0,
-          right: 16.0,
+          left: viewPad.left + 16.0,
+          right: viewPad.right + 16.0,
           child: SizedBox(
             height: GlasmioSpacing.headerButtonSize,
-            child: Row(
-              spacing: 10.0,
-              children: [
-                GlasmioGlassButton.icon(
-                  size: GlasmioSpacing.headerButtonSize,
-                  semanticLabel: '返回',
-                  onTap: () => Navigator.of(context).maybePop(),
-                  child: Icon(
-                    Icons.arrow_back_ios_new_rounded,
-                    size: 18,
-                    color: glasmio.content,
+            child: _isPortrait
+                ? Row(
+                    spacing: 10.0,
+                    children: [
+                      GlasmioGlassButton.icon(
+                        size: GlasmioSpacing.headerButtonSize,
+                        semanticLabel: '返回',
+                        onTap: () => Navigator.of(context).maybePop(),
+                        child: Icon(
+                          Icons.arrow_back_ios_new_rounded,
+                          size: 18,
+                          color: glasmio.content,
+                        ),
+                      ),
+                      Expanded(
+                        child: ValueListenableBuilder<double>(
+                          valueListenable: _compactProgress,
+                          builder: (context, progress, _) =>
+                              GlasmioLargeTitleHeader(
+                                title: '设置',
+                                compactProgress: progress,
+                              ),
+                        ),
+                      ),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      SizedBox(
+                        width: (sidebarW - 16.0).clamp(220.0, 380.0),
+                        child: Row(
+                          spacing: 10.0,
+                          children: [
+                            GlasmioGlassButton.icon(
+                              size: GlasmioSpacing.headerButtonSize,
+                              semanticLabel: '返回',
+                              onTap: () => Navigator.of(context).maybePop(),
+                              child: Icon(
+                                Icons.arrow_back_ios_new_rounded,
+                                size: 18,
+                                color: glasmio.content,
+                              ),
+                            ),
+                            Expanded(
+                              child: ValueListenableBuilder<double>(
+                                valueListenable: _compactProgress,
+                                builder: (context, progress, _) =>
+                                    GlasmioLargeTitleHeader(
+                                      title: '设置',
+                                      compactProgress: progress,
+                                    ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 20.0),
+                      Expanded(
+                        child: Text(
+                          _type.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 20.0,
+                            fontWeight: FontWeight.w500,
+                            letterSpacing: -0.2,
+                            color: glasmio.content,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                Expanded(
-                  child: ValueListenableBuilder<double>(
-                    valueListenable: _compactProgress,
-                    builder: (context, progress, _) => GlasmioLargeTitleHeader(
-                      title: _isPortrait ? '设置' : _type.title,
-                      compactProgress: progress,
-                    ),
-                  ),
-                ),
-              ],
-            ),
           ),
         ),
       ),
@@ -213,11 +247,13 @@ class _SettingPageState extends State<SettingPage> {
     }
   }
 
-  Color? _getTileColor(SettingType type) {
+  Color? _getTileColor(SettingType type, GlasmioColors glasmio) {
     if (_isPortrait) {
       return null;
     } else {
-      return type == _type ? theme.colorScheme.onInverseSurface : null;
+      return type == _type
+          ? glasmio.accent.withValues(alpha: glasmio.isDark ? 0.20 : 0.10)
+          : null;
     }
   }
 
@@ -236,19 +272,27 @@ class _SettingPageState extends State<SettingPage> {
       color: glasmio.tertiaryContent,
     );
 
-    ListTile buildSettingTile(_SettingsModel item) => ListTile(
-      tileColor: _getTileColor(item.type),
-      onTap: () => _toPage(item.type),
-      leading: GlasmioIconBadge(
-        icon: item.icon,
-        color: item.badgeColor,
-      ),
-      title: Text(item.type.title, style: titleStyle),
-      subtitle: item.subtitle == null
-          ? null
-          : Text(item.subtitle!, style: subTitleStyle),
-      trailing: _isPortrait ? chevron : null,
-    );
+    ListTile buildSettingTile(_SettingsModel item) {
+      final bool isSelected = !_isPortrait && item.type == _type;
+      return ListTile(
+        tileColor: _getTileColor(item.type, glasmio),
+        onTap: () => _toPage(item.type),
+        leading: GlasmioIconBadge(
+          icon: item.icon,
+          color: item.badgeColor,
+        ),
+        title: Text(
+          item.type.title,
+          style: isSelected
+              ? titleStyle.copyWith(color: glasmio.accent)
+              : titleStyle,
+        ),
+        subtitle: item.subtitle == null
+            ? null
+            : Text(item.subtitle!, style: subTitleStyle),
+        trailing: _isPortrait ? chevron : null,
+      );
+    }
 
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
@@ -270,17 +314,17 @@ class _SettingPageState extends State<SettingPage> {
             children: [
               SizedBox(height: totalHeaderHeight + 8),
               _buildSearchItem(glasmio),
-              const GlasmioSectionTitle('播放与核心'),
+              const GlasmioSectionTitle('常规与体验'),
               GlasmioGroupedCard(
                 dividerIndent: 58,
-                children: _coreItems.map(buildSettingTile).toList(),
+                children: _experienceItems.map(buildSettingTile).toList(),
               ),
-              const GlasmioSectionTitle('内容与外观'),
+              const GlasmioSectionTitle('内容与系统'),
               GlasmioGroupedCard(
                 dividerIndent: 58,
-                children: _contentItems.map(buildSettingTile).toList(),
+                children: _contentSystemItems.map(buildSettingTile).toList(),
               ),
-              const GlasmioSectionTitle('数据与账号'),
+              const GlasmioSectionTitle('备份与关于'),
               GlasmioGroupedCard(
                 dividerIndent: 58,
                 children: [

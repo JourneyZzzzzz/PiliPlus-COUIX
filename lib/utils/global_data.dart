@@ -1,4 +1,5 @@
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 
 class GlobalData {
   int imgQuality = Pref.picQuality;
@@ -14,6 +15,14 @@ class GlobalData {
   Set<int> blackMids = Pref.blackMids;
 
   bool dynamicsWaterfallFlow = Pref.dynamicsWaterfallFlow;
+
+  final ValueNotifier<int> homeFeedColumns = ValueNotifier<int>(
+    Pref.homeFeedColumns,
+  );
+
+  final ValueNotifier<int> dynamicsColumns = ValueNotifier<int>(
+    Pref.dynamicsColumns,
+  );
 
   bool showMedal = Pref.showMedal;
 

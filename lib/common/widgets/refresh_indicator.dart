@@ -1,5 +1,6 @@
 import 'dart:async' show StreamSubscription;
 
+import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:get/get_rx/src/rx_types/rx_types.dart' show RxBool;
 import 'package:material_ui/material_ui.dart';
@@ -78,9 +79,8 @@ class _RefreshIndicatorState extends State<RefreshIndicator_>
             type: .circle,
             elevation: 2.0,
             color: _color,
-            child: const Padding(
-              padding: .all(6),
-              child: CircularProgressIndicator(strokeWidth: 2.5),
+            child: const Center(
+              child: GlasmioActivityIndicator(radius: 11.0),
             ),
           ),
         ),

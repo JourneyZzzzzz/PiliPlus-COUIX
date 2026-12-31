@@ -61,14 +61,18 @@ class GlasmioMaterialRecipe {
     GlasmioMaterialPreset preset, {
     required bool dark,
   }) {
+    // Authentic iOS 26/27 crystal-clear Liquid Glass recipes (calibrated from
+    // 881e53f42): thin optical blur with zero milky secondary blur-fill fog,
+    // which simultaneously restores crisp liquid refraction AND eliminates an
+    // extra offscreen GPU toImage pass per capture.
     return switch (preset) {
       GlasmioMaterialPreset.regularSmall => dark
           ? const GlasmioMaterialRecipe(
-              mainBlurSigma: 1.1,
+              mainBlurSigma: 1.2,
               fillBlurSigma: 0.0,
-              saturation: 1.16,
+              saturation: 1.18,
               blackPoint: 0.06,
-              whitePoint: 1.06,
+              whitePoint: 1.05,
               faceFillAlpha: 0.0,
               luminanceRollOff: 0.22,
               fillDarken: 0.0,
@@ -80,12 +84,12 @@ class GlasmioMaterialRecipe {
               fallbackSurfaceAlpha: 0.68,
             )
           : const GlasmioMaterialRecipe(
-              mainBlurSigma: 0.9,
+              mainBlurSigma: 1.0,
               fillBlurSigma: 0.0,
-              saturation: 1.08,
+              saturation: 1.12,
               blackPoint: 0.08,
               whitePoint: 1.03,
-              faceFillAlpha: 0.05,
+              faceFillAlpha: 0.06,
               luminanceRollOff: 0.0,
               fillDarken: 0.0,
               fillLighten: 0.0,
@@ -97,25 +101,58 @@ class GlasmioMaterialRecipe {
             ),
       GlasmioMaterialPreset.regularMedium => dark
           ? const GlasmioMaterialRecipe(
-              mainBlurSigma: 4.5,
+              mainBlurSigma: 2.0,
               fillBlurSigma: 0.0,
               saturation: 1.16,
+              blackPoint: 0.07,
+              whitePoint: 1.05,
+              faceFillAlpha: 0.0,
+              luminanceRollOff: 0.28,
+              fillDarken: 0.0,
+              fillLighten: 0.0,
+              fillNormal: 0.0,
+              outerOpacity: 0.68,
+              clearFraction: 0.28,
+              refractionScale: 0.96,
+              fallbackSurfaceAlpha: 0.72,
+            )
+          : const GlasmioMaterialRecipe(
+              mainBlurSigma: 1.8,
+              fillBlurSigma: 0.0,
+              saturation: 1.12,
+              blackPoint: 0.10,
+              whitePoint: 1.03,
+              faceFillAlpha: 0.08,
+              luminanceRollOff: 0.0,
+              fillDarken: 0.0,
+              fillLighten: 0.0,
+              fillNormal: 0.0,
+              outerOpacity: 0.70,
+              clearFraction: 0.28,
+              refractionScale: 0.96,
+              fallbackSurfaceAlpha: 0.78,
+            ),
+      GlasmioMaterialPreset.regularLarge => dark
+          ? const GlasmioMaterialRecipe(
+              mainBlurSigma: 3.4,
+              fillBlurSigma: 0.0,
+              saturation: 1.14,
               blackPoint: 0.08,
-              whitePoint: 1.08,
+              whitePoint: 1.05,
               faceFillAlpha: 0.0,
               luminanceRollOff: 0.34,
               fillDarken: 0.0,
               fillLighten: 0.0,
               fillNormal: 0.0,
-              outerOpacity: 0.64,
-              clearFraction: 0.12,
-              refractionScale: 0.96,
-              fallbackSurfaceAlpha: 0.74,
+              outerOpacity: 0.60,
+              clearFraction: 0.16,
+              refractionScale: 0.92,
+              fallbackSurfaceAlpha: 0.76,
             )
           : const GlasmioMaterialRecipe(
-              mainBlurSigma: 4.2,
+              mainBlurSigma: 3.0,
               fillBlurSigma: 0.0,
-              saturation: 1.08,
+              saturation: 1.10,
               blackPoint: 0.14,
               whitePoint: 1.03,
               faceFillAlpha: 0.12,
@@ -123,43 +160,10 @@ class GlasmioMaterialRecipe {
               fillDarken: 0.0,
               fillLighten: 0.0,
               fillNormal: 0.0,
-              outerOpacity: 0.66,
-              clearFraction: 0.12,
-              refractionScale: 0.96,
+              outerOpacity: 0.62,
+              clearFraction: 0.16,
+              refractionScale: 0.92,
               fallbackSurfaceAlpha: 0.82,
-            ),
-      GlasmioMaterialPreset.regularLarge => dark
-          ? const GlasmioMaterialRecipe(
-              mainBlurSigma: 5.5,
-              fillBlurSigma: 0.0,
-              saturation: 1.14,
-              blackPoint: 0.09,
-              whitePoint: 1.08,
-              faceFillAlpha: 0.0,
-              luminanceRollOff: 0.40,
-              fillDarken: 0.0,
-              fillLighten: 0.0,
-              fillNormal: 0.0,
-              outerOpacity: 0.56,
-              clearFraction: 0.08,
-              refractionScale: 0.90,
-              fallbackSurfaceAlpha: 0.80,
-            )
-          : const GlasmioMaterialRecipe(
-              mainBlurSigma: 5.0,
-              fillBlurSigma: 0.0,
-              saturation: 1.06,
-              blackPoint: 0.18,
-              whitePoint: 1.03,
-              faceFillAlpha: 0.16,
-              luminanceRollOff: 0.0,
-              fillDarken: 0.0,
-              fillLighten: 0.0,
-              fillNormal: 0.0,
-              outerOpacity: 0.58,
-              clearFraction: 0.08,
-              refractionScale: 0.90,
-              fallbackSurfaceAlpha: 0.86,
             ),
       GlasmioMaterialPreset.clear => const GlasmioMaterialRecipe(
           mainBlurSigma: 0.55,
@@ -192,10 +196,13 @@ abstract final class GlasmioShapes {
   static const double largeRadius = 38.0;
   static const double extraLargeRadius = 44.0;
 
-  static RoundedSuperellipseBorder continuous(double radius) =>
-      RoundedSuperellipseBorder(
-        borderRadius: BorderRadius.all(Radius.circular(radius)),
-      );
+  static RoundedSuperellipseBorder continuous(
+    double radius, {
+    BorderSide side = BorderSide.none,
+  }) => RoundedSuperellipseBorder(
+    borderRadius: BorderRadius.all(Radius.circular(radius)),
+    side: side,
+  );
 
   static const RoundedSuperellipseBorder extraSmall = RoundedSuperellipseBorder(
     borderRadius: BorderRadius.all(Radius.circular(extraSmallRadius)),
@@ -296,6 +303,10 @@ class GlasmioColors extends ThemeExtension<GlasmioColors> {
   final Color systemGray4;
   final Color systemGray5;
   final Color segmentedBackground;
+
+  /// Pure iOS `systemBackground` for frameless feeds (Home, Dynamics, Detail),
+  /// distinct from [groupedBackground] (`#F2F2F6`) used by inset grouped tables.
+  Color get systemBackground => isDark ? Colors.black : Colors.white;
 
   static GlasmioColors of(BuildContext context) {
     final ext = Theme.of(context).extension<GlasmioColors>();

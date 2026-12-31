@@ -10,7 +10,6 @@ import 'package:PiliPlus/common/widgets/scale_app.dart';
 import 'package:PiliPlus/common/widgets/scroll_behavior.dart';
 import 'package:PiliPlus/glasmio/glasmio.dart';
 import 'package:PiliPlus/http/init.dart';
-import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
 import 'package:PiliPlus/router/app_pages.dart';
 import 'package:PiliPlus/services/account_service.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
@@ -93,6 +92,11 @@ Future<void> _initAppPath() async {
 
 void main() async {
   ScaledWidgetsFlutterBinding.ensureInitialized();
+  if (PlatformUtils.isMobile) {
+    PaintingBinding.instance.imageCache
+      ..maximumSize = 250
+      ..maximumSizeBytes = 128 << 20;
+  }
   GlasmioShaderRegistry.ensureLoaded();
   MediaKit.ensureInitialized();
   await _initAppPath();
@@ -119,9 +123,10 @@ void main() async {
     if (Platform.isAndroid) {
       await FoldableUtils.init();
       MaxScreenSize.init();
+      DeviceUtils.initDisplayMetrics();
     }
     await Future.wait([
-      if (GlobalData().horizontalScreen) ?fullMode() else ?portraitUpMode(),
+      ?DeviceUtils.applyDefaultOrientation(force: true),
       setupServiceLocator(),
       if (Platform.isIOS) IOSPipHelper.init(),
     ]);
@@ -286,9 +291,7 @@ class MyApp extends StatelessWidget {
         routeObserver,
         FlutterSmartDialog.observer,
       ],
-      scrollBehavior: PlatformUtils.isDesktop
-          ? const CustomScrollBehavior()
-          : null,
+      scrollBehavior: const GlasmioScrollBehavior(),
     );
   }
 

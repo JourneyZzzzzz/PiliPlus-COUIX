@@ -25,7 +25,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends CommonPageState<HomePage>
     with AutomaticKeepAliveClientMixin {
   static const double _kHeaderHeight = 56.0;
-  static const double _kBlurTail = 32.0;
+  static const double _kBlurTail = 4.0;
 
   late ColorScheme _colorScheme;
   final _homeController = Get.putOrFind(HomeController.new);
@@ -81,6 +81,7 @@ class _HomePageState extends CommonPageState<HomePage>
   void _onTabChanged() {
     final next = _homeController.tabController.index;
     if (next != _activeIndex && mounted) {
+      _scrollCompact.value = 0.0;
       setState(() => _activeIndex = next);
     }
   }
@@ -212,9 +213,10 @@ class _HomePageState extends CommonPageState<HomePage>
 
   @override
   bool onNotificationType2(ScrollNotification notification) {
-    if (notification.metrics.axis == Axis.vertical) {
-      final double next = (notification.metrics.pixels / 18.0).clamp(0.0, 1.0);
-      if ((next - _scrollCompact.value).abs() > 0.01) {
+    if (notification.depth <= 1 && notification.metrics.axis == Axis.vertical) {
+      final double next =
+          ((notification.metrics.pixels - 8.0) / 48.0).clamp(0.0, 1.0);
+      if ((next - _scrollCompact.value).abs() > 0.015) {
         _scrollCompact.value = next;
       }
     }
@@ -230,7 +232,12 @@ class _HomePageState extends CommonPageState<HomePage>
   Widget build(BuildContext context) {
     super.build(context);
     final glasmio = GlasmioColors.of(context);
-    final double topInset = MediaQuery.viewPaddingOf(context).top;
+    final Size screenSize = MediaQuery.sizeOf(context);
+    final EdgeInsets viewPad = MediaQuery.viewPaddingOf(context);
+    final double topInset = viewPad.top;
+    final double hInset = GlasmioAdaptivePolicy.horizontalInset(screenSize);
+    final double leftPad = viewPad.left + hInset;
+    final double rightPad = viewPad.right + hInset;
     final double staticHeaderHeight = topInset + _kHeaderHeight;
 
     final body = onBuild(
@@ -240,11 +247,15 @@ class _HomePageState extends CommonPageState<HomePage>
       ),
     );
 
-    final Widget sampledFeed = GlasmioProgressiveTopBlur(
-      blurHeight: staticHeaderHeight + _kBlurTail,
-      child: GlasmioHeaderInset(
-        height: staticHeaderHeight,
-        child: body,
+    final Widget sampledFeed = ColoredBox(
+      color: glasmio.systemBackground,
+      child: GlasmioProgressiveTopBlur(
+        blurHeight: staticHeaderHeight + _kBlurTail,
+        backgroundColor: glasmio.systemBackground,
+        child: GlasmioHeaderInset(
+          height: staticHeaderHeight,
+          child: body,
+        ),
       ),
     );
 
@@ -255,16 +266,16 @@ class _HomePageState extends CommonPageState<HomePage>
         children: [
           Positioned(
             top: topInset + 6.0,
-            left: 16.0,
-            right: 16.0,
+            left: leftPad,
+            right: rightPad,
             height: 44.0,
             child: _buildMorphingHeader(glasmio),
           ),
           GlasmioPopUpMenu(
             key: _menuKey,
             visible: _menuOpen,
-            anchorTop: topInset + 4.0,
-            anchorLeft: 16.0,
+            anchorTop: topInset + 54.0,
+            anchorLeft: leftPad,
             width: 212.0,
             itemHeight: 46.0,
             onProgressChanged: (v) => _menuProgress.value = v,
@@ -292,6 +303,40 @@ class _HomePageState extends CommonPageState<HomePage>
         )];
     final bool hasMultipleTabs = _homeController.tabs.length > 1;
     final bool showRightControls = !_mainController.useSideBar;
+    final Widget? trailingAvatar = showRightControls
+        ? userAvatar(
+            colorScheme: _colorScheme,
+            mainController: _mainController,
+          )
+        : null;
+    final Widget? expandedChevron = hasMultipleTabs
+        ? ValueListenableBuilder<double>(
+            valueListenable: _menuProgress,
+            builder: (_, v, child) => Transform.rotate(
+              angle: v * math.pi,
+              child: child,
+            ),
+            child: Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 22.0,
+              color: glasmio.secondaryContent,
+            ),
+          )
+        : null;
+    final Widget? compactChevron = hasMultipleTabs
+        ? ValueListenableBuilder<double>(
+            valueListenable: _menuProgress,
+            builder: (_, v, child) => Transform.rotate(
+              angle: v * math.pi,
+              child: child,
+            ),
+            child: Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 18.0,
+              color: glasmio.secondaryContent,
+            ),
+          )
+        : null;
 
     Widget buildHeaderRow(double compactT) {
       return GlasmioLargeTitleHeader(
@@ -303,80 +348,13 @@ class _HomePageState extends CommonPageState<HomePage>
         onTitlePanEnd: hasMultipleTabs ? _onTitlePanEnd : null,
         onTitlePanCancel: hasMultipleTabs ? _onTitlePanCancel : null,
         pressHighlight: _menuOpen,
-        expandedTitleTrailing: hasMultipleTabs
-            ? ValueListenableBuilder<double>(
-                valueListenable: _menuProgress,
-                builder: (_, v, child) => Transform.rotate(
-                  angle: v * math.pi,
-                  child: child,
-                ),
-                child: Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  size: 22.0,
-                  color: glasmio.secondaryContent,
-                ),
-              )
-            : null,
-        compactTitleTrailing: hasMultipleTabs
-            ? ValueListenableBuilder<double>(
-                valueListenable: _menuProgress,
-                builder: (_, v, child) => Transform.rotate(
-                  angle: v * math.pi,
-                  child: child,
-                ),
-                child: Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  size: 18.0,
-                  color: glasmio.secondaryContent,
-                ),
-              )
-            : null,
-        trailing: showRightControls
-            ? userAvatar(
-                colorScheme: _colorScheme,
-                mainController: _mainController,
-              )
-            : null,
+        hideTrailingWhenCompact: false,
+        expandedTitleTrailing: expandedChevron,
+        compactTitleTrailing: compactChevron,
+        trailing: trailingAvatar,
       );
     }
 
-    if (_menuOpen) {
-      return Align(
-        alignment: Alignment.centerRight,
-        child: showRightControls
-            ? userAvatar(
-                colorScheme: _colorScheme,
-                mainController: _mainController,
-              )
-            : const SizedBox.shrink(),
-      );
-    }
-
-    if (_homeController.hideTopBar) {
-      if (_mainController.barOffset case final barOffset?) {
-        return ValueListenableBuilder<double>(
-          valueListenable: _scrollCompact,
-          builder: (_, scrollT, _) => Obx(
-            () => buildHeaderRow(
-              math.max(scrollT, (barOffset.value / 24.0).clamp(0.0, 1.0)),
-            ),
-          ),
-        );
-      }
-      if (_homeController.showTopBar case final showTopBar?) {
-        return ValueListenableBuilder<double>(
-          valueListenable: _scrollCompact,
-          builder: (_, scrollT, _) => Obx(
-            () => TweenAnimationBuilder<double>(
-              tween: Tween<double>(end: showTopBar.value ? scrollT : 1.0),
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
-              builder: (_, t, _) => buildHeaderRow(t),
-            ),
-          ),
-        );
-      }
-    }
     return ValueListenableBuilder<double>(
       valueListenable: _scrollCompact,
       builder: (_, scrollT, _) => buildHeaderRow(scrollT),

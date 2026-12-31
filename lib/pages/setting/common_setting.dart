@@ -52,9 +52,21 @@ class _CommonSettingState extends State<CommonSetting> {
   Widget build(BuildContext context) {
     final glasmio = GlasmioColors.of(context);
     final showAppBar = widget.showAppBar;
+    final Size screenSize = MediaQuery.sizeOf(context);
+    final EdgeInsets viewPad = MediaQuery.viewPaddingOf(context);
     final double topInset = MediaQuery.paddingOf(context).top;
     const double headerHeight = 56.0;
     final double totalHeaderHeight = topInset + headerHeight;
+    final double availW =
+        (screenSize.width - viewPad.left - viewPad.right).clamp(280.0, 4096.0);
+    final double extraMargin = showAppBar
+        ? (GlasmioAdaptivePolicy.readableHorizontalMargin(
+                    availW,
+                    baseInset: 16.0,
+                  ) -
+                  16.0)
+              .clamp(0.0, 600.0)
+        : 0.0;
 
     final Widget scrollContent = NotificationListener<ScrollNotification>(
       onNotification: (notification) {
@@ -73,6 +85,7 @@ class _CommonSettingState extends State<CommonSetting> {
       },
       child: CustomScrollView(
         key: ValueKey(widget.settingType),
+        cacheExtent: 480.0,
         slivers: [
           SliverToBoxAdapter(
             child: SizedBox(height: totalHeaderHeight + 8.0),
@@ -80,14 +93,47 @@ class _CommonSettingState extends State<CommonSetting> {
           ViewSliverSafeArea.bottom(
             left: showAppBar,
             right: showAppBar,
-            sliver: SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 24),
-                child: GlasmioGroupedCard(
-                  children: [
-                    for (final item in settings) item.widget,
-                  ],
-                ),
+            sliver: SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                extraMargin + 16.0,
+                6.0,
+                extraMargin + 16.0,
+                28.0,
+              ),
+              sliver: SliverList.builder(
+                itemCount: settings.length,
+                itemBuilder: (context, index) {
+                  final bool isFirst = index == 0;
+                  final bool isLast = index == settings.length - 1;
+                  final BorderRadius radius = BorderRadius.vertical(
+                    top: isFirst
+                        ? const Radius.circular(GlasmioShapes.mediumRadius)
+                        : Radius.zero,
+                    bottom: isLast
+                        ? const Radius.circular(GlasmioShapes.mediumRadius)
+                        : Radius.zero,
+                  );
+                  return Material(
+                    color: glasmio.elevatedBackground,
+                    borderRadius: radius,
+                    clipBehavior: isFirst || isLast ? Clip.antiAlias : Clip.none,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        settings[index].widget,
+                        if (!isLast)
+                          Divider(
+                            height: 0.5,
+                            thickness: 0.5,
+                            indent: 16.0,
+                            endIndent: 0.0,
+                            color: glasmio.separator,
+                          ),
+                      ],
+                    ),
+                  );
+                },
               ),
             ),
           ),
@@ -106,13 +152,13 @@ class _CommonSettingState extends State<CommonSetting> {
       backgroundColor: glasmio.groupedBackground,
       body: GlasmioBackdropHost(
         sampledContent: GlasmioProgressiveTopBlur(
-          blurHeight: totalHeaderHeight + 28.0,
+          blurHeight: totalHeaderHeight + 4.0,
           child: scrollContent,
         ),
         overlayContent: Positioned(
           top: topInset + 6.0,
-          left: 16.0,
-          right: 16.0,
+          left: viewPad.left + extraMargin + 16.0,
+          right: viewPad.right + extraMargin + 16.0,
           child: SizedBox(
             height: GlasmioSpacing.headerButtonSize,
             child: Row(

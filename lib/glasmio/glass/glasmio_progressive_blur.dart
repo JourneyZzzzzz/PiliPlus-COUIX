@@ -1,31 +1,38 @@
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:PiliPlus/glasmio/core/glasmio_tokens.dart';
+import 'package:PiliPlus/glasmio/glass/glasmio_backdrop.dart';
 import 'package:flutter/rendering.dart' show OffsetLayer, RenderProxyBox;
 import 'package:material_ui/material_ui.dart';
 
-/// Skia-native progressive top-edge optical defocus blur for scrolling pages
-/// beneath floating Glasmio header bars (mirrors Glasmio's ProgressiveBackdropBlur).
+/// Zero-lag, zero-banding top-edge feathered veil for scrolling pages beneath
+/// floating Glasmio header bars on Skia (`EnableImpeller=false`).
+///
+/// Draws a single cached smooth cubic-eased linear gradient picture over the
+/// status bar and upper header zone with zero `BackdropFilter` `saveLayer`
+/// resolves and zero `toImage`/`toImageSync` readbacks — keeping 120Hz
+/// scrolling completely lockstep while skipping the veil during ancestor
+/// [GlasmioBackdropSource] captures so floating Liquid Glass pills refract the
+/// vivid underlying content cleanly.
 class GlasmioProgressiveTopBlur extends SingleChildRenderObjectWidget {
   const GlasmioProgressiveTopBlur({
     super.key,
     required this.blurHeight,
+    this.backgroundColor,
     required super.child,
   });
 
   final double blurHeight;
+  final Color? backgroundColor;
 
   @override
   RenderObject createRenderObject(BuildContext context) {
     final glasmio = GlasmioColors.of(context);
     return _RenderGlasmioProgressiveTopBlur(
       blurHeight: blurHeight,
-      devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
       dark: glasmio.isDark,
-      veilColor: glasmio.groupedBackground,
+      veilColor: backgroundColor ?? glasmio.groupedBackground,
       disableBlur: MediaQuery.disableAnimationsOf(context),
-      isTablet: MediaQuery.sizeOf(context).shortestSide >= 600,
     );
   }
 
@@ -37,40 +44,27 @@ class GlasmioProgressiveTopBlur extends SingleChildRenderObjectWidget {
     final glasmio = GlasmioColors.of(context);
     renderObject
       ..blurHeight = blurHeight
-      ..devicePixelRatio = MediaQuery.devicePixelRatioOf(context)
       ..dark = glasmio.isDark
-      ..veilColor = glasmio.groupedBackground
-      ..disableBlur = MediaQuery.disableAnimationsOf(context)
-      ..isTablet = MediaQuery.sizeOf(context).shortestSide >= 600;
+      ..veilColor = backgroundColor ?? glasmio.groupedBackground
+      ..disableBlur = MediaQuery.disableAnimationsOf(context);
   }
 }
 
 class _RenderGlasmioProgressiveTopBlur extends RenderProxyBox {
   _RenderGlasmioProgressiveTopBlur({
     required double blurHeight,
-    required double devicePixelRatio,
     required bool dark,
     required Color veilColor,
     required bool disableBlur,
-    required bool isTablet,
   }) : _blurHeight = blurHeight,
-       _devicePixelRatio = devicePixelRatio,
        _dark = dark,
        _veilColor = veilColor,
-       _disableBlur = disableBlur,
-       _isTablet = isTablet;
+       _disableBlur = disableBlur;
 
   double _blurHeight;
   set blurHeight(double value) {
     if (_blurHeight == value) return;
     _blurHeight = value;
-    markNeedsCompositedLayerUpdate();
-  }
-
-  double _devicePixelRatio;
-  set devicePixelRatio(double value) {
-    if (_devicePixelRatio == value) return;
-    _devicePixelRatio = value;
     markNeedsCompositedLayerUpdate();
   }
 
@@ -95,13 +89,6 @@ class _RenderGlasmioProgressiveTopBlur extends RenderProxyBox {
     markNeedsCompositedLayerUpdate();
   }
 
-  bool _isTablet;
-  set isTablet(bool value) {
-    if (_isTablet == value) return;
-    _isTablet = value;
-    markNeedsCompositedLayerUpdate();
-  }
-
   @override
   bool get alwaysNeedsCompositing => true;
 
@@ -116,60 +103,32 @@ class _RenderGlasmioProgressiveTopBlur extends RenderProxyBox {
     nextLayer
       ..size = size
       ..blurHeight = _blurHeight
-      ..devicePixelRatio = _devicePixelRatio
       ..dark = _dark
       ..veilColor = _veilColor
-      ..disableBlur = _disableBlur
-      ..isTablet = _isTablet;
+      ..disableBlur = _disableBlur;
     return nextLayer;
   }
 }
 
 class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
-  static final _nearBlur = ui.ImageFilter.blur(
-    sigmaX: 4.0,
-    sigmaY: 4.0,
-    tileMode: ui.TileMode.clamp,
-  );
-  static final _farBlurPhone = ui.ImageFilter.blur(
-    sigmaX: 12.0,
-    sigmaY: 12.0,
-    tileMode: ui.TileMode.clamp,
-  );
-  static final _farBlurTablet = ui.ImageFilter.blur(
-    sigmaX: 8.0,
-    sigmaY: 8.0,
-    tileMode: ui.TileMode.clamp,
-  );
-
-  static const _nearMaskColors = <Color>[
-    Color(0xFFFFFFFF),
-    Color(0xFFFFFFFF),
-    Color(0xE0FFFFFF),
-    Color(0xA6FFFFFF),
-    Color(0x58FFFFFF),
-    Color(0x1CFFFFFF),
-    Color(0x00FFFFFF),
+  static const List<double> _veilStops = <double>[
+    0.0,
+    0.26,
+    0.46,
+    0.64,
+    0.78,
+    0.90,
+    1.0,
   ];
-  static const _nearMaskStops = <double>[0.0, 0.44, 0.58, 0.72, 0.84, 0.93, 1.0];
 
-  static const _farMaskColors = <Color>[
-    Color(0xFFFFFFFF),
-    Color(0xFFFFFFFF),
-    Color(0xCCFFFFFF),
-    Color(0x80FFFFFF),
-    Color(0x36FFFFFF),
-    Color(0x0EFFFFFF),
-    Color(0x00FFFFFF),
-  ];
-  static const _farMaskStops = <double>[0.0, 0.36, 0.52, 0.67, 0.80, 0.91, 1.0];
-
-  ui.Picture? _lastPicture;
+  ui.Picture? _veilPicture;
+  bool _paramsDirty = true;
 
   Size _size = Size.zero;
   set size(Size value) {
     if (_size == value) return;
     _size = value;
+    _paramsDirty = true;
     markNeedsAddToScene();
   }
 
@@ -177,13 +136,7 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
   set blurHeight(double value) {
     if (_blurHeight == value) return;
     _blurHeight = value;
-    markNeedsAddToScene();
-  }
-
-  double _devicePixelRatio = 1.0;
-  set devicePixelRatio(double value) {
-    if (_devicePixelRatio == value) return;
-    _devicePixelRatio = value;
+    _paramsDirty = true;
     markNeedsAddToScene();
   }
 
@@ -191,6 +144,7 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
   set dark(bool value) {
     if (_dark == value) return;
     _dark = value;
+    _paramsDirty = true;
     markNeedsAddToScene();
   }
 
@@ -198,6 +152,7 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
   set veilColor(Color value) {
     if (_veilColor == value) return;
     _veilColor = value;
+    _paramsDirty = true;
     markNeedsAddToScene();
   }
 
@@ -205,28 +160,28 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
   set disableBlur(bool value) {
     if (_disableBlur == value) return;
     _disableBlur = value;
+    _paramsDirty = true;
     markNeedsAddToScene();
   }
-
-  bool _isTablet = false;
-  set isTablet(bool value) {
-    if (_isTablet == value) return;
-    _isTablet = value;
-    markNeedsAddToScene();
-  }
-
-  @override
-  bool get alwaysNeedsAddToScene => !_disableBlur;
 
   @override
   void dispose() {
-    _lastPicture?.dispose();
-    _lastPicture = null;
+    _veilPicture?.dispose();
+    _veilPicture = null;
     super.dispose();
   }
 
   @override
   void addToScene(ui.SceneBuilder builder) {
+    // During ancestor GlasmioBackdropSource snapshots, pass straight through
+    // so floating glass pills refract the vivid underlying feed cleanly.
+    if (GlasmioBackdropCaptureGuard.isCapturing) {
+      builder.pushOffset(offset.dx, offset.dy);
+      addChildrenToScene(builder);
+      builder.pop();
+      return;
+    }
+
     engineLayer = builder.pushOffset(
       offset.dx,
       offset.dy,
@@ -236,128 +191,40 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
 
     final double h = _blurHeight.clamp(0.0, _size.height);
     if (h > 1.0 && _size.width > 1.0) {
-      // Sample 24dp below h so Gaussian kernels never clamp at the blur tail edge.
-      final double captureH = (h + 24.0).clamp(h, _size.height);
-      ui.Image? stripImage;
-      if (!_disableBlur && firstChild != null) {
-        final double sampleRatio = (_devicePixelRatio * 0.5).clamp(0.75, 1.5);
-        final int imgW = (_size.width * sampleRatio).ceil().clamp(1, 2048);
-        final int imgH = (captureH * sampleRatio).ceil().clamp(1, 2048);
-        final snapBuilder = ui.SceneBuilder();
-        final scale = Float64List(16)
-          ..[0] = sampleRatio
-          ..[5] = sampleRatio
-          ..[10] = 1.0
-          ..[15] = 1.0;
-        snapBuilder.pushTransform(scale);
-        addChildrenToScene(snapBuilder);
-        snapBuilder.pop();
-        final ui.Scene scene = snapBuilder.build();
-        try {
-          stripImage = scene.toImageSync(imgW, imgH);
-        } catch (_) {
-          stripImage = null;
-        } finally {
-          scene.dispose();
-        }
+      if (_paramsDirty || _veilPicture == null) {
+        _rebuildVeilPicture(_size.width, h);
+        _paramsDirty = false;
       }
-
-      final recorder = ui.PictureRecorder();
-      final canvas = Canvas(recorder);
-      try {
-        _paintDefocusOverlay(canvas, stripImage, _size.width, h, captureH);
-      } finally {
-        stripImage?.dispose();
+      if (_veilPicture != null) {
+        builder.addPicture(Offset.zero, _veilPicture!);
       }
-      final ui.Picture picture = recorder.endRecording();
-      _lastPicture?.dispose();
-      _lastPicture = picture;
-      builder.addPicture(Offset.zero, picture);
     }
 
     builder.pop();
   }
 
-  void _paintDefocusOverlay(
-    Canvas canvas,
-    ui.Image? stripImage,
-    double width,
-    double height,
-    double captureHeight,
-  ) {
-    final rect = Rect.fromLTWH(0, 0, width, height);
-    final captureRect = Rect.fromLTWH(0, 0, width, captureHeight);
-
-    if (stripImage != null) {
-      final srcRect = Rect.fromLTWH(
-        0,
-        0,
-        stripImage.width.toDouble(),
-        stripImage.height.toDouble(),
-      );
-
-      canvas
-        ..saveLayer(rect, Paint())
-        ..drawImageRect(
-          stripImage,
-          srcRect,
-          captureRect,
-          Paint()
-            ..filterQuality = FilterQuality.low
-            ..imageFilter = _nearBlur,
-        )
-        ..drawRect(
-          rect,
-          Paint()
-            ..blendMode = BlendMode.dstIn
-            ..shader = ui.Gradient.linear(
-              Offset.zero,
-              Offset(0, height),
-              _nearMaskColors,
-              _nearMaskStops,
-            ),
-        )
-        ..restore()
-        ..saveLayer(rect, Paint())
-        ..drawImageRect(
-          stripImage,
-          srcRect,
-          captureRect,
-          Paint()
-            ..filterQuality = FilterQuality.low
-            ..imageFilter = _isTablet ? _farBlurTablet : _farBlurPhone,
-        )
-        ..drawRect(
-          rect,
-          Paint()
-            ..blendMode = BlendMode.dstIn
-            ..shader = ui.Gradient.linear(
-              Offset.zero,
-              Offset(0, height),
-              _farMaskColors,
-              _farMaskStops,
-            ),
-        )
-        ..restore();
-    }
-
-    // Subtle legibility veil (docs/components.md: progressive blur preserves
-    // sampled colors so floating header glass orbs retain live color & optics).
-    canvas.drawRect(
+  void _rebuildVeilPicture(double width, double height) {
+    final recorder = ui.PictureRecorder();
+    final rect = Rect.fromLTWH(0.0, 0.0, width, height);
+    final List<double> alphas = _disableBlur
+        ? const <double>[0.98, 0.94, 0.80, 0.56, 0.30, 0.10, 0.0]
+        : (_dark
+              ? const <double>[0.95, 0.88, 0.72, 0.44, 0.19, 0.05, 0.0]
+              : const <double>[0.94, 0.87, 0.70, 0.42, 0.18, 0.05, 0.0]);
+    Canvas(recorder).drawRect(
       rect,
       Paint()
         ..shader = ui.Gradient.linear(
           Offset.zero,
-          Offset(0, height),
-          [
-            _veilColor.withValues(alpha: _disableBlur ? 0.96 : (_dark ? 0.42 : 0.36)),
-            _veilColor.withValues(alpha: _disableBlur ? 0.88 : (_dark ? 0.28 : 0.24)),
-            _veilColor.withValues(alpha: _disableBlur ? 0.62 : (_dark ? 0.14 : 0.12)),
-            _veilColor.withValues(alpha: _disableBlur ? 0.28 : 0.04),
-            _veilColor.withValues(alpha: 0.0),
+          Offset(0.0, height),
+          <Color>[
+            for (final double a in alphas) _veilColor.withValues(alpha: a),
           ],
-          const [0.0, 0.38, 0.64, 0.84, 1.0],
+          _veilStops,
         ),
     );
+    final ui.Picture next = recorder.endRecording();
+    _veilPicture?.dispose();
+    _veilPicture = next;
   }
 }

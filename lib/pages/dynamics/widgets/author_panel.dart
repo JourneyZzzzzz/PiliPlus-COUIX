@@ -3,6 +3,7 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/button/style.dart';
 import 'package:PiliPlus/common/widgets/dialog/report.dart';
 import 'package:PiliPlus/common/widgets/icon/custom_icons.dart';
+import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/modal_bottom_sheet_layout.dart';
 import 'package:PiliPlus/common/widgets/pendant_avatar.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
@@ -36,6 +37,7 @@ class AuthorPanel extends StatelessWidget {
   final DynamicItemModel item;
   final bool isSave;
   final bool isDetail;
+  final bool isCompactCard;
   final ValueChanged<Object>? onRemove;
   final void Function(bool isTop, Object dynId)? onSetTop;
   final VoidCallback? onBlock;
@@ -48,6 +50,7 @@ class AuthorPanel extends StatelessWidget {
     super.key,
     required this.item,
     this.isDetail = false,
+    this.isCompactCard = false,
     this.onRemove,
     this.isSave = false,
     this.onSetTop,
@@ -127,7 +130,7 @@ class AuthorPanel extends StatelessWidget {
           style: TextStyle(height: 1, fontSize: 12, color: colorScheme.primary),
         ),
       );
-    } else {
+    } else if (!isCompactCard) {
       final deco = moduleAuthor.decorate;
       if (deco != null) {
         decorate = CachedNetworkImage(
@@ -164,11 +167,18 @@ class AuthorPanel extends StatelessWidget {
         : null;
 
     return AuthorLayout(
-      avatar: PendantAvatar(
-        moduleAuthor.face,
-        size: kDynAvatarSize,
-        pendantImage: moduleAuthor.pendant?.image,
-      ),
+      avatar: isCompactCard
+          ? NetworkImgLayer(
+              src: moduleAuthor.face,
+              width: kDynAvatarSize,
+              height: kDynAvatarSize,
+              type: .avatar,
+            )
+          : PendantAvatar(
+              moduleAuthor.face,
+              size: kDynAvatarSize,
+              pendantImage: moduleAuthor.pendant?.image,
+            ),
       uname: uname,
       subtitle: pubTs,
       fanNum: fanNum,

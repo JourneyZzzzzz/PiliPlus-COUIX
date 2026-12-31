@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:PiliPlus/glasmio/core/glasmio_tokens.dart';
 import 'package:PiliPlus/glasmio/glass/glasmio_backdrop.dart';
 import 'package:flutter/foundation.dart' show immutable;
-import 'package:flutter/rendering.dart' show OffsetLayer, RenderBox, RenderProxyBox;
+import 'package:flutter/rendering.dart'
+    show OffsetLayer, PipelineOwner, RenderBox, RenderProxyBox;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
 
 /// Live geometry & optical state of an active magnifying control lens
@@ -140,7 +143,7 @@ class _GlasmioSurfaceState extends State<GlasmioSurface> {
       controller: controller,
       cornerRadius: widget.cornerRadius,
       dark: dark,
-      surfaceColor: glasmio.groupedBackground,
+      surfaceColor: glasmio.systemBackground,
       devicePixelRatio: dpr,
       pressProgress: widget.pressProgress,
       disableGlass: widget.disableGlass || reduced,
@@ -341,8 +344,32 @@ class _RenderGlasmioSurface extends RenderProxyBox {
   GlasmioBackdropController _controller;
   set controller(GlasmioBackdropController value) {
     if (identical(_controller, value)) return;
+    if (attached) {
+      _controller.unregisterConsumer(this, _onBackdropUpdated);
+    }
     _controller = value;
+    if (attached) {
+      _controller.registerConsumer(this, _onBackdropUpdated);
+    }
     markNeedsCompositedLayerUpdate();
+  }
+
+  void _onBackdropUpdated() {
+    if (attached) {
+      markNeedsCompositedLayerUpdate();
+    }
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _controller.registerConsumer(this, _onBackdropUpdated);
+  }
+
+  @override
+  void detach() {
+    _controller.unregisterConsumer(this, _onBackdropUpdated);
+    super.detach();
   }
 
   double _cornerRadius;
@@ -456,6 +483,7 @@ class _RenderGlasmioSurface extends RenderProxyBox {
     final nextLayer = oldLayer ?? _GlasmioSurfaceLayer();
     nextLayer
       ..ownerRenderBox = this
+      ..onAsyncCaptureReady = _onBackdropUpdated
       ..controller = _controller
       ..size = size
       ..cornerRadius = _cornerRadius
@@ -491,11 +519,18 @@ class _BackdropCaptureResult {
 }
 
 class _GlasmioSurfaceLayer extends OffsetLayer {
+  _GlasmioSurfaceLayer() {
+    GlasmioBackdropRegistry.registerSurfaceTrimCallback(_onTrimMemory);
+  }
+
   static const double _kBackdropPadding = 44.0;
   static const double _kLensSnapshotPadding = 32.0;
 
   RenderBox? _ownerRenderBox;
   set ownerRenderBox(RenderBox? value) => _ownerRenderBox = value;
+
+  VoidCallback? _onAsyncCaptureReady;
+  set onAsyncCaptureReady(VoidCallback? value) => _onAsyncCaptureReady = value;
 
   GlasmioBackdropController? _controller;
   set controller(GlasmioBackdropController? value) {
@@ -509,7 +544,7 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
   set size(Size value) {
     if (_size == value) return;
     _size = value;
-    _invalidateBackdropCache();
+    _markBackdropCacheDirty();
     markNeedsAddToScene();
   }
 
@@ -524,7 +559,7 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
   set dark(bool value) {
     if (_dark == value) return;
     _dark = value;
-    _invalidateBackdropCache();
+    _markBackdropCacheDirty();
     markNeedsAddToScene();
   }
 
@@ -532,7 +567,7 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
   set surfaceColor(Color value) {
     if (_surfaceColor == value) return;
     _surfaceColor = value;
-    _invalidateBackdropCache();
+    _markBackdropCacheDirty();
     markNeedsAddToScene();
   }
 
@@ -540,7 +575,7 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
   set devicePixelRatio(double value) {
     if (_devicePixelRatio == value) return;
     _devicePixelRatio = value;
-    _invalidateBackdropCache();
+    _markBackdropCacheDirty();
     markNeedsAddToScene();
   }
 
@@ -567,7 +602,7 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
     if (identical(_recipe, value)) return;
     if (_recipe.mainBlurSigma != value.mainBlurSigma ||
         _recipe.fillBlurSigma != value.fillBlurSigma) {
-      _invalidateBackdropCache();
+      _markBackdropCacheDirty();
     }
     _recipe = value;
     markNeedsAddToScene();
@@ -624,31 +659,149 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
 
   GlasmioDualBackdropImages? _cachedBackdropImages;
   int _cachedRevision = -1;
+  int _lastCaptureUs = 0;
   Rect? _cachedCaptureRect;
   Offset _cachedCaptureOrigin = Offset.zero;
   Offset _cachedSurfaceScale = const Offset(1.0, 1.0);
+  bool _localCaptureInFlight = false;
+  bool _disposed = false;
+  Timer? _localTrailingTimer;
+
+  // Coalesced async recapture cadence (~30Hz) for per-surface local captures;
+  // scrolling runs at full 120Hz with zero blocking and snaps via trailing timer.
+  static const int _kMinRecaptureIntervalUs = 33000;
+  static const double _kMaxSharedUnionArea = 320000.0;
 
   ui.Picture? _lastBarPicture;
   ui.Picture? _lastLensPicture;
 
+  // Memoization signature for `_lastBarPicture` so steady/throttled frames
+  // reuse the recorded SkPicture without re-allocating FragmentShader or
+  // re-uploading 37 uniforms on every 120Hz composite tick.
+  bool _lastBarIsFallback = false;
+  GlasmioDualBackdropImages? _lastBarImages;
+  Offset _lastBarCaptureOrigin = Offset.zero;
+  Size _lastBarCaptureSize = Size.zero;
+  Offset _lastBarSurfaceScale = const Offset(1.0, 1.0);
+  Size _lastBarSize = Size.zero;
+  double _lastBarCornerRadius = -1.0;
+  bool _lastBarDark = false;
+  double _lastBarPressProgress = -1.0;
+  double _lastBarDpr = -1.0;
+  GlasmioMaterialRecipe? _lastBarRecipe;
+  Color? _lastBarTint;
+  double _lastBarProminentOpacity = -1.0;
+  Rect? _lastBarPrimaryCapsule;
+  Rect? _lastBarSecondaryCapsule;
+  double _lastBarUnionSmoothness = -1.0;
+  int _lastBarShaderVersion = -1;
+
   @override
   bool get alwaysNeedsAddToScene => !_disableGlass;
 
-  void _invalidateBackdropCache() {
-    _cachedBackdropImages?.dispose();
-    _cachedBackdropImages = null;
+  void _disposePictureDeferred(ui.Picture? pic) {
+    if (pic == null) return;
+    if (_disposed ||
+        SchedulerBinding.instance.schedulerPhase == SchedulerPhase.idle) {
+      pic.dispose();
+    } else {
+      SchedulerBinding.instance.addPostFrameCallback((_) => pic.dispose());
+    }
+  }
+
+  void _clearBarPictureCache() {
+    final old = _lastBarPicture;
+    _lastBarPicture = null;
+    _lastBarImages = null;
+    _lastBarRecipe = null;
+    _lastBarSize = Size.zero;
+    _disposePictureDeferred(old);
+  }
+
+  void _onTrimMemory() {
+    if (_disposed) return;
+    _clearBarPictureCache();
+    final oldLens = _lastLensPicture;
+    _lastLensPicture = null;
+    _disposePictureDeferred(oldLens);
+    _invalidateBackdropCache();
+    markNeedsAddToScene();
+  }
+
+  bool _matchesGlassCache(_BackdropCaptureResult capture) {
+    return _lastBarPicture != null &&
+        !_lastBarIsFallback &&
+        identical(_lastBarImages, capture.images) &&
+        _lastBarCaptureOrigin == capture.captureOrigin &&
+        _lastBarCaptureSize == capture.captureSize &&
+        _lastBarSurfaceScale == capture.surfaceScale &&
+        _lastBarSize == _size &&
+        _lastBarCornerRadius == _cornerRadius &&
+        _lastBarDark == _dark &&
+        _lastBarPressProgress == _pressProgress &&
+        _lastBarDpr == _devicePixelRatio &&
+        identical(_lastBarRecipe, _recipe) &&
+        _lastBarTint == _prominentTint &&
+        _lastBarProminentOpacity == _prominentOpacity &&
+        _lastBarPrimaryCapsule == _primaryCapsule &&
+        _lastBarSecondaryCapsule == _secondaryCapsule &&
+        _lastBarUnionSmoothness == _unionSmoothness &&
+        _lastBarShaderVersion == _shaderVersion;
+  }
+
+  bool _matchesFallbackCache() {
+    return _lastBarPicture != null &&
+        _lastBarIsFallback &&
+        _lastBarSize == _size &&
+        _lastBarCornerRadius == _cornerRadius &&
+        _lastBarDark == _dark &&
+        _lastBarTint == _prominentTint &&
+        _lastBarProminentOpacity == _prominentOpacity &&
+        _lastBarPrimaryCapsule == _primaryCapsule &&
+        _lastBarSecondaryCapsule == _secondaryCapsule;
+  }
+
+  // Marks local cached backdrop stale WITHOUT disposing it so the surface
+  // keeps rendering valid glass (never flashing opaque white fallback) until
+  // the replacement async capture arrives.
+  void _markBackdropCacheDirty() {
     _cachedRevision = -1;
     _cachedCaptureRect = null;
   }
 
+  void _invalidateBackdropCache() {
+    _localTrailingTimer?.cancel();
+    _localTrailingTimer = null;
+    final old = _cachedBackdropImages;
+    _cachedBackdropImages = null;
+    _cachedRevision = -1;
+    _cachedCaptureRect = null;
+    if (old != null) {
+      if (_disposed ||
+          SchedulerBinding.instance.schedulerPhase == SchedulerPhase.idle) {
+        old.dispose();
+      } else {
+        SchedulerBinding.instance.addPostFrameCallback((_) => old.dispose());
+      }
+    }
+  }
+
   @override
   void dispose() {
-    _invalidateBackdropCache();
+    _disposed = true;
+    GlasmioBackdropRegistry.unregisterSurfaceTrimCallback(_onTrimMemory);
+    _localTrailingTimer?.cancel();
+    _localTrailingTimer = null;
+    _cachedBackdropImages?.dispose();
+    _cachedBackdropImages = null;
     _lastBarPicture?.dispose();
     _lastBarPicture = null;
+    _lastBarImages = null;
+    _lastBarRecipe = null;
     _lastLensPicture?.dispose();
     _lastLensPicture = null;
     _ownerRenderBox = null;
+    _onAsyncCaptureReady = null;
     super.dispose();
   }
 
@@ -660,22 +813,75 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
       oldLayer: engineLayer as ui.OffsetEngineLayer?,
     );
 
+    // Never re-run glass backdrop capture or shader recording when an enclosing
+    // GlasmioBackdropSource (e.g. MainApp) is snapshotting children beneath a
+    // sibling navigation pill.
+    if (GlasmioBackdropCaptureGuard.isCapturing) {
+      if (_lastBarPicture != null) {
+        builder.addPicture(Offset.zero, _lastBarPicture!);
+      }
+      addChildrenToScene(builder);
+      builder.pop();
+      return;
+    }
+
     final bool validSize = _size.width > 1.0 && _size.height > 1.0;
     final ui.FragmentProgram? barProgram = GlasmioShaderRegistry.barProgram;
     final ui.FragmentProgram? lensProgram = GlasmioShaderRegistry.lensProgram;
 
     ui.Picture? barPicture;
     if (validSize) {
+      _BackdropCaptureResult? capture;
       if (!_disableGlass && barProgram != null) {
-        final capture = _resolveBackdropCapture();
-        if (capture != null) {
-          barPicture = _recordGlassPicture(barProgram, capture);
+        capture = _resolveBackdropCapture();
+      }
+      if (capture != null && barProgram != null) {
+        if (_matchesGlassCache(capture)) {
+          barPicture = _lastBarPicture;
+        } else {
+          final ui.Picture recorded = _recordGlassPicture(barProgram, capture);
+          _disposePictureDeferred(_lastBarPicture);
+          _lastBarPicture = recorded;
+          _lastBarIsFallback = false;
+          _lastBarImages = capture.images;
+          _lastBarCaptureOrigin = capture.captureOrigin;
+          _lastBarCaptureSize = capture.captureSize;
+          _lastBarSurfaceScale = capture.surfaceScale;
+          _lastBarSize = _size;
+          _lastBarCornerRadius = _cornerRadius;
+          _lastBarDark = _dark;
+          _lastBarPressProgress = _pressProgress;
+          _lastBarDpr = _devicePixelRatio;
+          _lastBarRecipe = _recipe;
+          _lastBarTint = _prominentTint;
+          _lastBarProminentOpacity = _prominentOpacity;
+          _lastBarPrimaryCapsule = _primaryCapsule;
+          _lastBarSecondaryCapsule = _secondaryCapsule;
+          _lastBarUnionSmoothness = _unionSmoothness;
+          _lastBarShaderVersion = _shaderVersion;
+          barPicture = recorded;
+        }
+      } else {
+        if (_matchesFallbackCache()) {
+          barPicture = _lastBarPicture;
+        } else {
+          final ui.Picture recorded = _recordFallbackPicture();
+          _disposePictureDeferred(_lastBarPicture);
+          _lastBarPicture = recorded;
+          _lastBarIsFallback = true;
+          _lastBarImages = null;
+          _lastBarRecipe = null;
+          _lastBarSize = _size;
+          _lastBarCornerRadius = _cornerRadius;
+          _lastBarDark = _dark;
+          _lastBarTint = _prominentTint;
+          _lastBarProminentOpacity = _prominentOpacity;
+          _lastBarPrimaryCapsule = _primaryCapsule;
+          _lastBarSecondaryCapsule = _secondaryCapsule;
+          barPicture = recorded;
         }
       }
-      barPicture ??= _recordFallbackPicture();
-      _lastBarPicture?.dispose();
-      _lastBarPicture = barPicture;
-      builder.addPicture(Offset.zero, barPicture);
+      builder.addPicture(Offset.zero, barPicture!);
     }
 
     addChildrenToScene(builder);
@@ -693,15 +899,15 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
             lensProgram,
             barSnapshot,
           );
-          _lastLensPicture?.dispose();
+          _disposePictureDeferred(_lastLensPicture);
           _lastLensPicture = lensPicture;
           builder.addPicture(Offset.zero, lensPicture);
         } finally {
           barSnapshot.image.dispose();
         }
       }
-    } else {
-      _lastLensPicture?.dispose();
+    } else if (_lastLensPicture != null) {
+      _disposePictureDeferred(_lastLensPicture);
       _lastLensPicture = null;
     }
 
@@ -734,8 +940,6 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
     );
     if (captureRect.width <= 1.0 || captureRect.height <= 1.0) return null;
 
-    final int revision = controller.contentRevision;
-    final Offset captureOrigin = surfaceRect.topLeft - captureRect.topLeft;
     final Offset surfaceScale = Offset(
       (_size.width > 0.001 ? surfaceRect.width / _size.width : 1.0).clamp(
         0.05,
@@ -747,9 +951,44 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
       ),
     );
 
-    final bool cacheHit =
+    // Unified shared-band async capture path for all Liquid Glass presets
+    // (including crystal-clear 0.55–1.2pt recipes): sibling pills in the same
+    // chrome band share one crisp, flicker-free offscreen capture with zero
+    // opaque-white fallback flashes on resize or interaction.
+    final Rect? sharedRect = controller.computeSharedCaptureRect(
+      surfaceRect,
+      padding: _kBackdropPadding,
+    );
+    if (sharedRect != null &&
+        sharedRect.width * sharedRect.height <= _kMaxSharedUnionArea) {
+      final GlasmioDualBackdropImages? shared = controller
+          .resolveSharedBackdrop(
+            surfaceRect: surfaceRect,
+            sharedCaptureRect: sharedRect,
+            mainBlurSigmaLogical: _recipe.mainBlurSigma,
+            fillBlurSigmaLogical: _recipe.fillBlurSigma,
+            surfaceColor: _surfaceColor,
+            devicePixelRatio: _devicePixelRatio,
+          );
+      if (shared != null) {
+        return _BackdropCaptureResult(
+          images: shared,
+          captureOrigin:
+              surfaceRect.topLeft - shared.capturedLogicalRect.topLeft,
+          captureSize: shared.capturedLogicalSize,
+          surfaceScale: surfaceScale,
+        );
+      }
+      return null;
+    }
+
+    // Per-surface non-blocking async fallback (only when a band exceeds
+    // _kMaxSharedUnionArea).
+    final int revision = controller.contentRevision;
+    final Offset captureOrigin = surfaceRect.topLeft - captureRect.topLeft;
+
+    final bool geometryMatch =
         _cachedBackdropImages != null &&
-        _cachedRevision == revision &&
         _cachedCaptureRect != null &&
         (_cachedCaptureRect!.left - captureRect.left).abs() < 0.25 &&
         (_cachedCaptureRect!.top - captureRect.top).abs() < 0.25 &&
@@ -758,7 +997,69 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
         (_cachedSurfaceScale.dx - surfaceScale.dx).abs() < 0.002 &&
         (_cachedSurfaceScale.dy - surfaceScale.dy).abs() < 0.002;
 
-    if (cacheHit) {
+    final int nowUs = DateTime.now().microsecondsSinceEpoch;
+    final bool needsRecapture =
+        !geometryMatch || _cachedRevision != revision;
+
+    if (needsRecapture && !_localCaptureInFlight) {
+      final int elapsedUs = nowUs - _lastCaptureUs;
+      if (geometryMatch && elapsedUs < _kMinRecaptureIntervalUs) {
+        if (_localTrailingTimer == null) {
+          final int waitUs = (_kMinRecaptureIntervalUs - elapsedUs) + 2000;
+          _localTrailingTimer = Timer(Duration(microseconds: waitUs), () {
+            _localTrailingTimer = null;
+            if (!_disposed) _onAsyncCaptureReady?.call();
+          });
+        }
+      } else {
+        _localTrailingTimer?.cancel();
+        _localTrailingTimer = null;
+
+        final double sampleScale = _recipe.mainBlurSigma <= 1.5
+            ? (_devicePixelRatio * 0.55).clamp(1.15, 1.85)
+            : (_devicePixelRatio * 0.45).clamp(0.85, 1.45);
+        final Future<GlasmioDualBackdropImages?>? future = controller
+            .captureDualBackdropAsync(
+              logicalRect: captureRect,
+              sampleScale: sampleScale,
+              mainBlurSigmaLogical: _recipe.mainBlurSigma,
+              fillBlurSigmaLogical: _recipe.fillBlurSigma,
+              surfaceColor: _surfaceColor,
+            );
+        if (future != null) {
+          _localCaptureInFlight = true;
+          _lastCaptureUs = nowUs;
+          final Rect targetRect = captureRect;
+          final Offset targetOrigin = captureOrigin;
+          final Offset targetScale = surfaceScale;
+          unawaited(
+            future.then((captured) {
+              _localCaptureInFlight = false;
+              if (_disposed) {
+                captured?.dispose();
+                return;
+              }
+              if (captured == null) return;
+              final GlasmioDualBackdropImages? old = _cachedBackdropImages;
+              _cachedBackdropImages = captured;
+              _cachedRevision = revision;
+              _cachedCaptureRect = targetRect;
+              _cachedCaptureOrigin = targetOrigin;
+              _cachedSurfaceScale = targetScale;
+              controller.suppressNextRevisionBumpIfMatches(revision);
+              if (old != null) {
+                SchedulerBinding.instance.addPostFrameCallback((_) {
+                  old.dispose();
+                });
+              }
+              _onAsyncCaptureReady?.call();
+            }),
+          );
+        }
+      }
+    }
+
+    if (_cachedBackdropImages != null) {
       return _BackdropCaptureResult(
         images: _cachedBackdropImages!,
         captureOrigin: _cachedCaptureOrigin,
@@ -766,34 +1067,7 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
         surfaceScale: _cachedSurfaceScale,
       );
     }
-
-    // High-clarity small controls keep crisp text legibility through thin glass;
-    // heavier blurred menus stay lightweight at 0.5x DPR.
-    final double sampleScale = _recipe.mainBlurSigma <= 1.5
-        ? (_devicePixelRatio * 0.68).clamp(1.6, 2.6)
-        : (_devicePixelRatio * 0.50).clamp(1.2, 1.85);
-    final GlasmioDualBackdropImages? captured = controller.captureDualBackdrop(
-      logicalRect: captureRect,
-      sampleScale: sampleScale,
-      mainBlurSigmaLogical: _recipe.mainBlurSigma,
-      fillBlurSigmaLogical: _recipe.fillBlurSigma,
-      surfaceColor: _surfaceColor,
-    );
-    if (captured == null) return null;
-
-    _cachedBackdropImages?.dispose();
-    _cachedBackdropImages = captured;
-    _cachedRevision = revision;
-    _cachedCaptureRect = captureRect;
-    _cachedCaptureOrigin = captureOrigin;
-    _cachedSurfaceScale = surfaceScale;
-
-    return _BackdropCaptureResult(
-      images: captured,
-      captureOrigin: captureOrigin,
-      captureSize: captured.capturedLogicalSize,
-      surfaceScale: surfaceScale,
-    );
+    return null;
   }
 
   ui.Picture _recordGlassPicture(
@@ -908,15 +1182,15 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
     const double pad = _kLensSnapshotPadding;
     final double snapW = _size.width + pad * 2.0;
     final double snapH = _size.height + pad * 2.0;
-    // Full high-DPI snapshot (capped to 2048px) eliminates jagged aliasing when
-    // the crystal droplet magnifies by 1.18x on 3x-4x DPR screens.
-    final double maxScale = (2048.0 / (snapW > snapH ? snapW : snapH)).clamp(
+    // Crisp high-DPI snapshot (capped to 1280px) keeps droplet magnification
+    // anti-aliased on 3x-4x DPR displays without stalling the UI thread.
+    final double maxScale = (1280.0 / (snapW > snapH ? snapW : snapH)).clamp(
       1.0,
-      3.5,
+      2.8,
     );
-    final double scale = _devicePixelRatio.clamp(2.0, maxScale);
-    final int imgW = (snapW * scale).ceil().clamp(1, 2048);
-    final int imgH = (snapH * scale).ceil().clamp(1, 2048);
+    final double scale = _devicePixelRatio.clamp(1.75, maxScale);
+    final int imgW = (snapW * scale).ceil().clamp(1, 1280);
+    final int imgH = (snapH * scale).ceil().clamp(1, 1280);
     final Size actualLogicalSize = Size(imgW / scale, imgH / scale);
 
     ui.Picture? backdropFillPicture;
@@ -925,7 +1199,7 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
     final owner = _ownerRenderBox;
     Rect? rawCaptureRect;
     Offset rawCaptureOrigin = Offset.zero;
-    double rawScale = (_devicePixelRatio * 0.80).clamp(2.0, 3.2);
+    double rawScale = (_devicePixelRatio * 0.65).clamp(1.5, 2.5);
     if (controller != null && owner != null && controller.isAvailable) {
       final Rect? surfaceRect = controller.rectInBackdrop(owner, _size);
       final Size hostSize = controller.backdropSize;
@@ -942,12 +1216,12 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
         );
         if (rawCaptureRect.width > 1.0 && rawCaptureRect.height > 1.0) {
           rawCaptureOrigin = surfaceRect.topLeft - rawCaptureRect.topLeft;
-          final double maxRaw = (2048.0 /
+          final double maxRaw = (1024.0 /
                   (rawCaptureRect.width > rawCaptureRect.height
                       ? rawCaptureRect.width
                       : rawCaptureRect.height))
-              .clamp(1.0, 3.2);
-          rawScale = rawScale.clamp(1.5, maxRaw);
+              .clamp(1.0, 2.5);
+          rawScale = rawScale.clamp(1.25, maxRaw);
           rawOverhangBg = controller.captureRawBackdrop(
             logicalRect: rawCaptureRect,
             sampleScale: rawScale,

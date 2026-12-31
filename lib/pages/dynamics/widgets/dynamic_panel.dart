@@ -25,6 +25,8 @@ class DynamicPanel extends StatelessWidget {
   onSetPubSetting;
   final VoidCallback? onEdit;
   final ValueChanged<int>? onSetReplySubject;
+  final bool isMultiColumn;
+  final double? cardWidth;
 
   const DynamicPanel({
     super.key,
@@ -39,6 +41,8 @@ class DynamicPanel extends StatelessWidget {
     this.onSetPubSetting,
     this.onEdit,
     this.onSetReplySubject,
+    this.isMultiColumn = false,
+    this.cardWidth,
   });
 
   @override
@@ -47,9 +51,12 @@ class DynamicPanel extends StatelessWidget {
       return const SizedBox.shrink();
     }
     final theme = Theme.of(context);
+    final bool tiledCard = isMultiColumn && !isDetail && !isSave;
+
     final authorWidget = AuthorPanel(
       item: item,
       isDetail: isDetail,
+      isCompactCard: tiledCard,
       onRemove: onRemove,
       isSave: isSave,
       onSetTop: onSetTop,
@@ -61,54 +68,35 @@ class DynamicPanel extends StatelessWidget {
 
     void showMore() => _imageSaveDialog(context, authorWidget.morePanel);
 
-    final child = Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        onTap:
-            isDetail &&
-                !const {
-                  'DYNAMIC_TYPE_AV',
-                  'DYNAMIC_TYPE_UGC_SEASON',
-                  'DYNAMIC_TYPE_PGC_UNION',
-                  'DYNAMIC_TYPE_PGC',
-                  'DYNAMIC_TYPE_LIVE',
-                  'DYNAMIC_TYPE_LIVE_RCMD',
-                  'DYNAMIC_TYPE_MEDIALIST',
-                  'DYNAMIC_TYPE_COURSES_SEASON',
-                }.contains(item.type)
-            ? null
-            : () => PageUtils.pushDynDetail(item),
-        onLongPress: showMore,
-        onSecondaryTap: PlatformUtils.isMobile ? null : showMore,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-              child: authorWidget,
-            ),
-            if (item.modules.moduleDispute case final moduleDispute?)
-              _buildDispute(theme, moduleDispute),
-            ...dynContent(
-              context,
-              theme: theme,
-              isSave: isSave,
-              isDetail: isDetail,
-              item: item,
-              floor: 1,
-            ),
-            const SizedBox(height: 2),
-            if (!isDetail) ...[
-              if (item.modules.moduleInteraction case ModuleInteraction(
-                :final items,
-              ))
+    final Widget bodyColumn = tiledCard
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+                child: authorWidget,
+              ),
+              if (item.modules.moduleDispute case final moduleDispute?)
+                _buildDispute(theme, moduleDispute),
+              ...dynContent(
+                context,
+                theme: theme,
+                isSave: isSave,
+                isDetail: isDetail,
+                isCompactCard: true,
+                cardWidth: cardWidth,
+                item: item,
+                floor: 1,
+              ),
+              if (item.modules.moduleInteraction
+                  case ModuleInteraction(:final items))
                 if (items != null && items.isNotEmpty)
                   dynInteraction(
                     theme: theme,
                     items: items,
                   ),
-              ActionPanel(item: item),
+              ActionPanel(item: item, isCompact: true),
               if (item.modules.moduleFold case final moduleFold?) ...[
                 Divider(
                   height: 1,
@@ -116,10 +104,96 @@ class DynamicPanel extends StatelessWidget {
                 ),
                 _buildFoldItem(theme, moduleFold),
               ],
-            ] else if (!isSave)
-              const SizedBox(height: 12),
-          ],
+            ],
+          )
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                child: authorWidget,
+              ),
+              if (item.modules.moduleDispute case final moduleDispute?)
+                _buildDispute(theme, moduleDispute),
+              ...dynContent(
+                context,
+                theme: theme,
+                isSave: isSave,
+                isDetail: isDetail,
+                item: item,
+                floor: 1,
+              ),
+              const SizedBox(height: 2),
+              if (!isDetail) ...[
+                if (item.modules.moduleInteraction case ModuleInteraction(
+                  :final items,
+                ))
+                  if (items != null && items.isNotEmpty)
+                    dynInteraction(
+                      theme: theme,
+                      items: items,
+                    ),
+                ActionPanel(item: item),
+                if (item.modules.moduleFold case final moduleFold?) ...[
+                  Divider(
+                    height: 1,
+                    color: theme.dividerColor.withValues(alpha: 0.1),
+                  ),
+                  _buildFoldItem(theme, moduleFold),
+                ],
+              ] else if (!isSave)
+                const SizedBox(height: 12),
+            ],
+          );
+
+    final VoidCallback? onCardTap =
+        isDetail &&
+            !const {
+              'DYNAMIC_TYPE_AV',
+              'DYNAMIC_TYPE_UGC_SEASON',
+              'DYNAMIC_TYPE_PGC_UNION',
+              'DYNAMIC_TYPE_PGC',
+              'DYNAMIC_TYPE_LIVE',
+              'DYNAMIC_TYPE_LIVE_RCMD',
+              'DYNAMIC_TYPE_MEDIALIST',
+              'DYNAMIC_TYPE_COURSES_SEASON',
+            }.contains(item.type)
+        ? null
+        : () => PageUtils.pushDynDetail(item);
+
+    if (tiledCard) {
+      final glasmio = GlasmioColors.of(context);
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onCardTap,
+        onLongPress: showMore,
+        onSecondaryTap: PlatformUtils.isMobile ? null : showMore,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: glasmio.isDark
+                ? const Color(0xFF16161A)
+                : const Color(0xFFFDFDFF),
+            borderRadius: const BorderRadius.all(Radius.circular(16.0)),
+            border: Border.all(
+              color: glasmio.separator.withValues(
+                alpha: glasmio.isDark ? 0.34 : 0.42,
+              ),
+              width: 0.6,
+            ),
+          ),
+          child: bodyColumn,
         ),
+      );
+    }
+
+    final child = Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: onCardTap,
+        onLongPress: showMore,
+        onSecondaryTap: PlatformUtils.isMobile ? null : showMore,
+        child: bodyColumn,
       ),
     );
     if (isSave || (isDetail && !isDetailPortraitW)) {

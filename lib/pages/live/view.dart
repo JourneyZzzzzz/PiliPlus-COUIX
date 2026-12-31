@@ -53,26 +53,53 @@ class _LivePageState extends State<LivePage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return Container(
-      clipBehavior: Clip.hardEdge,
-      margin: const EdgeInsets.symmetric(horizontal: Style.safeSpace),
-      decoration: const BoxDecoration(borderRadius: Style.mdRadius),
-      child: refreshIndicator(
-        key: controller.refreshKey,
-        onRefresh: controller.onRefresh,
-        child: CustomScrollView(
-          controller: controller.scrollController,
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            SliverToBoxAdapter(
-              child: SizedBox(height: GlasmioHeaderInset.of(context)),
+    final Size screenSize = MediaQuery.sizeOf(context);
+    final EdgeInsets viewPad = MediaQuery.viewPaddingOf(context);
+    final bool useTopPadNav =
+        GlasmioAdaptivePolicy.useTopCenterPadNav(screenSize);
+    return ListenableBuilder(
+      listenable: Grid.homeFeedListenable,
+      builder: (context, _) {
+        final layout = Grid.homeFeedLayout(
+          context,
+          childAspectRatio: Style.aspectRatio,
+          textExtent: 68.0,
+        );
+        return Container(
+          clipBehavior: Clip.hardEdge,
+          margin: EdgeInsets.only(
+            left: viewPad.left + layout.sidePad,
+            right: viewPad.right + layout.sidePad,
+          ),
+          decoration: const BoxDecoration(borderRadius: Style.mdRadius),
+          child: refreshIndicator(
+            key: controller.refreshKey,
+            onRefresh: controller.onRefresh,
+            child: CustomScrollView(
+              cacheExtent: 640.0,
+              controller: controller.scrollController,
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: SizedBox(height: GlasmioHeaderInset.of(context) + 8.0),
+                ),
+                Obx(() => _buildTop(controller.topState.value)),
+                Obx(
+                  () => _buildBody(
+                    controller.loadingState.value,
+                    layout.delegate,
+                  ),
+                ),
+                SliverPadding(
+                  padding: EdgeInsets.only(
+                    bottom: (useTopPadNav ? 36.0 : 100.0) + viewPad.bottom,
+                  ),
+                ),
+              ],
             ),
-            Obx(() => _buildTop(controller.topState.value)),
-            Obx(() => _buildBody(controller.loadingState.value)),
-            const SliverPadding(padding: .only(bottom: 100)),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -187,15 +214,10 @@ class _LivePageState extends State<LivePage>
     );
   }
 
-  late final gridDelegate = SliverGridDelegateWithExtentAndRatio(
-    mainAxisSpacing: Style.cardSpace,
-    crossAxisSpacing: Style.cardSpace,
-    maxCrossAxisExtent: Grid.smallCardWidth,
-    childAspectRatio: Style.aspectRatio,
-    mainAxisExtent: textScaler.scale(90),
-  );
-
-  Widget _buildBody(LoadingState<List?> loadingState) {
+  Widget _buildBody(
+    LoadingState<List?> loadingState,
+    SliverGridDelegate gridDelegate,
+  ) {
     return switch (loadingState) {
       Loading() => SliverPadding(
         padding: const .only(top: Style.cardSpace),
