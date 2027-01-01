@@ -410,6 +410,18 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
   Duration _lastTick = Duration.zero;
   late final GlasmioSpring1D _openSpring;
   late final GlasmioSpring1D _hoverYSpring;
+  final GlasmioSpring1D _pressScaleSpring = GlasmioSpring1D(
+    value: 1.0,
+    stiffness: 420.0,
+    damping: 28.0,
+    tolerance: 0.0005,
+  );
+  final GlasmioSpring1D _hoverGlowSpring = GlasmioSpring1D(
+    value: 0.0,
+    stiffness: 560.0,
+    damping: 30.0,
+    tolerance: 0.001,
+  );
 
   int? _activePointer;
   int? _hoveredIndex;
@@ -440,6 +452,8 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
       if (!widget.visible) {
         _activePointer = null;
         _hoveredIndex = null;
+        _pressScaleSpring.target = 1.0;
+        _hoverGlowSpring.target = 0.0;
       }
       _ensureTicking();
     }
@@ -469,10 +483,12 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
 
     final bool settledOpen = _openSpring.step(dt);
     final bool settledHover = _hoverYSpring.step(dt);
+    final bool settledScale = _pressScaleSpring.step(dt);
+    final bool settledGlow = _hoverGlowSpring.step(dt);
     widget.onProgressChanged?.call(_openSpring.value.clamp(0.0, 1.0));
     if (mounted) setState(() {});
 
-    if (settledOpen && settledHover) {
+    if (settledOpen && settledHover && settledScale && settledGlow) {
       _ticker.stop();
     }
   }
@@ -519,6 +535,8 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
     if (next == _hoveredIndex) return;
     final bool hadPrevious = _hoveredIndex != null;
     _hoveredIndex = next;
+    _pressScaleSpring.target = next != null ? 1.018 : 1.0;
+    _hoverGlowSpring.target = next != null ? 0.65 : 0.0;
     if (next != null) {
       if (enableFeedback) HapticFeedback.selectionClick();
       final double targetY = _kVerticalPad + next * widget.itemHeight;
@@ -526,9 +544,9 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
         _hoverYSpring.snap(targetY);
       } else {
         _hoverYSpring.target = targetY;
-        _ensureTicking();
       }
     }
+    _ensureTicking();
     if (mounted) setState(() {});
   }
 
@@ -587,11 +605,15 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
     final double clamped = progress.clamp(0.0, 1.0);
     // docs/dropdown-motion.md: dismissed menu scales toward 0.2 while keeping
     // root list opacity intact; spring overshoot preserved on opening.
-    final double scale = reduced
+    final double openScale = reduced
         ? 1.0
         : (GlasmioMotion.menuDismissScale +
                   (1.0 - GlasmioMotion.menuDismissScale) * progress)
               .clamp(0.2, 1.06);
+    final double scale = reduced ? 1.0 : openScale * _pressScaleSpring.value;
+    final double hoverGlow = reduced
+        ? (_hoveredIndex != null ? 0.5 : 0.0)
+        : _hoverGlowSpring.value.clamp(0.0, 1.0);
     final double opacity = reduced
         ? (widget.visible ? 1.0 : 0.0)
         : (clamped * 2.8).clamp(0.0, 1.0);
@@ -666,8 +688,8 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
                     height: menuHeight,
                     child: GlasmioSurface(
                       cornerRadius: 28.0,
-                      material: GlasmioMaterialPreset.regularMedium,
-                      pressProgress: _hoveredIndex != null ? 0.35 : 0.0,
+                      material: GlasmioMaterialPreset.regularSmall,
+                      pressProgress: hoverGlow,
                       transformScale: scale,
                       opacity: opacity,
                         child: Material(
@@ -691,8 +713,18 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
                                                 alpha: 0.14,
                                               )
                                             : Colors.black.withValues(
-                                                alpha: 0.075,
+                                                alpha: 0.068,
                                               ),
+                                        border: Border.all(
+                                          color: glasmio.isDark
+                                              ? Colors.white.withValues(
+                                                  alpha: 0.09,
+                                                )
+                                              : Colors.white.withValues(
+                                                  alpha: 0.48,
+                                                ),
+                                          width: 0.5,
+                                        ),
                                       ),
                                     ),
                                   ),

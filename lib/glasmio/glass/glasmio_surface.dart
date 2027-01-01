@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -730,6 +731,8 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
   ui.FragmentShader? _impellerBarShader;
   ui.FragmentProgram? _impellerLensProgramRef;
   ui.FragmentShader? _impellerLensShader;
+  ui.ClipPathEngineLayer? _impellerBlurClipLayer;
+  ui.BackdropFilterEngineLayer? _impellerBlurBackdropLayer;
   ui.ClipRectEngineLayer? _impellerClipLayer;
   ui.BackdropFilterEngineLayer? _impellerBarBackdropLayer;
   ui.ClipRectEngineLayer? _impellerLensClipLayer;
@@ -885,6 +888,8 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
     _impellerLensShader?.dispose();
     _impellerLensShader = null;
     _impellerLensProgramRef = null;
+    _impellerBlurClipLayer = null;
+    _impellerBlurBackdropLayer = null;
     _impellerClipLayer = null;
     _impellerBarBackdropLayer = null;
     _impellerLensClipLayer = null;
@@ -894,10 +899,54 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
     super.dispose();
   }
 
+  ui.Path _buildImpellerBlurClipPath() {
+    final Rect primary = _primaryCapsule ?? (Offset.zero & _size);
+    final double rPrimary = math.min(
+      _cornerRadius,
+      math.min(primary.width, primary.height) * 0.5,
+    );
+    final ui.Path path = GlasmioShapes.continuous(rPrimary).getOuterPath(primary);
+
+    final Rect? secondary = _secondaryCapsule;
+    if (secondary != null && secondary.width > 0.5 && secondary.height > 0.5) {
+      final double rSecondary = math.min(
+        _cornerRadius,
+        math.min(secondary.width, secondary.height) * 0.5,
+      );
+      path.addPath(
+        GlasmioShapes.continuous(rSecondary).getOuterPath(secondary),
+        Offset.zero,
+      );
+      // Cover the smooth-union liquid neck bridge when capsules fuse.
+      if (_unionSmoothness > 0.5) {
+        final double bridgeLeft = math.min(primary.right, secondary.right) - 6.0;
+        final double bridgeRight = math.max(primary.left, secondary.left) + 6.0;
+        if (bridgeRight > bridgeLeft) {
+          final double top = math.min(primary.top, secondary.top);
+          final double bottom = math.max(primary.bottom, secondary.bottom);
+          path.addRect(Rect.fromLTRB(bridgeLeft, top, bridgeRight, bottom));
+        }
+      }
+    }
+    return path;
+  }
+
   void _addImpellerLiveToScene(
     ui.SceneBuilder builder,
     ui.FragmentProgram barProgram,
   ) {
+    final double surfaceOpacity = _surfaceOpacity.clamp(0.0, 1.0);
+    if (surfaceOpacity <= 0.002) {
+      _impellerBlurClipLayer = null;
+      _impellerBlurBackdropLayer = null;
+      _impellerClipLayer = null;
+      _impellerBarBackdropLayer = null;
+      _impellerLensClipLayer = null;
+      _impellerLensBackdropLayer = null;
+      addChildrenToScene(builder);
+      return;
+    }
+
     final RenderBox? owner = _ownerRenderBox;
     if (owner == null || !owner.attached || !owner.hasSize) {
       addChildrenToScene(builder);
@@ -934,7 +983,6 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
     }
     final ui.FragmentShader barShader = _impellerBarShader!;
     final Color? tint = _prominentTint;
-    final double surfaceOpacity = _surfaceOpacity.clamp(0.0, 1.0);
 
     // Slots 0, 1 (uTextureSize) & Sampler 0 (uBackdrop) are auto-injected by Impeller.
     barShader
@@ -965,11 +1013,11 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
       ..setFloat(17, _recipe.outerOpacity)
       ..setFloat(18, _recipe.clearFraction)
       ..setFloat(19, _recipe.refractionScale)
-      // Slot 20..23: uBlurAndOpacity
-      ..setFloat(20, _recipe.mainBlurSigma)
+      // Slot 20..23: uBlurAndOpacity (fillDarken, surfaceOpacity, fillLighten, fillNormal)
+      ..setFloat(20, _recipe.fillDarken)
       ..setFloat(21, surfaceOpacity)
-      ..setFloat(22, 0.0)
-      ..setFloat(23, 0.0)
+      ..setFloat(22, _recipe.fillLighten)
+      ..setFloat(23, _recipe.fillNormal)
       // Slot 24..27: uTintColor
       ..setFloat(24, tint != null ? tint.r : 0.0)
       ..setFloat(25, tint != null ? tint.g : 0.0)
@@ -988,10 +1036,39 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
       // Slot 36: uUnionSmoothness
       ..setFloat(36, _unionSmoothness.clamp(0.0, 64.0));
 
-    // Share one GPU FlipBackdrop per backdrop scope (e.g. all chrome pills on
-    // MainApp), while standalone modals/dialogs capture their own live layer.
+    // Share one GPU FlipBackdrop across Pass 1 hardware Gaussian blurs within a
+    // GlasmioBackdropHost scope, then run Pass 2 (live 4-tap bilinear refraction
+    // + chromatic bevel + QuartzCore AIR tone mapping) directly over the
+    // dot-free hardware-blurred interior without triggering ImageFilter.compose
+    // blur-padding coordinate offsets.
     final int? scopedBackdropId =
         _controller != null ? identityHashCode(_controller) : null;
+    final double effectiveSigma =
+        (_recipe.mainBlurSigma * surfaceOpacity).clamp(0.0, 24.0);
+    final bool useHardwareBlurPass = effectiveSigma > 0.25;
+
+    if (useHardwareBlurPass) {
+      _impellerBlurClipLayer = builder.pushClipPath(
+        _buildImpellerBlurClipPath(),
+        clipBehavior: ui.Clip.antiAlias,
+        oldLayer: _impellerBlurClipLayer,
+      );
+      _impellerBlurBackdropLayer = builder.pushBackdropFilter(
+        ui.ImageFilter.blur(
+          sigmaX: effectiveSigma,
+          sigmaY: effectiveSigma,
+          tileMode: ui.TileMode.clamp,
+        ),
+        oldLayer: _impellerBlurBackdropLayer,
+        backdropId: scopedBackdropId,
+      );
+      builder.pop();
+      builder.pop();
+    } else {
+      _impellerBlurClipLayer = null;
+      _impellerBlurBackdropLayer = null;
+    }
+
     _impellerClipLayer = builder.pushClipRect(
       Offset.zero & _size,
       clipBehavior: ui.Clip.hardEdge,
@@ -1000,7 +1077,7 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
     _impellerBarBackdropLayer = builder.pushBackdropFilter(
       ui.ImageFilter.shader(barShader),
       oldLayer: _impellerBarBackdropLayer,
-      backdropId: scopedBackdropId,
+      backdropId: useHardwareBlurPass ? null : scopedBackdropId,
     );
     addChildrenToScene(builder);
     builder.pop();

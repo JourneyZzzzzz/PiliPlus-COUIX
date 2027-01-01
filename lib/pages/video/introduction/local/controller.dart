@@ -3,6 +3,7 @@ import 'package:PiliPlus/models_new/video/video_detail/episode.dart';
 import 'package:PiliPlus/models_new/video/video_detail/stat_detail.dart';
 import 'package:PiliPlus/pages/common/common_intro_controller.dart';
 import 'package:PiliPlus/pages/download/download/controller.dart';
+import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/scroll_offset_helper.dart';
@@ -50,15 +51,33 @@ class LocalIntroController extends CommonIntroController {
   void onInit() {
     super.onInit();
     videoDetail.value.title = videoDetailCtr.args['title'];
-    final controller = Get.find<DownloadController>();
-    list = RxList<BiliDownloadEntryInfo>(controller.episodes);
+    final List<BiliDownloadEntryInfo> entries;
+    if (Get.isRegistered<DownloadController>()) {
+      entries = Get.find<DownloadController>().episodes;
+    } else if (Get.isRegistered<DownloadService>()) {
+      entries = Get.find<DownloadService>().downloadList
+          .where((e) => e.isCompleted)
+          .toList()
+        ..sort(downloadEntrySort);
+    } else {
+      entries = <BiliDownloadEntryInfo>[];
+    }
+    final BiliDownloadEntryInfo? argEntry =
+        videoDetailCtr.args['entry'] as BiliDownloadEntryInfo?;
+    if (argEntry != null && !entries.any((e) => e.cid == argEntry.cid)) {
+      entries.insert(0, argEntry);
+    }
+    list = RxList<BiliDownloadEntryInfo>(entries);
     final currCid = videoDetailCtr.cid.value;
-    final index = list.indexWhere((e) => e.cid == currCid);
+    int index = list.indexWhere((e) => e.cid == currCid);
+    if (index < 0 && list.isNotEmpty) {
+      index = 0;
+    }
     this.index.value = index;
-    if (PlatformUtils.isMobile) {
+    if (PlatformUtils.isMobile && index >= 0 && index < list.length) {
       onVideoDetailChange(list[index]);
     }
-    if (index != 0) {
+    if (index > 0) {
       SchedulerBinding.instance.addPostFrameCallback(jumpToCurr);
     }
   }

@@ -523,11 +523,13 @@ class GlasmioNavOrbIcon extends StatelessWidget {
 }
 
 /// iOS 27 morphing Large Title header:
-/// - At `compactProgress == 0.0`: displays a clean 28sp bold Large Title.
-/// - As the page scrolls (`compactProgress -> 1.0`): smoothly cross-fades into
-///   a compact floating Liquid Glass capsule pill so scrolled content passes
-///   cleanly beneath frosted glass without text collision.
-class GlasmioLargeTitleHeader extends StatelessWidget {
+/// - When [alwaysGlass] is true (e.g. interactive top-left tab pill on Home),
+///   renders as a live Liquid Glass capsule at every scroll position using the
+///   exact same `regularSmall` material and `GlasmioSpring1D` tactile swell as
+///   [FloatingNavigationBar].
+/// - Otherwise cross-fades cleanly from a 27sp Large Title into a floating
+///   Liquid Glass capsule as the feed scrolls beneath it.
+class GlasmioLargeTitleHeader extends StatefulWidget {
   const GlasmioLargeTitleHeader({
     super.key,
     required this.title,
@@ -540,6 +542,7 @@ class GlasmioLargeTitleHeader extends StatelessWidget {
     this.expandedTitleTrailing,
     this.compactTitleTrailing,
     this.pressHighlight = false,
+    this.alwaysGlass = false,
     this.trailing,
     this.hideTrailingWhenCompact = true,
   });
@@ -554,30 +557,136 @@ class GlasmioLargeTitleHeader extends StatelessWidget {
   final Widget? expandedTitleTrailing;
   final Widget? compactTitleTrailing;
   final bool pressHighlight;
+  final bool alwaysGlass;
   final Widget? trailing;
   final bool hideTrailingWhenCompact;
 
   @override
+  State<GlasmioLargeTitleHeader> createState() =>
+      _GlasmioLargeTitleHeaderState();
+}
+
+class _GlasmioLargeTitleHeaderState extends State<GlasmioLargeTitleHeader>
+    with SingleTickerProviderStateMixin {
+  Ticker? _ticker;
+  Duration _lastTick = Duration.zero;
+  // Match FloatingNavigationBar's exact spring feel (barScale: 420/28, lift: 560/30).
+  final GlasmioSpring1D _scaleSpring = GlasmioSpring1D(
+    value: 1.0,
+    stiffness: 420.0,
+    damping: 28.0,
+    tolerance: 0.0005,
+  );
+  final GlasmioSpring1D _pressSpring = GlasmioSpring1D(
+    value: 0.0,
+    stiffness: 560.0,
+    damping: 30.0,
+    tolerance: 0.001,
+  );
+  bool _pointerDown = false;
+
+  bool get _isInteractive =>
+      widget.onTitleTap != null || widget.onTitlePanStart != null;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.pressHighlight) {
+      _pressSpring.snap(0.55);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant GlasmioLargeTitleHeader oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.pressHighlight != oldWidget.pressHighlight) {
+      _pressSpring.target = _pointerDown
+          ? 1.0
+          : (widget.pressHighlight ? 0.55 : 0.0);
+      if (!_pointerDown) {
+        _scaleSpring.target = widget.pressHighlight ? 1.024 : 1.0;
+      }
+      _ensureTicking();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker?.dispose();
+    super.dispose();
+  }
+
+  void _ensureTicking() {
+    _ticker ??= createTicker(_onTick);
+    if (!_ticker!.isActive) {
+      _lastTick = Duration.zero;
+      _ticker!.start();
+    }
+  }
+
+  void _onTick(Duration elapsed) {
+    final double dt = _lastTick == Duration.zero
+        ? 1.0 / 60.0
+        : ((elapsed - _lastTick).inMicroseconds / 1000000.0).clamp(
+            0.001,
+            1.0 / 30.0,
+          );
+    _lastTick = elapsed;
+    final bool settledScale = _scaleSpring.step(dt);
+    final bool settledPress = _pressSpring.step(dt);
+    if (mounted) setState(() {});
+    if (settledScale && settledPress && !_pointerDown) {
+      _ticker?.stop();
+    }
+  }
+
+  void _onPointerDown() {
+    if (!_isInteractive) return;
+    _pointerDown = true;
+    if (enableFeedback) HapticFeedback.selectionClick();
+    _scaleSpring.target = 1.058;
+    _pressSpring.target = 1.0;
+    _ensureTicking();
+  }
+
+  void _onPointerRelease() {
+    if (!_pointerDown) return;
+    _pointerDown = false;
+    _scaleSpring.target = widget.pressHighlight ? 1.024 : 1.0;
+    _pressSpring.target = widget.pressHighlight ? 0.55 : 0.0;
+    _ensureTicking();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final glasmio = GlasmioColors.of(context);
-    final double t = compactProgress.clamp(0.0, 1.0);
-    final double expandedOpacity = (1.0 - t * 1.9).clamp(0.0, 1.0);
-    final double compactOpacity = ((t - 0.20) * 1.65).clamp(0.0, 1.0);
+    final bool reduced = MediaQuery.disableAnimationsOf(context);
+    final double t = widget.compactProgress.clamp(0.0, 1.0);
+    final double expandedOpacity = widget.alwaysGlass
+        ? 0.0
+        : (1.0 - t * 1.9).clamp(0.0, 1.0);
+    final double compactOpacity = widget.alwaysGlass
+        ? 1.0
+        : ((t - 0.20) * 1.65).clamp(0.0, 1.0);
+    final double pillScale = reduced ? 1.0 : _scaleSpring.value;
+    final double pressGlow = reduced
+        ? (widget.pressHighlight ? 0.55 : 0.0)
+        : _pressSpring.value.clamp(0.0, 1.0);
 
     final Widget largeTitle = GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: onTitleTap,
-      onPanStart: onTitlePanStart,
-      onPanUpdate: onTitlePanUpdate,
-      onPanEnd: onTitlePanEnd,
-      onPanCancel: onTitlePanCancel,
+      onTap: widget.onTitleTap,
+      onPanStart: widget.onTitlePanStart,
+      onPanUpdate: widget.onTitlePanUpdate,
+      onPanEnd: widget.onTitlePanEnd,
+      onPanCancel: widget.onTitlePanCancel,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 2.0),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              title,
+              widget.title,
               style: TextStyle(
                 fontSize: 27.0,
                 height: 1.08,
@@ -586,61 +695,79 @@ class GlasmioLargeTitleHeader extends StatelessWidget {
                 color: glasmio.content,
               ),
             ),
-            if (expandedTitleTrailing != null) ...[
+            if (widget.expandedTitleTrailing != null) ...[
               const SizedBox(width: 4.0),
-              expandedTitleTrailing!,
+              widget.expandedTitleTrailing!,
             ],
           ],
         ),
       ),
     );
 
-    final Widget compactGlassPill = DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: const BorderRadius.all(Radius.circular(20.0)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(
-              alpha: (glasmio.isDark ? 0.26 : 0.045) * compactOpacity,
+    final Widget? pillTrailing =
+        widget.compactTitleTrailing ?? widget.expandedTitleTrailing;
+    const double pillHeight = GlasmioSpacing.headerButtonSize;
+    const double pillRadius = pillHeight * 0.5;
+    final Widget compactGlassPill = Transform.scale(
+      scale: pillScale,
+      alignment: Alignment.centerLeft,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: const BorderRadius.all(Radius.circular(pillRadius)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(
+                alpha: (glasmio.isDark ? 0.28 : 0.055) * compactOpacity,
+              ),
+              blurRadius: 12.0 + 4.0 * pressGlow,
+              spreadRadius: -2.0,
+              offset: Offset(0.0, 6.0 + 2.0 * pressGlow),
             ),
-            blurRadius: 12.0,
-            spreadRadius: -2.0,
-            offset: const Offset(0.0, 4.0),
-          ),
-        ],
-      ),
-      child: SizedBox(
-        height: 40.0,
-        child: GlasmioSurface(
-          cornerRadius: 20.0,
-          material: GlasmioMaterialPreset.regularSmall,
-          pressProgress: pressHighlight ? 0.7 : 0.0,
-          opacity: compactOpacity,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTitleTap,
-            onPanStart: onTitlePanStart,
-            onPanUpdate: onTitlePanUpdate,
-            onPanEnd: onTitlePanEnd,
-            onPanCancel: onTitlePanCancel,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14.0),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 15.0,
-                      fontWeight: FontWeight.w500,
-                      color: glasmio.content,
-                    ),
+          ],
+        ),
+        child: SizedBox(
+          height: pillHeight,
+          child: GlasmioSurface(
+            cornerRadius: pillRadius,
+            material: GlasmioMaterialPreset.regularSmall,
+            pressProgress: pressGlow,
+            transformScale: pillScale,
+            opacity: compactOpacity,
+            child: Listener(
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: (_) => _onPointerDown(),
+              onPointerUp: (_) => _onPointerRelease(),
+              onPointerCancel: (_) => _onPointerRelease(),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onTitleTap,
+                onPanStart: widget.onTitlePanStart,
+                onPanUpdate: widget.onTitlePanUpdate,
+                onPanEnd: widget.onTitlePanEnd,
+                onPanCancel: widget.onTitlePanCancel,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: widget.alwaysGlass ? 16.0 : 14.0,
                   ),
-                  if (compactTitleTrailing != null) ...[
-                    const SizedBox(width: 2.0),
-                    compactTitleTrailing!,
-                  ],
-                ],
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        widget.title,
+                        style: TextStyle(
+                          fontSize: widget.alwaysGlass ? 16.0 : 15.0,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -0.2,
+                          color: glasmio.content,
+                        ),
+                      ),
+                      if (pillTrailing != null) ...[
+                        const SizedBox(width: 4.0),
+                        pillTrailing,
+                      ],
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -670,8 +797,8 @@ class GlasmioLargeTitleHeader extends StatelessWidget {
           ],
         ),
         const Spacer(),
-        if (trailing != null)
-          if (hideTrailingWhenCompact)
+        if (widget.trailing != null)
+          if (widget.hideTrailingWhenCompact)
             if (expandedOpacity > 0.01)
               IgnorePointer(
                 ignoring: expandedOpacity < 0.4,
@@ -679,14 +806,14 @@ class GlasmioLargeTitleHeader extends StatelessWidget {
                   opacity: expandedOpacity,
                   child: Transform.scale(
                     scale: 0.88 + 0.12 * expandedOpacity,
-                    child: trailing,
+                    child: widget.trailing,
                   ),
                 ),
               )
             else
               const SizedBox.shrink()
           else
-            trailing!,
+            widget.trailing!,
       ],
     );
   }
