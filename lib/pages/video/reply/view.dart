@@ -25,11 +25,13 @@ class VideoReplyPanel extends StatefulWidget {
     this.replyLevel = 1,
     required this.heroTag,
     required this.isNested,
+    this.showFab = true,
   });
 
   final int replyLevel;
   final String heroTag;
   final bool isNested;
+  final bool showFab;
 
   @override
   State<VideoReplyPanel> createState() => _VideoReplyPanelState();
@@ -150,11 +152,11 @@ class _VideoReplyPanelState extends State<VideoReplyPanel>
                 ),
               ),
               Obx(() => _buildBody(controller.loadingState.value)),
-              if (widget.isNested)
-                const SliverToBoxAdapter(child: SizedBox(height: 86)),
+              if (widget.isNested || !widget.showFab)
+                const SliverToBoxAdapter(child: SizedBox(height: 84)),
             ],
           ),
-          fab: widget.isNested
+          fab: (widget.isNested || !widget.showFab)
               ? null
               : SlideTransition(
                   position: fabAnimation,

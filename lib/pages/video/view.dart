@@ -1256,6 +1256,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                 controller: videoDetailController.plPlayerController,
                 videoDetailCtr: videoDetailController,
                 heroTag: heroTag,
+                showBackButton: !isPortrait,
               ),
               danmuWidget: isPipMode && pipNoDanmaku
                   ? null
@@ -1321,50 +1322,19 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     final bool isFile = videoDetailController.isFileSource;
     final bool showReplyPane = !isFile && videoDetailController.showReply;
     final bool showSeasonTab = !isFile && _shouldShowSeasonPanel;
-    final bool hasMultipleRightTabs = showReplyPane && showSeasonTab;
 
-    // Landscape two-column split (modeled on cilicili):
-    // - Left column: 16:9 player + scrollable Intro, Actions, Season & Related
-    // - Right column: dedicated live Comments panel (plus Playlist tab if any)
-    //   with a hairline separator and bottom-right floating Liquid Glass dock.
+    // Landscape two-column split:
+    // - Left column: 16:9 player (with top-left back orb in HeaderControl) +
+    //   scrollable Intro, Actions, Season entry card & Related videos.
+    // - Right column: single-layer live Comments panel (no redundant TabBar or
+    //   duplicate title bar) with one floating Liquid Glass comment orb at
+    //   bottom-right.
     Widget buildRightPane() {
       final Widget paneContent;
       if (isFile) {
         paneContent = localIntroPanel();
-      } else if (hasMultipleRightTabs) {
-        paneContent = ScaffoldLayout(
-          appBar: buildTabBar(showIntro: false),
-          body: tabBarView(
-            controller: videoDetailController.tabCtr,
-            children: [
-              videoReplyPanel(),
-              seasonPanel,
-            ],
-          ),
-        );
       } else if (showReplyPane) {
-        paneContent = Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 8.0),
-              child: Text(
-                '评论',
-                style: TextStyle(
-                  fontSize: 16.0,
-                  fontWeight: FontWeight.w600,
-                  color: glasmio.content,
-                ),
-              ),
-            ),
-            Divider(
-              height: 0.5,
-              thickness: 0.5,
-              color: glasmio.separator.withValues(alpha: 0.35),
-            ),
-            Expanded(child: videoReplyPanel()),
-          ],
-        );
+        paneContent = videoReplyPanel(showFab: false);
       } else if (showSeasonTab) {
         paneContent = seasonPanel;
       } else {
@@ -1391,26 +1361,12 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         ),
         child: GlasmioBackdropHost(
           sampledContent: paneContent,
-          overlayContent: Positioned(
-            right: 12.0,
-            bottom: padding.bottom + 12.0,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 10.0,
-              children: [
-                GlasmioGlassButton.icon(
-                  size: 44.0,
-                  semanticLabel: '返回',
-                  onTap: () => Navigator.of(context).maybePop(),
-                  child: Icon(
-                    Icons.arrow_back_ios_new_rounded,
-                    size: 17.5,
-                    color: glasmio.content,
-                  ),
-                ),
-                if (showReplyPane)
-                  GlasmioGlassButton.icon(
-                    size: 44.0,
+          overlayContent: showReplyPane
+              ? Positioned(
+                  right: 16.0,
+                  bottom: padding.bottom + 16.0,
+                  child: GlasmioGlassButton.icon(
+                    size: 48.0,
                     semanticLabel: '发表评论',
                     onTap: () {
                       feedBack();
@@ -1423,24 +1379,12 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                     },
                     child: Icon(
                       Icons.edit_rounded,
-                      size: 18.5,
+                      size: 20.0,
                       color: glasmio.content,
                     ),
                   ),
-                if (!isFile)
-                  GlasmioGlassButton.icon(
-                    size: 44.0,
-                    semanticLabel: '发弹幕',
-                    onTap: videoDetailController.showShootDanmakuSheet,
-                    child: Icon(
-                      Icons.add_comment_outlined,
-                      size: 19.0,
-                      color: glasmio.content,
-                    ),
-                  ),
-              ],
-            ),
-          ),
+                )
+              : const SizedBox.shrink(),
         ),
       );
     }
@@ -2121,11 +2065,13 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     );
   }
 
-  Widget videoReplyPanel({bool isNested = false}) => VideoReplyPanel(
-    key: videoReplyPanelKey,
-    isNested: isNested,
-    heroTag: heroTag,
-  );
+  Widget videoReplyPanel({bool isNested = false, bool showFab = true}) =>
+      VideoReplyPanel(
+        key: videoReplyPanelKey,
+        isNested: isNested,
+        showFab: showFab,
+        heroTag: heroTag,
+      );
 
   // ai总结
   void showAiBottomSheet() {
