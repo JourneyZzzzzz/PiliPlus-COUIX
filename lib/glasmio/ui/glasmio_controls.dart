@@ -601,7 +601,7 @@ class GlasmioLargeTitleHeader extends StatelessWidget {
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(
-              alpha: glasmio.isDark ? 0.26 : 0.045,
+              alpha: (glasmio.isDark ? 0.26 : 0.045) * compactOpacity,
             ),
             blurRadius: 12.0,
             spreadRadius: -2.0,
@@ -615,6 +615,7 @@ class GlasmioLargeTitleHeader extends StatelessWidget {
           cornerRadius: 20.0,
           material: GlasmioMaterialPreset.regularSmall,
           pressProgress: pressHighlight ? 0.7 : 0.0,
+          opacity: compactOpacity,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onTitleTap,
@@ -664,10 +665,7 @@ class GlasmioLargeTitleHeader extends StatelessWidget {
             if (compactOpacity > 0.01)
               IgnorePointer(
                 ignoring: compactOpacity < 0.35,
-                child: Opacity(
-                  opacity: compactOpacity,
-                  child: compactGlassPill,
-                ),
+                child: compactGlassPill,
               ),
           ],
         ),
@@ -797,8 +795,9 @@ class GlasmioFloatingSegmentedDock extends StatelessWidget {
         : LayoutBuilder(
             builder: (context, constraints) {
               final int count = tabs.length;
+              final double minW = math.min(140.0, constraints.maxWidth);
               final double targetW = (count * 94.0).clamp(
-                140.0,
+                minW,
                 constraints.maxWidth,
               );
               const double hPad = 4.0;
