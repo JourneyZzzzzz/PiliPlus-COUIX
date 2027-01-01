@@ -363,8 +363,11 @@ class _RenderGlasmioSurface extends RenderProxyBox {
     markNeedsCompositedLayerUpdate();
   }
 
+  int _backdropWakeToken = 0;
+
   void _onBackdropUpdated() {
     if (attached) {
+      _backdropWakeToken++;
       markNeedsCompositedLayerUpdate();
     }
   }
@@ -516,6 +519,7 @@ class _RenderGlasmioSurface extends RenderProxyBox {
       ..secondaryCapsule = _secondaryCapsule
       ..unionSmoothness = _unionSmoothness
       ..transformScale = _transformScale
+      ..backdropWakeToken = _backdropWakeToken
       ..shaderVersion = _shaderVersion;
     return nextLayer;
   }
@@ -671,6 +675,13 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
   set transformScale(double value) {
     if (_transformScale == value) return;
     _transformScale = value;
+    markNeedsAddToScene();
+  }
+
+  int _backdropWakeToken = 0;
+  set backdropWakeToken(int value) {
+    if (_backdropWakeToken == value) return;
+    _backdropWakeToken = value;
     markNeedsAddToScene();
   }
 
