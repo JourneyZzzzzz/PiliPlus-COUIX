@@ -68,12 +68,14 @@ class HeaderControl extends StatefulWidget {
     required this.controller,
     required this.videoDetailCtr,
     required this.heroTag,
+    this.showBackButton = false,
     super.key,
   });
 
   final PlPlayerController controller;
   final VideoDetailController videoDetailCtr;
   final String heroTag;
+  final bool showBackButton;
 
   @override
   State<HeaderControl> createState() => HeaderControlState();
@@ -2141,14 +2143,25 @@ class HeaderControlState extends State<HeaderControl>
 
     showCurrTimeIfNeeded(isFullScreen);
 
-    // Portrait mode: clean unobstructed iOS 26/27 video canvas with only a
-    // floating circular Cast glass orb in the top-right (back orb lives on the
-    // floating Liquid Glass bottom dock; settings live in the bottom-right pill).
+    // Non-fullscreen mode: clean unobstructed iOS 26/27 video canvas.
+    // On Pad split-screen (showBackButton == true), show a dark-media back orb
+    // on top-left paired symmetrically with the top-right Cast orb.
     if (!isFSOrPip) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
         child: Row(
           children: [
+            if (widget.showBackButton)
+              GlasmioMediaOrb(
+                size: 38.0,
+                tooltip: '返回',
+                onTap: () => Navigator.of(context).maybePop(),
+                icon: const Icon(
+                  Icons.arrow_back_ios_new_rounded,
+                  size: 16.5,
+                  color: Colors.white,
+                ),
+              ),
             const Spacer(),
             if (!isFileSource)
               GlasmioMediaOrb(
