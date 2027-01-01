@@ -450,7 +450,7 @@ class _MainAppState extends PopScopeState<MainApp>
           body: GlasmioBackdropSource(
             controller: _glassBackdropController,
             child: GlasmioProgressiveBottomBlur(
-              blurHeight: showBottomEdgeVeil ? (_padding.bottom + 84.0) : 0.0,
+              blurHeight: showBottomEdgeVeil ? (_padding.bottom + 68.0) : 0.0,
               backgroundColor: glasmio.systemBackground,
               child: Padding(padding: padding, child: child),
             ),

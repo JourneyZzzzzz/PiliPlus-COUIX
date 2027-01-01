@@ -508,10 +508,10 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     final double restingH = _kBarHeight - _kRestingLensVPad * 2;
     final double velStretchX = 1.0 + vel.abs() * 0.16;
     final double velSquashY = 1.0 - vel.abs() * 0.10;
-    // iOS 26/27 crystal water droplet overhangs prominently above & below
-    // the sleek 54dp icon-only bar during press/drag.
-    final double lensW = (restingW + 22.0 * lift) * velStretchX;
-    final double lensH = (restingH + 22.0 * lift) * velSquashY;
+    // iOS 26/27 water droplet lifts smoothly slightly beyond the 54dp bar
+    // without swallowing adjacent feed cards.
+    final double lensW = (restingW + 14.0 * lift) * velStretchX;
+    final double lensH = (restingH + 14.0 * lift) * velSquashY;
 
     final double collapseT = reduced
         ? (widget.collapsed ? 1.0 : 0.0)
@@ -1381,6 +1381,7 @@ class _FloatingSideRailState extends State<FloatingSideRail>
                     material: GlasmioMaterialPreset.regularSmall,
                     pressProgress: searchPress,
                     disableGlass: reduced,
+                    transformScale: searchScale,
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTapDown: (_) {

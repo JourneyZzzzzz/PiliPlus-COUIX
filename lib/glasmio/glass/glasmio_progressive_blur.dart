@@ -275,10 +275,10 @@ class _GlasmioProgressiveEdgeBlurLayer extends OffsetLayer {
     final rect = Rect.fromLTWH(0.0, 0.0, width, height);
     final List<double> alphas = _fromBottom
         ? (_disableBlur
-              ? const <double>[0.88, 0.78, 0.60, 0.38, 0.18, 0.06, 0.0]
+              ? const <double>[0.68, 0.56, 0.40, 0.22, 0.10, 0.03, 0.0]
               : (_dark
-                    ? const <double>[0.82, 0.70, 0.50, 0.28, 0.12, 0.03, 0.0]
-                    : const <double>[0.78, 0.66, 0.46, 0.25, 0.10, 0.03, 0.0]))
+                    ? const <double>[0.56, 0.44, 0.30, 0.16, 0.06, 0.015, 0.0]
+                    : const <double>[0.60, 0.48, 0.32, 0.17, 0.07, 0.02, 0.0]))
         : (_disableBlur
               ? const <double>[0.98, 0.94, 0.80, 0.56, 0.30, 0.10, 0.0]
               : (_dark

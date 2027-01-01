@@ -675,6 +675,7 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
                         cornerRadius: 28.0,
                         material: GlasmioMaterialPreset.regularMedium,
                         pressProgress: _hoveredIndex != null ? 0.35 : 0.0,
+                        transformScale: scale,
                         child: Material(
                           type: MaterialType.transparency,
                           child: Stack(

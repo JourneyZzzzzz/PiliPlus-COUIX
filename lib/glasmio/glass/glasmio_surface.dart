@@ -79,6 +79,7 @@ class GlasmioSurface extends StatefulWidget {
     this.primaryCapsule,
     this.secondaryCapsule,
     this.unionSmoothness = 0.0,
+    this.transformScale = 1.0,
   });
 
   final double cornerRadius;
@@ -92,6 +93,7 @@ class GlasmioSurface extends StatefulWidget {
   final Rect? primaryCapsule;
   final Rect? secondaryCapsule;
   final double unionSmoothness;
+  final double transformScale;
 
   @override
   State<GlasmioSurface> createState() => _GlasmioSurfaceState();
@@ -154,6 +156,7 @@ class _GlasmioSurfaceState extends State<GlasmioSurface> {
       primaryCapsule: widget.primaryCapsule,
       secondaryCapsule: widget.secondaryCapsule,
       unionSmoothness: widget.unionSmoothness,
+      transformScale: widget.transformScale,
       shaderVersion: GlasmioShaderRegistry.readyVersion.value,
       child: widget.child,
     );
@@ -243,6 +246,7 @@ class _GlasmioSurfaceRenderWidget extends SingleChildRenderObjectWidget {
     required this.primaryCapsule,
     required this.secondaryCapsule,
     required this.unionSmoothness,
+    required this.transformScale,
     required this.shaderVersion,
     required super.child,
   });
@@ -261,6 +265,7 @@ class _GlasmioSurfaceRenderWidget extends SingleChildRenderObjectWidget {
   final Rect? primaryCapsule;
   final Rect? secondaryCapsule;
   final double unionSmoothness;
+  final double transformScale;
   final int shaderVersion;
 
   @override
@@ -280,6 +285,7 @@ class _GlasmioSurfaceRenderWidget extends SingleChildRenderObjectWidget {
       primaryCapsule: primaryCapsule,
       secondaryCapsule: secondaryCapsule,
       unionSmoothness: unionSmoothness,
+      transformScale: transformScale,
       shaderVersion: shaderVersion,
     );
   }
@@ -304,6 +310,7 @@ class _GlasmioSurfaceRenderWidget extends SingleChildRenderObjectWidget {
       ..primaryCapsule = primaryCapsule
       ..secondaryCapsule = secondaryCapsule
       ..unionSmoothness = unionSmoothness
+      ..transformScale = transformScale
       ..shaderVersion = shaderVersion;
   }
 }
@@ -324,6 +331,7 @@ class _RenderGlasmioSurface extends RenderProxyBox {
     required Rect? primaryCapsule,
     required Rect? secondaryCapsule,
     required double unionSmoothness,
+    required double transformScale,
     required int shaderVersion,
   }) : _controller = controller,
        _cornerRadius = cornerRadius,
@@ -339,6 +347,7 @@ class _RenderGlasmioSurface extends RenderProxyBox {
        _primaryCapsule = primaryCapsule,
        _secondaryCapsule = secondaryCapsule,
        _unionSmoothness = unionSmoothness,
+       _transformScale = transformScale,
        _shaderVersion = shaderVersion;
 
   GlasmioBackdropController _controller;
@@ -463,6 +472,13 @@ class _RenderGlasmioSurface extends RenderProxyBox {
     markNeedsCompositedLayerUpdate();
   }
 
+  double _transformScale;
+  set transformScale(double value) {
+    if (_transformScale == value) return;
+    _transformScale = value;
+    markNeedsCompositedLayerUpdate();
+  }
+
   int _shaderVersion;
   set shaderVersion(int value) {
     if (_shaderVersion == value) return;
@@ -499,6 +515,7 @@ class _RenderGlasmioSurface extends RenderProxyBox {
       ..primaryCapsule = _primaryCapsule
       ..secondaryCapsule = _secondaryCapsule
       ..unionSmoothness = _unionSmoothness
+      ..transformScale = _transformScale
       ..shaderVersion = _shaderVersion;
     return nextLayer;
   }
@@ -647,6 +664,13 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
   set unionSmoothness(double value) {
     if (_unionSmoothness == value) return;
     _unionSmoothness = value;
+    markNeedsAddToScene();
+  }
+
+  double _transformScale = 1.0;
+  set transformScale(double value) {
+    if (_transformScale == value) return;
+    _transformScale = value;
     markNeedsAddToScene();
   }
 
@@ -1243,22 +1267,35 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
           ? rawCaptureOrigin
           : _cachedCaptureOrigin;
       final bgRecorder = ui.PictureRecorder();
-      Canvas(bgRecorder).drawImageRect(
-        bgImage,
-        Rect.fromLTWH(
-          0,
-          0,
-          bgImage.width.toDouble(),
-          bgImage.height.toDouble(),
-        ),
-        Rect.fromLTWH(
-          -origin.dx,
-          -origin.dy,
-          bgW,
-          bgH,
-        ),
-        Paint()..filterQuality = FilterQuality.medium,
+      final bgCanvas = Canvas(bgRecorder);
+      final bgDst = Rect.fromLTWH(
+        -origin.dx,
+        -origin.dy,
+        bgW,
+        bgH,
       );
+      bgCanvas
+        ..drawImageRect(
+          bgImage,
+          Rect.fromLTWH(
+            0,
+            0,
+            bgImage.width.toDouble(),
+            bgImage.height.toDouble(),
+          ),
+          bgDst,
+          Paint()..filterQuality = FilterQuality.medium,
+        )
+        // Softly tone-map the overhang backdrop to match the bar's dark/light
+        // glass surface so the droplet lip never punches a blinding bright hole
+        // in Dark Mode while keeping foreground icons untouched and crisp.
+        ..drawRect(
+          bgDst,
+          Paint()
+            ..color = _dark
+                ? const Color(0x7A0C0C10)
+                : const Color(0x47FFFFFF),
+        );
       backdropFillPicture = bgRecorder.endRecording();
     }
 
@@ -1275,9 +1312,10 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
     if (backdropFillPicture != null) {
       snapBuilder.addPicture(Offset.zero, backdropFillPicture);
     }
-    // Keep the lifted droplet crystal-clear over raw unblurred backdrop + icons;
-    // only fall back to barGlassPicture if no raw backdrop was captured.
-    if (rawOverhangBg == null && barGlassPicture != null) {
+    // Always composite the calibrated glass bar inside the bar bounds so the
+    // lifted droplet smoothly magnifies the actual glass surface + crisp icons
+    // instead of exposing raw unblurred bright thumbnails behind white icons.
+    if (barGlassPicture != null) {
       snapBuilder.addPicture(Offset.zero, barGlassPicture);
     }
     addChildrenToScene(snapBuilder);
