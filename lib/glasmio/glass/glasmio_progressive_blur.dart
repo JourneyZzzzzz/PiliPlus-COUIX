@@ -28,38 +28,86 @@ class GlasmioProgressiveTopBlur extends SingleChildRenderObjectWidget {
   @override
   RenderObject createRenderObject(BuildContext context) {
     final glasmio = GlasmioColors.of(context);
-    return _RenderGlasmioProgressiveTopBlur(
+    return _RenderGlasmioProgressiveEdgeBlur(
       blurHeight: blurHeight,
       dark: glasmio.isDark,
       veilColor: backgroundColor ?? glasmio.groupedBackground,
       disableBlur: MediaQuery.disableAnimationsOf(context),
+      fromBottom: false,
     );
   }
 
   @override
   void updateRenderObject(
     BuildContext context,
-    covariant _RenderGlasmioProgressiveTopBlur renderObject,
+    covariant _RenderGlasmioProgressiveEdgeBlur renderObject,
   ) {
     final glasmio = GlasmioColors.of(context);
     renderObject
       ..blurHeight = blurHeight
       ..dark = glasmio.isDark
       ..veilColor = backgroundColor ?? glasmio.groupedBackground
-      ..disableBlur = MediaQuery.disableAnimationsOf(context);
+      ..disableBlur = MediaQuery.disableAnimationsOf(context)
+      ..fromBottom = false;
   }
 }
 
-class _RenderGlasmioProgressiveTopBlur extends RenderProxyBox {
-  _RenderGlasmioProgressiveTopBlur({
+/// Zero-lag Apple HIG bottom `scrollEdgeEffect` feathered veil beneath a
+/// floating bottom Liquid Glass tab bar on Skia (`EnableImpeller=false`).
+///
+/// Softens high-contrast scrolling cards and thumbnail text right around the
+/// bottom floating chrome while skipping itself during ancestor
+/// [GlasmioBackdropSource] captures so the glass pill refracts live colors.
+class GlasmioProgressiveBottomBlur extends SingleChildRenderObjectWidget {
+  const GlasmioProgressiveBottomBlur({
+    super.key,
+    required this.blurHeight,
+    this.backgroundColor,
+    required super.child,
+  });
+
+  final double blurHeight;
+  final Color? backgroundColor;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) {
+    final glasmio = GlasmioColors.of(context);
+    return _RenderGlasmioProgressiveEdgeBlur(
+      blurHeight: blurHeight,
+      dark: glasmio.isDark,
+      veilColor: backgroundColor ?? glasmio.systemBackground,
+      disableBlur: MediaQuery.disableAnimationsOf(context),
+      fromBottom: true,
+    );
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderGlasmioProgressiveEdgeBlur renderObject,
+  ) {
+    final glasmio = GlasmioColors.of(context);
+    renderObject
+      ..blurHeight = blurHeight
+      ..dark = glasmio.isDark
+      ..veilColor = backgroundColor ?? glasmio.systemBackground
+      ..disableBlur = MediaQuery.disableAnimationsOf(context)
+      ..fromBottom = true;
+  }
+}
+
+class _RenderGlasmioProgressiveEdgeBlur extends RenderProxyBox {
+  _RenderGlasmioProgressiveEdgeBlur({
     required double blurHeight,
     required bool dark,
     required Color veilColor,
     required bool disableBlur,
+    required bool fromBottom,
   }) : _blurHeight = blurHeight,
        _dark = dark,
        _veilColor = veilColor,
-       _disableBlur = disableBlur;
+       _disableBlur = disableBlur,
+       _fromBottom = fromBottom;
 
   double _blurHeight;
   set blurHeight(double value) {
@@ -89,6 +137,13 @@ class _RenderGlasmioProgressiveTopBlur extends RenderProxyBox {
     markNeedsCompositedLayerUpdate();
   }
 
+  bool _fromBottom;
+  set fromBottom(bool value) {
+    if (_fromBottom == value) return;
+    _fromBottom = value;
+    markNeedsCompositedLayerUpdate();
+  }
+
   @override
   bool get alwaysNeedsCompositing => true;
 
@@ -97,20 +152,21 @@ class _RenderGlasmioProgressiveTopBlur extends RenderProxyBox {
 
   @override
   OffsetLayer updateCompositedLayer({
-    required covariant _GlasmioProgressiveTopBlurLayer? oldLayer,
+    required covariant _GlasmioProgressiveEdgeBlurLayer? oldLayer,
   }) {
-    final nextLayer = oldLayer ?? _GlasmioProgressiveTopBlurLayer();
+    final nextLayer = oldLayer ?? _GlasmioProgressiveEdgeBlurLayer();
     nextLayer
       ..size = size
       ..blurHeight = _blurHeight
       ..dark = _dark
       ..veilColor = _veilColor
-      ..disableBlur = _disableBlur;
+      ..disableBlur = _disableBlur
+      ..fromBottom = _fromBottom;
     return nextLayer;
   }
 }
 
-class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
+class _GlasmioProgressiveEdgeBlurLayer extends OffsetLayer {
   static const List<double> _veilStops = <double>[
     0.0,
     0.26,
@@ -164,6 +220,14 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
     markNeedsAddToScene();
   }
 
+  bool _fromBottom = false;
+  set fromBottom(bool value) {
+    if (_fromBottom == value) return;
+    _fromBottom = value;
+    _paramsDirty = true;
+    markNeedsAddToScene();
+  }
+
   @override
   void dispose() {
     _veilPicture?.dispose();
@@ -196,7 +260,10 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
         _paramsDirty = false;
       }
       if (_veilPicture != null) {
-        builder.addPicture(Offset.zero, _veilPicture!);
+        final Offset veilOffset = _fromBottom
+            ? Offset(0.0, _size.height - h)
+            : Offset.zero;
+        builder.addPicture(veilOffset, _veilPicture!);
       }
     }
 
@@ -206,17 +273,25 @@ class _GlasmioProgressiveTopBlurLayer extends OffsetLayer {
   void _rebuildVeilPicture(double width, double height) {
     final recorder = ui.PictureRecorder();
     final rect = Rect.fromLTWH(0.0, 0.0, width, height);
-    final List<double> alphas = _disableBlur
-        ? const <double>[0.98, 0.94, 0.80, 0.56, 0.30, 0.10, 0.0]
-        : (_dark
-              ? const <double>[0.95, 0.88, 0.72, 0.44, 0.19, 0.05, 0.0]
-              : const <double>[0.94, 0.87, 0.70, 0.42, 0.18, 0.05, 0.0]);
+    final List<double> alphas = _fromBottom
+        ? (_disableBlur
+              ? const <double>[0.88, 0.78, 0.60, 0.38, 0.18, 0.06, 0.0]
+              : (_dark
+                    ? const <double>[0.82, 0.70, 0.50, 0.28, 0.12, 0.03, 0.0]
+                    : const <double>[0.78, 0.66, 0.46, 0.25, 0.10, 0.03, 0.0]))
+        : (_disableBlur
+              ? const <double>[0.98, 0.94, 0.80, 0.56, 0.30, 0.10, 0.0]
+              : (_dark
+                    ? const <double>[0.95, 0.88, 0.72, 0.44, 0.19, 0.05, 0.0]
+                    : const <double>[0.94, 0.87, 0.70, 0.42, 0.18, 0.05, 0.0]));
+    final Offset start = _fromBottom ? Offset(0.0, height) : Offset.zero;
+    final Offset end = _fromBottom ? Offset.zero : Offset(0.0, height);
     Canvas(recorder).drawRect(
       rect,
       Paint()
         ..shader = ui.Gradient.linear(
-          Offset.zero,
-          Offset(0.0, height),
+          start,
+          end,
           <Color>[
             for (final double a in alphas) _veilColor.withValues(alpha: a),
           ],

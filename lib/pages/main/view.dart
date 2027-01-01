@@ -433,17 +433,27 @@ class _MainAppState extends PopScopeState<MainApp>
       padding = EdgeInsets.zero;
     }
 
+    final glasmio = GlasmioColors.of(context);
+    final bool showBottomEdgeVeil =
+        sideBar == null &&
+        bottomNav != null &&
+        navDockPosition == MainNavDockPosition.bottomCenter;
+
     child = GlasmioBackdropScope(
       controller: _glassBackdropController,
       child: Material(
-        color: GlasmioColors.of(context).groupedBackground,
+        color: glasmio.groupedBackground,
         child: MainLayout(
           sideBar: sideBar,
           bottomNav: bottomNav,
           navDockPosition: navDockPosition,
           body: GlasmioBackdropSource(
             controller: _glassBackdropController,
-            child: Padding(padding: padding, child: child),
+            child: GlasmioProgressiveBottomBlur(
+              blurHeight: showBottomEdgeVeil ? (_padding.bottom + 84.0) : 0.0,
+              backgroundColor: glasmio.systemBackground,
+              child: Padding(padding: padding, child: child),
+            ),
           ),
         ),
       ),

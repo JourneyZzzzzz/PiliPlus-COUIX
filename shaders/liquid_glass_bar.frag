@@ -185,23 +185,6 @@ vec3 sampleFill(vec2 logicalPos) {
     return s.rgb / max(s.a, 0.00001);
 }
 
-// Glasmio 7-band spectral chromatic aberration along the refracted bevel.
-vec3 sampleSpectralMain(vec2 coord, vec2 delta) {
-    if (dot(delta, delta) <= 0.09) {
-        return sampleMain(coord);
-    }
-    vec3 result = vec3(0.0);
-    for (int band = 0; band < 7; ++band) {
-        float offset = (3.0 - float(band)) * (1.0 / 3.0);
-        vec3 s = sampleMain(coord + delta * offset);
-        float rw = max(1.0 - float(band) * (1.0 / 3.0), 0.0) * 0.5;
-        float gw = max(1.0 - abs(float(band) - 3.0) * (1.0 / 3.0), 0.0) * (1.0 / 3.0);
-        float bw = max(1.0 - float(6 - band) * (1.0 / 3.0), 0.0) * 0.5;
-        result += vec3(s.r * rw, s.g * gw, s.b * bw);
-    }
-    return result;
-}
-
 // Glasmio NativeVibrantColorMatrix.RegularHighlight & ClearHighlight.
 vec3 applyVibrantHighlight(vec3 backdrop, float clearFrac) {
     vec3 reg = vec3(
@@ -243,13 +226,14 @@ void main() {
     float refractScale = clamp(uOpticalParams.w, 0.0, 1.0) * saddle;
 
     // 1. Inner circular-lens refraction on main optical buffer:
-    //    smooth, tight crystal meniscus along bevel without over-stretched rim smears.
-    float innerH = mix(min(extent * 0.26, 15.5), min(extent * 0.30, 18.0), clearFrac);
-    float innerA = mix(min(extent * 0.36, 21.0), min(extent * 0.44, 26.0), clearFrac) * refractScale;
+    //    single-tap sample on resting surfaces (7x lower texture bandwidth and
+    //    zero resting rainbow glare; chromatic dispersion stays reserved for
+    //    the active interactive droplet lens).
+    float innerH = mix(min(extent * 0.22, 13.0), min(extent * 0.28, 17.0), clearFrac);
+    float innerA = mix(min(extent * 0.26, 15.0), min(extent * 0.40, 24.0), clearFrac) * refractScale;
     float dIn = nativeGlassDisplacement(sd, 1.0 / max(innerH, 1.0), innerA);
     vec2 innerPos = p - n * dIn;
-    vec2 prismDelta = n * (dIn * mix(0.045, 0.070, clearFrac));
-    vec3 color = sampleSpectralMain(innerPos, prismDelta);
+    vec3 color = sampleMain(innerPos);
 
     // 2. Original-coordinate blur-fill stage (docs/native-materials.md & NavigationGlassFilter.kt):
     //    weighted stronger in the interior behind icons, lighter along the outer bevel so
@@ -309,13 +293,14 @@ void main() {
         color = mix(color, uTintColor.rgb, clamp(uTintColor.a, 0.0, 1.0));
     }
 
-    // 5. NativeGlassEdges.kt inner Gaussian ring (Y offset 8dp, sigma 5dp, width 4dp, 0.06 opacity).
+    // 5. NativeGlassEdges.kt inner Gaussian ring (Y offset 8dp, sigma 5dp, width 4dp, 0.055 opacity).
+    //    First-order directional shift (sd - n.y * 8.0) avoids a second full superellipse SDF per pixel.
     if (clearFrac < 0.999) {
-        float shiftedSd = evaluateGlassField(p - vec2(0.0, 8.0)).x;
+        float shiftedSd = sd - n.y * 8.0;
         float ringA = shiftedSd / 5.0 * 0.70710678;
         float ringB = (shiftedSd + 4.0) / 5.0 * 0.70710678;
         float innerRing = clamp(nativeGaussianTail(ringA) - nativeGaussianTail(ringB), 0.0, 1.0)
-            * 0.06 * (1.0 - clearFrac);
+            * 0.055 * (1.0 - clearFrac);
         color *= (1.0 - innerRing);
     }
 
@@ -330,22 +315,22 @@ void main() {
     float grazingKey = grazingStrip * nativeHighlightAngular(n.x, grazingThreshold);
     float grazingFill = grazingStrip * nativeHighlightAngular(-n.x, grazingThreshold);
     float grazingMask = nativeHighlightBias(grazingKey, 0.5) + nativeHighlightBias(grazingFill, 0.5);
-    float grazingBias = mix(-0.14, -0.30, dark);
+    float grazingBias = mix(-0.10, -0.24, dark);
     color *= 1.0 + (grazingBias * grazingMask) * (3.0 - 2.0 * color);
 
     // Subtle full-perimeter Fresnel hair-contour in light mode so glass pills
-    // stay razor-sharp even over uniform #F2F2F6 / white surfaces.
+    // stay crisp over uniform #F2F2F6 / white surfaces without heavy grey strokes.
     if (dark < 0.5) {
         float rimContour = nativeHighlightStrip(depth, 0.72, 0.50, aa);
-        color *= 1.0 - rimContour * 0.095 * (1.0 - dark);
+        color *= 1.0 - rimContour * 0.068 * (1.0 - dark);
     }
 
-    // 7. Upper CASDF NativeVibrantColorMatrix specular highlight (top-left key + bottom-right fill).
-    //    Processes actual completed glass color rather than painting flat opaque white.
+    // 7. Soft iOS 26 Fresnel specular highlight (top-left key + bottom-right fill).
+    //    Blends softly with completed glass color instead of painting a glaring white outline.
     vec2 keyDir = normalize(vec2(-0.55, -0.835));
     float align = dot(n, keyDir);
     float specDepth = max(depth - 0.25, 0.0);
-    float specStrip = nativeHighlightStrip(specDepth, 1.35, 0.65, aa);
+    float specStrip = nativeHighlightStrip(specDepth, 1.25, 0.70, aa);
     float specThreshold = mix(
         mix(cos(1.42), cos(1.308997), dark),
         cos(1.308997),
@@ -353,19 +338,18 @@ void main() {
     );
     float keyHi = specStrip * nativeHighlightAngular(align, specThreshold);
     float fillHi = specStrip * nativeHighlightAngular(-align, specThreshold);
-    float specMask = nativeHighlightBias(keyHi, 0.5) + nativeHighlightBias(fillHi, 0.5) * 0.72;
+    float specMask = nativeHighlightBias(keyHi, 0.5) + nativeHighlightBias(fillHi, 0.5) * 0.65;
 
     float press = clamp(uPressProgress, 0.0, 1.0);
     vec3 vibrantSpec = applyVibrantHighlight(color, clearFrac);
-    // Lift curved rim specular into a crisp luminous Fresnel gleam even over dark thumbnails.
-    vec3 rimSpec = mix(vibrantSpec, vec3(1.0), mix(0.46, 0.24, dark));
-    float specAlpha = clamp(specMask * mix(0.94, 0.96, clearFrac) * (1.0 + 0.22 * press), 0.0, 1.0);
+    vec3 rimSpec = mix(vibrantSpec, vec3(1.0), mix(0.20, 0.14, dark));
+    float specAlpha = clamp(specMask * mix(0.42, 0.62, clearFrac) * (1.0 + 0.20 * press), 0.0, 1.0);
     color = mix(color, rimSpec, specAlpha);
 
     // Subtle press surface lift (Glasmio touch vibrant boost).
     if (press > 0.001) {
         vec3 pressColor = applyVibrantHighlight(color, 0.0);
-        color = mix(color, pressColor, press * 0.28);
+        color = mix(color, pressColor, press * 0.16);
     }
 
     color = clamp(color, 0.0, 1.0);
