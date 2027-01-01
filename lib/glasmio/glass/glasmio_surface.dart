@@ -6,7 +6,7 @@ import 'package:PiliPlus/glasmio/core/glasmio_tokens.dart';
 import 'package:PiliPlus/glasmio/glass/glasmio_backdrop.dart';
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter/rendering.dart'
-    show OffsetLayer, PipelineOwner, RenderBox, RenderProxyBox;
+    show MatrixUtils, OffsetLayer, PipelineOwner, RenderBox, RenderProxyBox;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
 
@@ -80,6 +80,7 @@ class GlasmioSurface extends StatefulWidget {
     this.secondaryCapsule,
     this.unionSmoothness = 0.0,
     this.transformScale = 1.0,
+    this.opacity = 1.0,
   });
 
   final double cornerRadius;
@@ -94,6 +95,7 @@ class GlasmioSurface extends StatefulWidget {
   final Rect? secondaryCapsule;
   final double unionSmoothness;
   final double transformScale;
+  final double opacity;
 
   @override
   State<GlasmioSurface> createState() => _GlasmioSurfaceState();
@@ -127,17 +129,26 @@ class _GlasmioSurfaceState extends State<GlasmioSurface> {
     final controller = GlasmioBackdropScope.maybeOf(context);
     final recipe = GlasmioMaterialRecipe.resolve(widget.material, dark: dark);
 
-    // Separate modal windows / overlays without a parent GlasmioBackdropScope
-    // fall back cleanly to calibrated BackdropFilter + continuous specular rim.
-    if (controller == null) {
+    final bool disabled = widget.disableGlass || reduced;
+    final bool useImpellerLive =
+        !disabled && GlasmioShaderRegistry.isImpellerLiveReady;
+    final double clampedOpacity = widget.opacity.clamp(0.0, 1.0);
+    final Widget fadedChild = clampedOpacity < 0.999
+        ? Opacity(opacity: clampedOpacity, child: widget.child)
+        : widget.child;
+
+    // On non-Impeller backends, separate modal windows without an enclosing
+    // GlasmioBackdropScope fall back to calibrated BackdropFilter. On Impeller,
+    // ALL surfaces (including dialogs, toasts, and sheets) run live GPU Liquid Glass.
+    if (controller == null && !useImpellerLive) {
       return _GlasmioModalBackdropFallback(
         cornerRadius: widget.cornerRadius,
         dark: dark,
         recipe: recipe,
         prominentTint: widget.prominentTint,
         prominentOpacity: widget.prominentOpacity,
-        disableGlass: widget.disableGlass || reduced,
-        child: widget.child,
+        disableGlass: disabled,
+        child: fadedChild,
       );
     }
 
@@ -148,7 +159,7 @@ class _GlasmioSurfaceState extends State<GlasmioSurface> {
       surfaceColor: glasmio.systemBackground,
       devicePixelRatio: dpr,
       pressProgress: widget.pressProgress,
-      disableGlass: widget.disableGlass || reduced,
+      disableGlass: disabled,
       recipe: recipe,
       prominentTint: widget.prominentTint,
       prominentOpacity: widget.prominentOpacity,
@@ -157,8 +168,9 @@ class _GlasmioSurfaceState extends State<GlasmioSurface> {
       secondaryCapsule: widget.secondaryCapsule,
       unionSmoothness: widget.unionSmoothness,
       transformScale: widget.transformScale,
+      surfaceOpacity: clampedOpacity,
       shaderVersion: GlasmioShaderRegistry.readyVersion.value,
-      child: widget.child,
+      child: fadedChild,
     );
   }
 }
@@ -247,11 +259,12 @@ class _GlasmioSurfaceRenderWidget extends SingleChildRenderObjectWidget {
     required this.secondaryCapsule,
     required this.unionSmoothness,
     required this.transformScale,
+    required this.surfaceOpacity,
     required this.shaderVersion,
     required super.child,
   });
 
-  final GlasmioBackdropController controller;
+  final GlasmioBackdropController? controller;
   final double cornerRadius;
   final bool dark;
   final Color surfaceColor;
@@ -266,6 +279,7 @@ class _GlasmioSurfaceRenderWidget extends SingleChildRenderObjectWidget {
   final Rect? secondaryCapsule;
   final double unionSmoothness;
   final double transformScale;
+  final double surfaceOpacity;
   final int shaderVersion;
 
   @override
@@ -286,6 +300,7 @@ class _GlasmioSurfaceRenderWidget extends SingleChildRenderObjectWidget {
       secondaryCapsule: secondaryCapsule,
       unionSmoothness: unionSmoothness,
       transformScale: transformScale,
+      surfaceOpacity: surfaceOpacity,
       shaderVersion: shaderVersion,
     );
   }
@@ -311,13 +326,14 @@ class _GlasmioSurfaceRenderWidget extends SingleChildRenderObjectWidget {
       ..secondaryCapsule = secondaryCapsule
       ..unionSmoothness = unionSmoothness
       ..transformScale = transformScale
+      ..surfaceOpacity = surfaceOpacity
       ..shaderVersion = shaderVersion;
   }
 }
 
 class _RenderGlasmioSurface extends RenderProxyBox {
   _RenderGlasmioSurface({
-    required GlasmioBackdropController controller,
+    required GlasmioBackdropController? controller,
     required double cornerRadius,
     required bool dark,
     required Color surfaceColor,
@@ -332,6 +348,7 @@ class _RenderGlasmioSurface extends RenderProxyBox {
     required Rect? secondaryCapsule,
     required double unionSmoothness,
     required double transformScale,
+    required double surfaceOpacity,
     required int shaderVersion,
   }) : _controller = controller,
        _cornerRadius = cornerRadius,
@@ -348,17 +365,18 @@ class _RenderGlasmioSurface extends RenderProxyBox {
        _secondaryCapsule = secondaryCapsule,
        _unionSmoothness = unionSmoothness,
        _transformScale = transformScale,
+       _surfaceOpacity = surfaceOpacity,
        _shaderVersion = shaderVersion;
 
-  GlasmioBackdropController _controller;
-  set controller(GlasmioBackdropController value) {
+  GlasmioBackdropController? _controller;
+  set controller(GlasmioBackdropController? value) {
     if (identical(_controller, value)) return;
     if (attached) {
-      _controller.unregisterConsumer(this, _onBackdropUpdated);
+      _controller?.unregisterConsumer(this, _onBackdropUpdated);
     }
     _controller = value;
     if (attached) {
-      _controller.registerConsumer(this, _onBackdropUpdated);
+      _controller?.registerConsumer(this, _onBackdropUpdated);
     }
     markNeedsCompositedLayerUpdate();
   }
@@ -375,12 +393,12 @@ class _RenderGlasmioSurface extends RenderProxyBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _controller.registerConsumer(this, _onBackdropUpdated);
+    _controller?.registerConsumer(this, _onBackdropUpdated);
   }
 
   @override
   void detach() {
-    _controller.unregisterConsumer(this, _onBackdropUpdated);
+    _controller?.unregisterConsumer(this, _onBackdropUpdated);
     super.detach();
   }
 
@@ -482,6 +500,13 @@ class _RenderGlasmioSurface extends RenderProxyBox {
     markNeedsCompositedLayerUpdate();
   }
 
+  double _surfaceOpacity;
+  set surfaceOpacity(double value) {
+    if (_surfaceOpacity == value) return;
+    _surfaceOpacity = value;
+    markNeedsCompositedLayerUpdate();
+  }
+
   int _shaderVersion;
   set shaderVersion(int value) {
     if (_shaderVersion == value) return;
@@ -519,6 +544,7 @@ class _RenderGlasmioSurface extends RenderProxyBox {
       ..secondaryCapsule = _secondaryCapsule
       ..unionSmoothness = _unionSmoothness
       ..transformScale = _transformScale
+      ..surfaceOpacity = _surfaceOpacity
       ..backdropWakeToken = _backdropWakeToken
       ..shaderVersion = _shaderVersion;
     return nextLayer;
@@ -678,6 +704,13 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
     markNeedsAddToScene();
   }
 
+  double _surfaceOpacity = 1.0;
+  set surfaceOpacity(double value) {
+    if (_surfaceOpacity == value) return;
+    _surfaceOpacity = value;
+    markNeedsAddToScene();
+  }
+
   int _backdropWakeToken = 0;
   set backdropWakeToken(int value) {
     if (_backdropWakeToken == value) return;
@@ -691,6 +724,20 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
     _shaderVersion = value;
     markNeedsAddToScene();
   }
+
+  // Reusable Impeller live GPU shaders & engine layers (disposed in dispose()).
+  ui.FragmentProgram? _impellerBarProgramRef;
+  ui.FragmentShader? _impellerBarShader;
+  ui.FragmentProgram? _impellerLensProgramRef;
+  ui.FragmentShader? _impellerLensShader;
+  ui.ClipRectEngineLayer? _impellerClipLayer;
+  ui.BackdropFilterEngineLayer? _impellerBarBackdropLayer;
+  ui.ClipRectEngineLayer? _impellerLensClipLayer;
+  ui.BackdropFilterEngineLayer? _impellerLensBackdropLayer;
+
+  @override
+  bool get alwaysNeedsAddToScene =>
+      !_disableGlass && GlasmioShaderRegistry.isImpellerLiveReady;
 
   GlasmioDualBackdropImages? _cachedBackdropImages;
   int _cachedRevision = -1;
@@ -832,9 +879,188 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
     _lastBarRecipe = null;
     _lastLensPicture?.dispose();
     _lastLensPicture = null;
+    _impellerBarShader?.dispose();
+    _impellerBarShader = null;
+    _impellerBarProgramRef = null;
+    _impellerLensShader?.dispose();
+    _impellerLensShader = null;
+    _impellerLensProgramRef = null;
+    _impellerClipLayer = null;
+    _impellerBarBackdropLayer = null;
+    _impellerLensClipLayer = null;
+    _impellerLensBackdropLayer = null;
     _ownerRenderBox = null;
     _onAsyncCaptureReady = null;
     super.dispose();
+  }
+
+  void _addImpellerLiveToScene(
+    ui.SceneBuilder builder,
+    ui.FragmentProgram barProgram,
+  ) {
+    final RenderBox? owner = _ownerRenderBox;
+    if (owner == null || !owner.attached || !owner.hasSize) {
+      addChildrenToScene(builder);
+      return;
+    }
+
+    Rect globalRect;
+    try {
+      final Matrix4 transform = owner.getTransformTo(null);
+      globalRect = MatrixUtils.transformRect(transform, Offset.zero & _size);
+    } catch (_) {
+      addChildrenToScene(builder);
+      return;
+    }
+
+    if (!globalRect.left.isFinite ||
+        !globalRect.top.isFinite ||
+        globalRect.width <= 0.5 ||
+        globalRect.height <= 0.5) {
+      addChildrenToScene(builder);
+      return;
+    }
+
+    final double dpr = _devicePixelRatio;
+    final double originPxX = globalRect.left * dpr;
+    final double originPxY = globalRect.top * dpr;
+    final double scalePxX = (globalRect.width / _size.width) * dpr;
+    final double scalePxY = (globalRect.height / _size.height) * dpr;
+
+    if (!identical(_impellerBarProgramRef, barProgram)) {
+      _impellerBarShader?.dispose();
+      _impellerBarShader = barProgram.fragmentShader();
+      _impellerBarProgramRef = barProgram;
+    }
+    final ui.FragmentShader barShader = _impellerBarShader!;
+    final Color? tint = _prominentTint;
+    final double surfaceOpacity = _surfaceOpacity.clamp(0.0, 1.0);
+
+    // Slots 0, 1 (uTextureSize) & Sampler 0 (uBackdrop) are auto-injected by Impeller.
+    barShader
+      // Slot 2, 3: uSurfaceOriginPx
+      ..setFloat(2, originPxX)
+      ..setFloat(3, originPxY)
+      // Slot 4, 5: uSurfaceScalePx
+      ..setFloat(4, scalePxX)
+      ..setFloat(5, scalePxY)
+      // Slot 6, 7: uLogicalSize
+      ..setFloat(6, _size.width)
+      ..setFloat(7, _size.height)
+      // Slot 8: uCornerRadius
+      ..setFloat(8, _cornerRadius)
+      // Slot 9: uDark
+      ..setFloat(9, _dark ? 1.0 : 0.0)
+      // Slot 10: uPressProgress
+      ..setFloat(10, _pressProgress.clamp(0.0, 1.0))
+      // Slot 11: uDpr
+      ..setFloat(11, dpr)
+      // Slot 12..15: uMaterialParams
+      ..setFloat(12, _recipe.saturation)
+      ..setFloat(13, _recipe.blackPoint)
+      ..setFloat(14, _recipe.whitePoint)
+      ..setFloat(15, _recipe.faceFillAlpha)
+      // Slot 16..19: uOpticalParams
+      ..setFloat(16, _recipe.luminanceRollOff)
+      ..setFloat(17, _recipe.outerOpacity)
+      ..setFloat(18, _recipe.clearFraction)
+      ..setFloat(19, _recipe.refractionScale)
+      // Slot 20..23: uBlurAndOpacity
+      ..setFloat(20, _recipe.mainBlurSigma)
+      ..setFloat(21, surfaceOpacity)
+      ..setFloat(22, 0.0)
+      ..setFloat(23, 0.0)
+      // Slot 24..27: uTintColor
+      ..setFloat(24, tint != null ? tint.r : 0.0)
+      ..setFloat(25, tint != null ? tint.g : 0.0)
+      ..setFloat(26, tint != null ? tint.b : 0.0)
+      ..setFloat(27, tint != null ? _prominentOpacity.clamp(0.0, 1.0) : 0.0)
+      // Slot 28..31: uPrimaryCapsule
+      ..setFloat(28, _primaryCapsule?.center.dx ?? 0.0)
+      ..setFloat(29, _primaryCapsule?.center.dy ?? 0.0)
+      ..setFloat(30, _primaryCapsule?.width ?? 0.0)
+      ..setFloat(31, _primaryCapsule?.height ?? 0.0)
+      // Slot 32..35: uSecondaryCapsule
+      ..setFloat(32, _secondaryCapsule?.center.dx ?? 0.0)
+      ..setFloat(33, _secondaryCapsule?.center.dy ?? 0.0)
+      ..setFloat(34, _secondaryCapsule?.width ?? 0.0)
+      ..setFloat(35, _secondaryCapsule?.height ?? 0.0)
+      // Slot 36: uUnionSmoothness
+      ..setFloat(36, _unionSmoothness.clamp(0.0, 64.0));
+
+    // Share one GPU FlipBackdrop per backdrop scope (e.g. all chrome pills on
+    // MainApp), while standalone modals/dialogs capture their own live layer.
+    final int? scopedBackdropId =
+        _controller != null ? identityHashCode(_controller) : null;
+    _impellerClipLayer = builder.pushClipRect(
+      Offset.zero & _size,
+      clipBehavior: ui.Clip.hardEdge,
+      oldLayer: _impellerClipLayer,
+    );
+    _impellerBarBackdropLayer = builder.pushBackdropFilter(
+      ui.ImageFilter.shader(barShader),
+      oldLayer: _impellerBarBackdropLayer,
+      backdropId: scopedBackdropId,
+    );
+    addChildrenToScene(builder);
+    builder.pop();
+    builder.pop();
+
+    // Real-time GPU magnifying droplet lens (zero toImageSync!).
+    final ui.FragmentProgram? lensProgram =
+        GlasmioShaderRegistry.impellerLensProgram;
+    if (lensProgram != null &&
+        _lens.lift > 0.005 &&
+        _lens.width > 2.0 &&
+        _lens.height > 2.0) {
+      if (!identical(_impellerLensProgramRef, lensProgram)) {
+        _impellerLensShader?.dispose();
+        _impellerLensShader = lensProgram.fragmentShader();
+        _impellerLensProgramRef = lensProgram;
+      }
+      final ui.FragmentShader lensShader = _impellerLensShader!;
+      lensShader
+        // Slot 2, 3: uSurfaceOriginPx
+        ..setFloat(2, originPxX)
+        ..setFloat(3, originPxY)
+        // Slot 4, 5: uSurfaceScalePx
+        ..setFloat(4, scalePxX)
+        ..setFloat(5, scalePxY)
+        // Slot 6, 7: uLensCenter
+        ..setFloat(6, _lens.centerX)
+        ..setFloat(7, _lens.centerY)
+        // Slot 8, 9: uLensSize
+        ..setFloat(8, _lens.width)
+        ..setFloat(9, _lens.height)
+        // Slot 10: uLift
+        ..setFloat(10, _lens.lift.clamp(0.0, 1.0))
+        // Slot 11: uDark
+        ..setFloat(11, _dark ? 1.0 : 0.0)
+        // Slot 12: uDpr
+        ..setFloat(12, dpr)
+        // Slot 13: uVelocity
+        ..setFloat(13, _lens.velocity.clamp(-1.0, 1.0));
+
+      final Rect lensClip = Rect.fromCenter(
+        center: Offset(_lens.centerX, _lens.centerY),
+        width: _lens.width + 44.0,
+        height: _lens.height + 44.0,
+      );
+      _impellerLensClipLayer = builder.pushClipRect(
+        lensClip,
+        clipBehavior: ui.Clip.hardEdge,
+        oldLayer: _impellerLensClipLayer,
+      );
+      _impellerLensBackdropLayer = builder.pushBackdropFilter(
+        ui.ImageFilter.shader(lensShader),
+        oldLayer: _impellerLensBackdropLayer,
+      );
+      builder.pop();
+      builder.pop();
+    } else {
+      _impellerLensClipLayer = null;
+      _impellerLensBackdropLayer = null;
+    }
   }
 
   @override
@@ -844,6 +1070,20 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
       offset.dy,
       oldLayer: engineLayer as ui.OffsetEngineLayer?,
     );
+
+    final bool validSize = _size.width > 1.0 && _size.height > 1.0;
+
+    // Fast path: True same-frame Impeller GPU BackdropFilter(ImageFilter.shader).
+    final ui.FragmentProgram? impellerBarProgram =
+        GlasmioShaderRegistry.impellerBarProgram;
+    if (validSize &&
+        !_disableGlass &&
+        ui.ImageFilter.isShaderFilterSupported &&
+        impellerBarProgram != null) {
+      _addImpellerLiveToScene(builder, impellerBarProgram);
+      builder.pop();
+      return;
+    }
 
     // Never re-run glass backdrop capture or shader recording when an enclosing
     // GlasmioBackdropSource (e.g. MainApp) is snapshotting children beneath a
@@ -857,7 +1097,6 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
       return;
     }
 
-    final bool validSize = _size.width > 1.0 && _size.height > 1.0;
     final ui.FragmentProgram? barProgram = GlasmioShaderRegistry.barProgram;
     final ui.FragmentProgram? lensProgram = GlasmioShaderRegistry.lensProgram;
 
@@ -1168,7 +1407,9 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
       Offset.zero & _size,
       Paint()..shader = shader,
     );
-    return recorder.endRecording();
+    final ui.Picture picture = recorder.endRecording();
+    shader.dispose();
+    return picture;
   }
 
   ui.Picture _recordFallbackPicture() {
@@ -1375,7 +1616,9 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
       Rect.fromLTWH(-pad, -pad, snapW, snapH),
       Paint()..shader = shader,
     );
-    return recorder.endRecording();
+    final ui.Picture picture = recorder.endRecording();
+    shader.dispose();
+    return picture;
   }
 }
 

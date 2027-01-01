@@ -70,16 +70,29 @@ class GlasmioShaderRegistry {
 
   static const String _barAsset = 'shaders/liquid_glass_bar.frag';
   static const String _lensAsset = 'shaders/liquid_glass_lens.frag';
+  static const String _impellerBarAsset = 'shaders/liquid_glass_impeller.frag';
+  static const String _impellerLensAsset =
+      'shaders/liquid_glass_lens_impeller.frag';
 
   static ui.FragmentProgram? _barProgram;
   static ui.FragmentProgram? _lensProgram;
+  static ui.FragmentProgram? _impellerBarProgram;
+  static ui.FragmentProgram? _impellerLensProgram;
   static bool _loading = false;
 
   static final ValueNotifier<int> readyVersion = ValueNotifier<int>(0);
 
   static ui.FragmentProgram? get barProgram => _barProgram;
   static ui.FragmentProgram? get lensProgram => _lensProgram;
-  static bool get isReady => _barProgram != null && _lensProgram != null;
+  static ui.FragmentProgram? get impellerBarProgram => _impellerBarProgram;
+  static ui.FragmentProgram? get impellerLensProgram => _impellerLensProgram;
+  static bool get isImpellerLiveReady =>
+      ui.ImageFilter.isShaderFilterSupported && _impellerBarProgram != null;
+  static bool get isReady =>
+      _barProgram != null &&
+      _lensProgram != null &&
+      (!ui.ImageFilter.isShaderFilterSupported ||
+          (_impellerBarProgram != null && _impellerLensProgram != null));
 
   static void ensureLoaded() {
     if (_loading || isReady) return;
@@ -92,9 +105,13 @@ class GlasmioShaderRegistry {
       final results = await Future.wait<ui.FragmentProgram>([
         ui.FragmentProgram.fromAsset(_barAsset),
         ui.FragmentProgram.fromAsset(_lensAsset),
+        ui.FragmentProgram.fromAsset(_impellerBarAsset),
+        ui.FragmentProgram.fromAsset(_impellerLensAsset),
       ]);
       _barProgram = results[0];
       _lensProgram = results[1];
+      _impellerBarProgram = results[2];
+      _impellerLensProgram = results[3];
       readyVersion.value++;
     } catch (_) {
       // Gracefully retain fallback frosted rendering if shader asset fails.
@@ -887,6 +904,11 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
     );
     addChildrenToScene(builder);
     builder.pop();
+    // Under Impeller live GPU BackdropFilter, GlasmioSurface reads the live
+    // framebuffer directly on the GPU — skip offscreen revision/capture work.
+    if (GlasmioShaderRegistry.isImpellerLiveReady) {
+      return;
+    }
     // Flutter retained rendering only invokes this method when a descendant
     // layer changed. Bump revision whenever sampled content updated OR no
     // GlasmioBackdropExclude overlay ran (e.g. pages without a local host).

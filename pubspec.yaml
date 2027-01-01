@@ -278,6 +278,8 @@ flutter:
   shaders:
     - shaders/liquid_glass_bar.frag
     - shaders/liquid_glass_lens.frag
+    - shaders/liquid_glass_impeller.frag
+    - shaders/liquid_glass_lens_impeller.frag
 
   fonts:
     - family: digital_id_num

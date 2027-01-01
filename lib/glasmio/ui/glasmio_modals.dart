@@ -42,26 +42,28 @@ Future<T?> showGlasmioDialog<T>({
       if (reduced) {
         return FadeTransition(opacity: animation, child: child);
       }
-      final CurvedAnimation curved = CurvedAnimation(
-        parent: animation,
-        curve: GlasmioMotion.alertCurve,
-        reverseCurve: GlasmioMotion.alertCurve.flipped,
-      );
       return AnimatedBuilder(
-        animation: curved,
+        animation: animation,
         child: child,
         builder: (context, content) {
-          final double t = curved.value;
           final bool isForward =
               animation.status == AnimationStatus.forward ||
               animation.status == AnimationStatus.completed;
+          final double t = (isForward
+                  ? GlasmioMotion.alertCurve.transform(
+                      animation.value.clamp(0.0, 1.0),
+                    )
+                  : GlasmioMotion.alertCurve.flipped.transform(
+                      animation.value.clamp(0.0, 1.0),
+                    ))
+              .clamp(0.0, 1.0);
           // docs/alert-motion.md: presentation 1.2 -> 1.0, dismissal stays 1.0.
           final double scale = isForward
               ? GlasmioMotion.alertInitialScale +
                     (1.0 - GlasmioMotion.alertInitialScale) * t
               : 1.0;
           return Opacity(
-            opacity: t.clamp(0.0, 1.0),
+            opacity: t,
             child: Transform.scale(scale: scale, child: content),
           );
         },
@@ -411,7 +413,6 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
 
   int? _activePointer;
   int? _hoveredIndex;
-  bool _inPan = false;
 
   @override
   void initState() {
@@ -439,7 +440,6 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
       if (!widget.visible) {
         _activePointer = null;
         _hoveredIndex = null;
-        _inPan = false;
       }
       _ensureTicking();
     }
@@ -542,7 +542,6 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
   /// Returns true if an item was selected.
   bool commitExternalPointer(Offset globalPosition) {
     final int? hit = _hitTestGlobal(globalPosition) ?? _hoveredIndex;
-    _inPan = false;
     _hoveredIndex = null;
     if (mounted) setState(() {});
     if (hit != null) {
@@ -554,7 +553,6 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
 
   /// Cancels an active external press-drag scrub.
   void cancelExternalPointer() {
-    _inPan = false;
     _hoveredIndex = null;
     if (mounted) setState(() {});
   }
@@ -566,7 +564,6 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
   }
 
   void _commitIndex(int? index) {
-    _inPan = false;
     _hoveredIndex = null;
     if (mounted) setState(() {});
     if (index != null) {
@@ -619,63 +616,60 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
           right: widget.anchorRight,
           child: IgnorePointer(
             ignoring: !widget.visible,
-            child: Opacity(
-              opacity: opacity,
-              child: Transform.scale(
-                alignment: widget.anchorRight != null
-                    ? Alignment.topRight
-                    : Alignment.topLeft,
-                scale: scale,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: const BorderRadius.all(
-                      Radius.circular(28.0),
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(
-                          alpha: glasmio.isDark ? 0.42 : 0.10,
-                        ),
-                        blurRadius: 24.0,
-                        spreadRadius: -4.0,
-                        offset: const Offset(0.0, 8.0),
-                      ),
-                    ],
+            child: Transform.scale(
+              alignment: widget.anchorRight != null
+                  ? Alignment.topRight
+                  : Alignment.topLeft,
+              scale: scale,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: const BorderRadius.all(
+                    Radius.circular(28.0),
                   ),
-                  child: Listener(
-                    behavior: HitTestBehavior.opaque,
-                    onPointerDown: (e) {
-                      if (_activePointer != null) return;
-                      _activePointer = e.pointer;
-                      _inPan = true;
-                      _setHoveredIndex(_hitTestLocal(e.localPosition));
-                    },
-                    onPointerMove: (e) {
-                      if (e.pointer != _activePointer) return;
-                      _setHoveredIndex(_hitTestLocal(e.localPosition));
-                    },
-                    onPointerUp: (e) {
-                      if (e.pointer != _activePointer) return;
-                      _activePointer = null;
-                      final int? hit =
-                          _hitTestLocal(e.localPosition) ?? _hoveredIndex;
-                      _commitIndex(hit);
-                    },
-                    onPointerCancel: (e) {
-                      if (e.pointer != _activePointer) return;
-                      _activePointer = null;
-                      _inPan = false;
-                      _clearHover();
-                    },
-                    child: SizedBox(
-                      key: _menuBoxKey,
-                      width: widget.width,
-                      height: menuHeight,
-                      child: GlasmioSurface(
-                        cornerRadius: 28.0,
-                        material: GlasmioMaterialPreset.regularMedium,
-                        pressProgress: _hoveredIndex != null ? 0.35 : 0.0,
-                        transformScale: scale,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(
+                        alpha: (glasmio.isDark ? 0.42 : 0.10) * opacity,
+                      ),
+                      blurRadius: 24.0,
+                      spreadRadius: -4.0,
+                      offset: const Offset(0.0, 8.0),
+                    ),
+                  ],
+                ),
+                child: Listener(
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: (e) {
+                    if (_activePointer != null) return;
+                    _activePointer = e.pointer;
+                    _setHoveredIndex(_hitTestLocal(e.localPosition));
+                  },
+                  onPointerMove: (e) {
+                    if (e.pointer != _activePointer) return;
+                    _setHoveredIndex(_hitTestLocal(e.localPosition));
+                  },
+                  onPointerUp: (e) {
+                    if (e.pointer != _activePointer) return;
+                    _activePointer = null;
+                    final int? hit =
+                        _hitTestLocal(e.localPosition) ?? _hoveredIndex;
+                    _commitIndex(hit);
+                  },
+                  onPointerCancel: (e) {
+                    if (e.pointer != _activePointer) return;
+                    _activePointer = null;
+                    _clearHover();
+                  },
+                  child: SizedBox(
+                    key: _menuBoxKey,
+                    width: widget.width,
+                    height: menuHeight,
+                    child: GlasmioSurface(
+                      cornerRadius: 28.0,
+                      material: GlasmioMaterialPreset.regularMedium,
+                      pressProgress: _hoveredIndex != null ? 0.35 : 0.0,
+                      transformScale: scale,
+                      opacity: opacity,
                         child: Material(
                           type: MaterialType.transparency,
                           child: Stack(
@@ -733,7 +727,6 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
                   ),
                 ),
               ),
-            ),
           ),
         ),
       ],
