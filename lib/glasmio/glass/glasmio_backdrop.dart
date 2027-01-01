@@ -771,12 +771,12 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
   }
 
   // Coalesced shared backdrop refresh cadence & texture budget:
-  // Regular iOS 26 glass uses 3.6–7.4pt soft optical blur, so 512px textures at
-  // 30Hz (phone) / 15Hz (wide Pad) look visually identical while slashing GPU
-  // raster bandwidth by ~70%. Trailing timers always snap to the exact resting
-  // frame once motion settles.
-  static const int _kMinSharedRecaptureIntervalUs = 33000;
-  static const int _kMinWidePadRecaptureIntervalUs = 65000;
+  // With 512px textures and single-tap shading, 60Hz (phone) / 30Hz (wide Pad)
+  // async recapture tracks live scrolling smoothly while retained rendering
+  // keeps idle/toast/menu frames at 0 captures. Trailing timers always snap to
+  // the exact resting frame once motion settles.
+  static const int _kMinSharedRecaptureIntervalUs = 16000;
+  static const int _kMinWidePadRecaptureIntervalUs = 33000;
   static const double _kMaxSharedTextureDim = 512.0;
   static const double _kMaxWidePadTextureDim = 512.0;
 
