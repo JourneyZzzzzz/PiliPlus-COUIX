@@ -383,9 +383,10 @@ class VideoDetailController extends GetxController
     }
 
     tabCtr = TabController(
-      length: 2,
+      length: showReply ? 2 : 1,
       vsync: this,
-      initialIndex: Pref.defaultShowComment || args.containsKey(rootRpIdKey)
+      initialIndex: showReply &&
+              (Pref.defaultShowComment || args.containsKey(rootRpIdKey))
           ? 1
           : 0,
     );

@@ -1,11 +1,12 @@
 import 'dart:math' as math;
 
 import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart'
-    show BiliDownloadEntryInfo;
+    show BiliDownloadEntryInfo, downloadEntrySort;
 import 'package:PiliPlus/pages/audio/base_controller.dart';
 import 'package:PiliPlus/pages/download/download/controller.dart';
 import 'package:PiliPlus/pages/sponsor_block/block_mixin.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
+import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:get/get.dart';
 
@@ -25,7 +26,15 @@ class OfflineAudioController extends GetxController
   void onInit() {
     super.onInit();
     final args = Get.arguments;
-    playlist = args['playlist'] ?? Get.find<DownloadController>().episodes;
+    playlist = args['playlist'] ??
+        (Get.isRegistered<DownloadController>()
+            ? Get.find<DownloadController>().episodes
+            : Get.isRegistered<DownloadService>()
+                ? (Get.find<DownloadService>().downloadList
+                      .where((e) => e.isCompleted)
+                      .toList()
+                    ..sort(downloadEntrySort))
+                : <BiliDownloadEntryInfo>[]);
     final int index;
     if (args['index'] case final int i) {
       index = i;

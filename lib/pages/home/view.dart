@@ -353,6 +353,7 @@ class _HomePageState extends CommonPageState<HomePage>
         onTitlePanEnd: hasMultipleTabs ? _onTitlePanEnd : null,
         onTitlePanCancel: hasMultipleTabs ? _onTitlePanCancel : null,
         pressHighlight: _menuOpen,
+        alwaysGlass: true,
         hideTrailingWhenCompact: false,
         expandedTitleTrailing: expandedChevron,
         compactTitleTrailing: compactChevron,
