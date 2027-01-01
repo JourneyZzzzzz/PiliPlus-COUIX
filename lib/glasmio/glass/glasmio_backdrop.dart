@@ -216,16 +216,12 @@ class GlasmioBackdropController {
     }
   }
 
-  void beginExcludeDirtyMark() {
-    _sourceLayer?.beginExcludeDirtyMark();
+  void markExcludeAddedToScene() {
+    _sourceLayer?.markExcludeAddedToScene();
   }
 
-  void endExcludeDirtyMark() {
-    _sourceLayer?.endExcludeDirtyMark();
-  }
-
-  void markSampledContentDirty() {
-    _sourceLayer?.markSampledContentDirty();
+  void markSampledContentAddedToScene() {
+    _sourceLayer?.markSampledContentAddedToScene();
   }
 
   void _attach(
@@ -513,21 +509,6 @@ class _GlasmioBackdropExcludeLayer extends OffsetLayer {
   GlasmioBackdropController? controller;
 
   @override
-  void markNeedsAddToScene() {
-    final c = controller;
-    if (c != null) {
-      c.beginExcludeDirtyMark();
-      try {
-        super.markNeedsAddToScene();
-      } finally {
-        c.endExcludeDirtyMark();
-      }
-    } else {
-      super.markNeedsAddToScene();
-    }
-  }
-
-  @override
   void addToScene(ui.SceneBuilder builder) {
     if (GlasmioBackdropCaptureGuard.isCapturing) {
       return;
@@ -539,13 +520,16 @@ class _GlasmioBackdropExcludeLayer extends OffsetLayer {
     );
     addChildrenToScene(builder);
     builder.pop();
+    controller?.markExcludeAddedToScene();
   }
 }
 
 /// Marks a page's sampled feed subtree inside a shared ancestor
-/// [GlasmioBackdropSource] so real content mutations (scrolling, card paints,
-/// image decodes) always mark the ancestor source dirty even when a sibling
-/// [GlasmioBackdropExclude] overlay already dirtied the frame earlier.
+/// [GlasmioBackdropSource]. Because Flutter's retained rendering only invokes
+/// `addToScene` on layers whose subtree actually dirtied since the previous
+/// frame (reusing `addRetained` otherwise), this reliably detects real content
+/// mutations (scrolling, card paints, image decodes, tab changes) while
+/// ignoring sibling [GlasmioBackdropExclude] overlay animations.
 class _GlasmioSampledContentMarker extends SingleChildRenderObjectWidget {
   const _GlasmioSampledContentMarker({
     required this.controller,
@@ -601,9 +585,21 @@ class _GlasmioSampledContentLayer extends OffsetLayer {
   GlasmioBackdropController? controller;
 
   @override
-  void markNeedsAddToScene() {
-    controller?.markSampledContentDirty();
-    super.markNeedsAddToScene();
+  void addToScene(ui.SceneBuilder builder) {
+    if (GlasmioBackdropCaptureGuard.isCapturing) {
+      builder.pushOffset(offset.dx, offset.dy);
+      addChildrenToScene(builder);
+      builder.pop();
+      return;
+    }
+    engineLayer = builder.pushOffset(
+      offset.dx,
+      offset.dy,
+      oldLayer: engineLayer as ui.OffsetEngineLayer?,
+    );
+    addChildrenToScene(builder);
+    builder.pop();
+    controller?.markSampledContentAddedToScene();
   }
 }
 
@@ -786,29 +782,19 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
 
   int _contentRevision = 0;
   int get contentRevision => _contentRevision;
-  int _excludeDirtyDepth = 0;
-  bool _realContentDirty = true;
+  bool _sampledContentRanThisFrame = false;
+  bool _excludeRanThisFrame = false;
   bool _consumerSyncScheduled = false;
   VoidCallback? onContentRevisionChanged;
   bool _isCapturing = false;
   bool _disposed = false;
 
-  void beginExcludeDirtyMark() => _excludeDirtyDepth++;
-
-  void endExcludeDirtyMark() {
-    if (_excludeDirtyDepth > 0) _excludeDirtyDepth--;
+  void markExcludeAddedToScene() {
+    _excludeRanThisFrame = true;
   }
 
-  void markSampledContentDirty() {
-    _realContentDirty = true;
-  }
-
-  @override
-  void markNeedsAddToScene() {
-    if (_excludeDirtyDepth == 0) {
-      _realContentDirty = true;
-    }
-    super.markNeedsAddToScene();
+  void markSampledContentAddedToScene() {
+    _sampledContentRanThisFrame = true;
   }
 
   final Map<_SharedBackdropKey, _SharedBackdropSlot> _sharedSlots =
@@ -844,7 +830,6 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
       slot.trailingTimer?.cancel();
       slot.trailingTimer = null;
     }
-    _realContentDirty = false;
     _contentRevision++;
     _scheduleConsumerSync();
     SchedulerBinding.instance.ensureVisualUpdate();
@@ -893,6 +878,8 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
 
   @override
   void addToScene(ui.SceneBuilder builder) {
+    _sampledContentRanThisFrame = false;
+    _excludeRanThisFrame = false;
     engineLayer = builder.pushOffset(
       offset.dx,
       offset.dy,
@@ -900,8 +887,10 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
     );
     addChildrenToScene(builder);
     builder.pop();
-    if (_realContentDirty) {
-      _realContentDirty = false;
+    // Flutter retained rendering only invokes this method when a descendant
+    // layer changed. Bump revision whenever sampled content updated OR no
+    // GlasmioBackdropExclude overlay ran (e.g. pages without a local host).
+    if (_sampledContentRanThisFrame || !_excludeRanThisFrame) {
       _contentRevision++;
       if (_shouldNotifyConsumersOnRevisionBump()) {
         _scheduleConsumerSync();

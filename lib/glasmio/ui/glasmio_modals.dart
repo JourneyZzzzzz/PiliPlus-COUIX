@@ -606,10 +606,12 @@ class GlasmioPopUpMenuState extends State<GlasmioPopUpMenu>
       fit: StackFit.expand,
       children: [
         if (widget.visible)
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onDismiss,
-            child: const SizedBox.expand(),
+          Positioned.fill(
+            child: Listener(
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: (_) => widget.onDismiss(),
+              child: const SizedBox.expand(),
+            ),
           ),
         Positioned(
           top: widget.anchorTop,
