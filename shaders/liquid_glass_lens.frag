@@ -182,14 +182,14 @@ void main() {
     float dIn = 10.2 * bevel * lift;
     vec2 refractedPos = magnifiedPos - n * dIn;
 
-    // 3. Vivid 7-band chromatic rainbow dispersion strictly along the curved bubble lip.
-    vec2 aberDelta = n * ((4.8 + abs(uVelocity) * 2.4) * bevel * bevel * lift);
+    // 3. Refined 7-band chromatic dispersion strictly along the curved bubble lip.
+    vec2 aberDelta = n * ((2.2 + abs(uVelocity) * 1.2) * bevel * bevel * lift);
     vec4 sampled = sampleSpectral(refractedPos, aberDelta);
     vec3 color = sampled.rgb;
 
     // Crystal clarity inside the droplet (vivid optical sheen, no milky veil).
     float lum = dot(color, vec3(0.2126, 0.7152, 0.0722));
-    color = clamp(vec3(lum) + (color - vec3(lum)) * (1.0 + 0.12 * lift), 0.0, 1.0);
+    color = clamp(vec3(lum) + (color - vec3(lum)) * (1.0 + 0.10 * lift), 0.0, 1.0);
     color = mix(color, vec3(1.0), mix(0.03, 0.015, dark) * lift);
 
     // 4. Clean luminous crystal caustic on upper-left bevel + subtle depth on lower-right.
@@ -197,23 +197,23 @@ void main() {
     vec2 topLight = normalize(vec2(-0.42, -0.91));
     float align = dot(n, topLight);
     float shadowSide = clamp(-align, 0.0, 1.0);
-    color *= 1.0 - innerRingBand * mix(0.07, 0.12, dark) * shadowSide * lift;
-    color = mix(color, vec3(1.0), innerRingBand * max(align, 0.0) * mix(0.40, 0.28, dark) * lift);
+    color *= 1.0 - innerRingBand * mix(0.06, 0.10, dark) * shadowSide * lift;
+    color = mix(color, vec3(1.0), innerRingBand * max(align, 0.0) * mix(0.24, 0.18, dark) * lift);
 
-    // Razor-sharp hairline exterior glass contour.
+    // Soft hairline exterior glass contour.
     float outerEdge = nativeHighlightStrip(depth, 0.85, 0.40, aa);
     vec3 edgeColor = mix(vec3(0.46, 0.48, 0.54), vec3(1.0), dark);
-    color = mix(color, edgeColor, outerEdge * mix(0.32, 0.30, dark) * lift);
+    color = mix(color, edgeColor, outerEdge * mix(0.22, 0.24, dark) * lift);
 
-    // 5. Authentic Glasmio ClearHighlight vibrant double specular arc (top-left + bottom-right).
+    // 5. Soft iOS 26 ClearHighlight double specular arc (top-left + bottom-right).
     float specDepth = max(depth - 0.30, 0.0);
-    float specStrip = nativeHighlightStrip(specDepth, 1.55, 0.65, aa);
+    float specStrip = nativeHighlightStrip(specDepth, 1.45, 0.68, aa);
     float clearThreshold = cos(1.308997);
     float keyHi = specStrip * nativeHighlightAngular(align, clearThreshold);
     float fillHi = specStrip * nativeHighlightAngular(-align, clearThreshold);
-    float specMask = nativeHighlightBias(keyHi, 0.5) + nativeHighlightBias(fillHi, 0.5) * 0.76;
+    float specMask = nativeHighlightBias(keyHi, 0.5) + nativeHighlightBias(fillHi, 0.5) * 0.68;
     vec3 clearSpec = applyClearHighlight(color);
-    color = mix(color, clearSpec, clamp(specMask * 0.94 * lift, 0.0, 1.0));
+    color = mix(color, clearSpec, clamp(specMask * 0.56 * lift, 0.0, 1.0));
 
     color = clamp(color, 0.0, 1.0);
     float lensAlpha = coverage * lift;

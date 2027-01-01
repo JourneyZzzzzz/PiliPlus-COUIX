@@ -216,8 +216,16 @@ class GlasmioBackdropController {
     }
   }
 
-  void suppressNextRevisionBumpIfMatches(int capturedRevision) {
-    _sourceLayer?.suppressNextRevisionBumpIfMatches(capturedRevision);
+  void beginExcludeDirtyMark() {
+    _sourceLayer?.beginExcludeDirtyMark();
+  }
+
+  void endExcludeDirtyMark() {
+    _sourceLayer?.endExcludeDirtyMark();
+  }
+
+  void markSampledContentDirty() {
+    _sourceLayer?.markSampledContentDirty();
   }
 
   void _attach(
@@ -226,10 +234,12 @@ class GlasmioBackdropController {
   ) {
     _sourceRenderObject = renderObject;
     _sourceLayer = layer;
+    layer.onContentRevisionChanged = notifyConsumers;
   }
 
   void _detach(_RenderGlasmioBackdropSource renderObject) {
     if (identical(_sourceRenderObject, renderObject)) {
+      _sourceLayer?.onContentRevisionChanged = null;
       _sourceRenderObject = null;
       _sourceLayer = null;
     }
@@ -441,20 +451,48 @@ class _GlasmioAncestorBackdropSource extends InheritedWidget {
 }
 
 /// Excludes an overlay subtree (headers, pills, menus) from ancestor
-/// [GlasmioBackdropSource] offscreen snapshots so nested pages can share one
-/// global backdrop source with zero self-capture or ghosting.
+/// [GlasmioBackdropSource] offscreen snapshots and prevents overlay-only
+/// repaints/animations from bumping the ancestor source's content revision.
 class GlasmioBackdropExclude extends SingleChildRenderObjectWidget {
   const GlasmioBackdropExclude({
     super.key,
+    this.controller,
     required super.child,
   });
 
+  final GlasmioBackdropController? controller;
+
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderGlasmioBackdropExclude();
+      _RenderGlasmioBackdropExclude(
+        controller:
+            controller ?? _GlasmioAncestorBackdropSource.maybeOf(context),
+      );
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderGlasmioBackdropExclude renderObject,
+  ) {
+    renderObject.controller =
+        controller ?? _GlasmioAncestorBackdropSource.maybeOf(context);
+  }
 }
 
 class _RenderGlasmioBackdropExclude extends RenderProxyBox {
+  _RenderGlasmioBackdropExclude({GlasmioBackdropController? controller})
+    : _controller = controller;
+
+  GlasmioBackdropController? _controller;
+  set controller(GlasmioBackdropController? value) {
+    if (identical(_controller, value)) return;
+    _controller = value;
+    final currentLayer = layer;
+    if (currentLayer is _GlasmioBackdropExcludeLayer) {
+      currentLayer.controller = value;
+    }
+  }
+
   @override
   bool get alwaysNeedsCompositing => true;
 
@@ -465,11 +503,30 @@ class _RenderGlasmioBackdropExclude extends RenderProxyBox {
   OffsetLayer updateCompositedLayer({
     required covariant _GlasmioBackdropExcludeLayer? oldLayer,
   }) {
-    return oldLayer ?? _GlasmioBackdropExcludeLayer();
+    final nextLayer = oldLayer ?? _GlasmioBackdropExcludeLayer();
+    nextLayer.controller = _controller;
+    return nextLayer;
   }
 }
 
 class _GlasmioBackdropExcludeLayer extends OffsetLayer {
+  GlasmioBackdropController? controller;
+
+  @override
+  void markNeedsAddToScene() {
+    final c = controller;
+    if (c != null) {
+      c.beginExcludeDirtyMark();
+      try {
+        super.markNeedsAddToScene();
+      } finally {
+        c.endExcludeDirtyMark();
+      }
+    } else {
+      super.markNeedsAddToScene();
+    }
+  }
+
   @override
   void addToScene(ui.SceneBuilder builder) {
     if (GlasmioBackdropCaptureGuard.isCapturing) {
@@ -482,6 +539,71 @@ class _GlasmioBackdropExcludeLayer extends OffsetLayer {
     );
     addChildrenToScene(builder);
     builder.pop();
+  }
+}
+
+/// Marks a page's sampled feed subtree inside a shared ancestor
+/// [GlasmioBackdropSource] so real content mutations (scrolling, card paints,
+/// image decodes) always mark the ancestor source dirty even when a sibling
+/// [GlasmioBackdropExclude] overlay already dirtied the frame earlier.
+class _GlasmioSampledContentMarker extends SingleChildRenderObjectWidget {
+  const _GlasmioSampledContentMarker({
+    required this.controller,
+    required super.child,
+  });
+
+  final GlasmioBackdropController controller;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderGlasmioSampledContent(controller: controller);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderGlasmioSampledContent renderObject,
+  ) {
+    renderObject.controller = controller;
+  }
+}
+
+class _RenderGlasmioSampledContent extends RenderProxyBox {
+  _RenderGlasmioSampledContent({required GlasmioBackdropController controller})
+    : _controller = controller;
+
+  GlasmioBackdropController _controller;
+  set controller(GlasmioBackdropController value) {
+    if (identical(_controller, value)) return;
+    _controller = value;
+    final currentLayer = layer;
+    if (currentLayer is _GlasmioSampledContentLayer) {
+      currentLayer.controller = value;
+    }
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => true;
+
+  @override
+  bool get isRepaintBoundary => true;
+
+  @override
+  OffsetLayer updateCompositedLayer({
+    required covariant _GlasmioSampledContentLayer? oldLayer,
+  }) {
+    final nextLayer = oldLayer ?? _GlasmioSampledContentLayer();
+    nextLayer.controller = _controller;
+    return nextLayer;
+  }
+}
+
+class _GlasmioSampledContentLayer extends OffsetLayer {
+  GlasmioBackdropController? controller;
+
+  @override
+  void markNeedsAddToScene() {
+    controller?.markSampledContentDirty();
+    super.markNeedsAddToScene();
   }
 }
 
@@ -517,9 +639,13 @@ class _GlasmioBackdropHostState extends State<GlasmioBackdropHost> {
       return Stack(
         fit: StackFit.expand,
         children: [
-          widget.sampledContent,
+          _GlasmioSampledContentMarker(
+            controller: ancestorController,
+            child: widget.sampledContent,
+          ),
           Positioned.fill(
             child: GlasmioBackdropExclude(
+              controller: ancestorController,
               child: GlasmioBackdropScope(
                 controller: ancestorController,
                 child: Stack(
@@ -562,6 +688,12 @@ class GlasmioBackdropSource extends StatelessWidget {
 
   final GlasmioBackdropController controller;
   final Widget child;
+
+  /// Returns the enclosing [GlasmioBackdropSource]'s controller for imperative
+  /// refresh signals (such as instant channel switches inside a tab view).
+  static GlasmioBackdropController? maybeControllerOf(BuildContext context) {
+    return _GlasmioAncestorBackdropSource.maybeOf(context);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -642,32 +774,68 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
     GlasmioBackdropRegistry.registerSourceTrimCallback(trimMemory);
   }
 
-  // Coalesced shared backdrop refresh cadence:
-  // - Compact/phone bands (~60Hz async) keep crystal refraction tightly locked
-  //   to tab transitions and scrolling with zero UI-thread blocking.
-  // - Wide Pad bands (~20Hz async) protect 144Hz scrolling while staying sharp.
-  // A trailing timer always snaps to the exact resting frame on idle.
-  static const int _kMinSharedRecaptureIntervalUs = 16000;
-  static const int _kMinWidePadRecaptureIntervalUs = 50000;
-  static const double _kMaxSharedTextureDim = 960.0;
-  static const double _kMaxWidePadTextureDim = 768.0;
+  // Coalesced shared backdrop refresh cadence & texture budget:
+  // Regular iOS 26 glass uses 3.6–7.4pt soft optical blur, so 512px textures at
+  // 30Hz (phone) / 15Hz (wide Pad) look visually identical while slashing GPU
+  // raster bandwidth by ~70%. Trailing timers always snap to the exact resting
+  // frame once motion settles.
+  static const int _kMinSharedRecaptureIntervalUs = 33000;
+  static const int _kMinWidePadRecaptureIntervalUs = 65000;
+  static const double _kMaxSharedTextureDim = 512.0;
+  static const double _kMaxWidePadTextureDim = 512.0;
 
   int _contentRevision = 0;
   int get contentRevision => _contentRevision;
-  bool _suppressNextRevisionBump = false;
+  int _excludeDirtyDepth = 0;
+  bool _realContentDirty = true;
+  bool _consumerSyncScheduled = false;
+  VoidCallback? onContentRevisionChanged;
   bool _isCapturing = false;
   bool _disposed = false;
 
-  void suppressNextRevisionBumpIfMatches(int capturedRevision) {
-    if (_contentRevision == capturedRevision) {
-      _suppressNextRevisionBump = true;
+  void beginExcludeDirtyMark() => _excludeDirtyDepth++;
+
+  void endExcludeDirtyMark() {
+    if (_excludeDirtyDepth > 0) _excludeDirtyDepth--;
+  }
+
+  void markSampledContentDirty() {
+    _realContentDirty = true;
+  }
+
+  @override
+  void markNeedsAddToScene() {
+    if (_excludeDirtyDepth == 0) {
+      _realContentDirty = true;
     }
+    super.markNeedsAddToScene();
   }
 
   final Map<_SharedBackdropKey, _SharedBackdropSlot> _sharedSlots =
       <_SharedBackdropKey, _SharedBackdropSlot>{};
 
   bool get hasContent => firstChild != null;
+
+  bool _shouldNotifyConsumersOnRevisionBump() {
+    if (_sharedSlots.isEmpty) return true;
+    for (final slot in _sharedSlots.values) {
+      if (!slot.inFlight && slot.trailingTimer == null) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _scheduleConsumerSync() {
+    if (_consumerSyncScheduled || _disposed) return;
+    _consumerSyncScheduled = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _consumerSyncScheduled = false;
+      if (!_disposed) {
+        onContentRevisionChanged?.call();
+      }
+    });
+  }
 
   void requestImmediateRefresh() {
     if (_disposed) return;
@@ -676,7 +844,10 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
       slot.trailingTimer?.cancel();
       slot.trailingTimer = null;
     }
+    _realContentDirty = false;
     _contentRevision++;
+    _scheduleConsumerSync();
+    SchedulerBinding.instance.ensureVisualUpdate();
   }
 
   void trimMemory() {
@@ -729,10 +900,12 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
     );
     addChildrenToScene(builder);
     builder.pop();
-    if (_suppressNextRevisionBump) {
-      _suppressNextRevisionBump = false;
-    } else {
+    if (_realContentDirty) {
+      _realContentDirty = false;
       _contentRevision++;
+      if (_shouldNotifyConsumersOnRevisionBump()) {
+        _scheduleConsumerSync();
+      }
     }
   }
 
@@ -800,11 +973,11 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
             : _kMaxSharedTextureDim;
         final double capByMaxDim = textureDimCap / math.max(maxDim, 1.0);
         final double baseScale = isWideBand
-            ? (devicePixelRatio * 0.45).clamp(0.85, 1.35)
-            : (devicePixelRatio * 0.52).clamp(1.10, 1.85);
+            ? (devicePixelRatio * 0.35).clamp(0.55, 1.00)
+            : (devicePixelRatio * 0.38).clamp(0.75, 1.25);
         final double sampleScale = math.min(baseScale, capByMaxDim).clamp(
-          isWideBand ? 0.65 : 0.75,
-          isWideBand ? 1.35 : 1.85,
+          isWideBand ? 0.50 : 0.65,
+          isWideBand ? 1.00 : 1.25,
         );
 
         final int capturedRevision = _contentRevision;
@@ -827,14 +1000,9 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
                 return;
               }
               if (captured == null) return;
-              final bool idleDuringCapture =
-                  _contentRevision == capturedRevision;
               final GlasmioDualBackdropImages? old = slot.images;
               slot.images = captured;
               slot.revision = capturedRevision;
-              if (idleDuringCapture) {
-                _suppressNextRevisionBump = true;
-              }
               if (old != null) {
                 SchedulerBinding.instance.addPostFrameCallback((_) {
                   old.dispose();
@@ -880,8 +1048,8 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
       return null;
     }
 
-    final int imgW = (logicalRect.width * sampleScale).ceil().clamp(1, 1024);
-    final int imgH = (logicalRect.height * sampleScale).ceil().clamp(1, 1024);
+    final int imgW = (logicalRect.width * sampleScale).ceil().clamp(1, 768);
+    final int imgH = (logicalRect.height * sampleScale).ceil().clamp(1, 768);
     final Size capturedLogicalSize = Size(
       imgW / sampleScale,
       imgH / sampleScale,
@@ -957,7 +1125,7 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
     ui.Image? fillImage;
     try {
       final mainRec = ui.PictureRecorder();
-      final mainPaint = Paint()..filterQuality = FilterQuality.medium;
+      final mainPaint = Paint()..filterQuality = FilterQuality.low;
       if (mainSigma >= 0.35) {
         mainPaint.imageFilter = ui.ImageFilter.blur(
           sigmaX: mainSigma,
@@ -1089,8 +1257,8 @@ class _GlasmioBackdropSourceLayer extends OffsetLayer {
     required double sampleScale,
     required Color surfaceColor,
   }) {
-    final int imgW = (logicalRect.width * sampleScale).ceil().clamp(1, 1024);
-    final int imgH = (logicalRect.height * sampleScale).ceil().clamp(1, 1024);
+    final int imgW = (logicalRect.width * sampleScale).ceil().clamp(1, 768);
+    final int imgH = (logicalRect.height * sampleScale).ceil().clamp(1, 768);
 
     // Paint the opaque backdrop fill directly into the capture scene so the
     // raw snapshot completes in a single scene.toImageSync pass instead of two.

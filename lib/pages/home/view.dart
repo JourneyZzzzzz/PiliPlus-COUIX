@@ -122,7 +122,12 @@ class _HomePageState extends CommonPageState<HomePage>
     if (index == _homeController.tabController.index) {
       _homeController.animateToTop();
     } else {
-      _homeController.tabController.animateTo(index);
+      // Switch channel directly in-place (Apple HIG UIMenu behavior) instead of
+      // carousel-sliding through intermediate tabs while the menu spring closes.
+      _homeController.tabController.index = index;
+      GlasmioBackdropSource.maybeControllerOf(
+        context,
+      )?.requestImmediateRefresh();
     }
   }
 

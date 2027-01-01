@@ -696,9 +696,6 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
   double _lastBarUnionSmoothness = -1.0;
   int _lastBarShaderVersion = -1;
 
-  @override
-  bool get alwaysNeedsAddToScene => !_disableGlass;
-
   void _disposePictureDeferred(ui.Picture? pic) {
     if (pic == null) return;
     if (_disposed ||
@@ -1016,8 +1013,8 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
         _localTrailingTimer = null;
 
         final double sampleScale = _recipe.mainBlurSigma <= 1.5
-            ? (_devicePixelRatio * 0.55).clamp(1.15, 1.85)
-            : (_devicePixelRatio * 0.45).clamp(0.85, 1.45);
+            ? (_devicePixelRatio * 0.45).clamp(0.85, 1.35)
+            : (_devicePixelRatio * 0.38).clamp(0.70, 1.15);
         final Future<GlasmioDualBackdropImages?>? future = controller
             .captureDualBackdropAsync(
               logicalRect: captureRect,
@@ -1046,7 +1043,6 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
               _cachedCaptureRect = targetRect;
               _cachedCaptureOrigin = targetOrigin;
               _cachedSurfaceScale = targetScale;
-              controller.suppressNextRevisionBumpIfMatches(revision);
               if (old != null) {
                 SchedulerBinding.instance.addPostFrameCallback((_) {
                   old.dispose();
@@ -1182,15 +1178,15 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
     const double pad = _kLensSnapshotPadding;
     final double snapW = _size.width + pad * 2.0;
     final double snapH = _size.height + pad * 2.0;
-    // Crisp high-DPI snapshot (capped to 1280px) keeps droplet magnification
-    // anti-aliased on 3x-4x DPR displays without stalling the UI thread.
-    final double maxScale = (1280.0 / (snapW > snapH ? snapW : snapH)).clamp(
+    // Crisp bounded snapshot (capped to 768px) keeps droplet magnification
+    // smooth at 120/144Hz on 3x-4x DPR displays without stalling the UI thread.
+    final double maxScale = (768.0 / (snapW > snapH ? snapW : snapH)).clamp(
       1.0,
-      2.8,
+      2.2,
     );
-    final double scale = _devicePixelRatio.clamp(1.75, maxScale);
-    final int imgW = (snapW * scale).ceil().clamp(1, 1280);
-    final int imgH = (snapH * scale).ceil().clamp(1, 1280);
+    final double scale = _devicePixelRatio.clamp(1.25, maxScale);
+    final int imgW = (snapW * scale).ceil().clamp(1, 768);
+    final int imgH = (snapH * scale).ceil().clamp(1, 768);
     final Size actualLogicalSize = Size(imgW / scale, imgH / scale);
 
     ui.Picture? backdropFillPicture;
@@ -1199,7 +1195,7 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
     final owner = _ownerRenderBox;
     Rect? rawCaptureRect;
     Offset rawCaptureOrigin = Offset.zero;
-    double rawScale = (_devicePixelRatio * 0.65).clamp(1.5, 2.5);
+    double rawScale = (_devicePixelRatio * 0.55).clamp(1.15, 2.0);
     if (controller != null && owner != null && controller.isAvailable) {
       final Rect? surfaceRect = controller.rectInBackdrop(owner, _size);
       final Size hostSize = controller.backdropSize;
@@ -1216,12 +1212,12 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
         );
         if (rawCaptureRect.width > 1.0 && rawCaptureRect.height > 1.0) {
           rawCaptureOrigin = surfaceRect.topLeft - rawCaptureRect.topLeft;
-          final double maxRaw = (1024.0 /
+          final double maxRaw = (768.0 /
                   (rawCaptureRect.width > rawCaptureRect.height
                       ? rawCaptureRect.width
                       : rawCaptureRect.height))
-              .clamp(1.0, 2.5);
-          rawScale = rawScale.clamp(1.25, maxRaw);
+              .clamp(1.0, 2.0);
+          rawScale = rawScale.clamp(1.0, maxRaw);
           rawOverhangBg = controller.captureRawBackdrop(
             logicalRect: rawCaptureRect,
             sampleScale: rawScale,
@@ -1261,7 +1257,7 @@ class _GlasmioSurfaceLayer extends OffsetLayer {
           bgW,
           bgH,
         ),
-        Paint()..filterQuality = FilterQuality.high,
+        Paint()..filterQuality = FilterQuality.medium,
       );
       backdropFillPicture = bgRecorder.endRecording();
     }
