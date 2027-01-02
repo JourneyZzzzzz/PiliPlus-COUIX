@@ -535,7 +535,7 @@ class _DynamicsPageState extends CommonPageState<DynamicsPage>
       endDrawer: endDrawer,
       body: GlasmioBackdropHost(
         sampledContent: GlasmioProgressiveTopBlur(
-          blurHeight: totalHeaderHeight + 4.0,
+          blurHeight: totalHeaderHeight + 24.0,
           backgroundColor: glasmio.systemBackground,
           child: NotificationListener<ScrollNotification>(
             onNotification: (notification) {

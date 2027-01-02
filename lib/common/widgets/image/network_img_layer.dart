@@ -14,7 +14,7 @@ class NetworkImgLayer extends StatelessWidget {
     required double this.width,
     required double this.height,
     this.type = .def,
-    this.fadeInDuration = const Duration(milliseconds: 120),
+    this.fadeInDuration = const Duration(milliseconds: 80),
     this.quality = 10,
     this.borderRadius = Style.mdRadius,
     this.placeHolder,
@@ -27,7 +27,7 @@ class NetworkImgLayer extends StatelessWidget {
     super.key,
     required this.src,
     this.type = .def,
-    this.fadeInDuration = const Duration(milliseconds: 120),
+    this.fadeInDuration = const Duration(milliseconds: 80),
     this.quality = 10,
     this.borderRadius = Style.mdRadius,
     this.placeHolder,
@@ -101,13 +101,14 @@ class NetworkImgLayer extends StatelessWidget {
     required bool isEmote,
     required bool isAvatar,
   }) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       width: width,
       height: height,
       clipBehavior: isEmote ? .none : .antiAlias,
       decoration: BoxDecoration(
         shape: isAvatar ? .circle : .rectangle,
-        color: ColorScheme.of(context).onInverseSurface,
+        color: isDark ? const Color(0xFF1C1C1E) : const Color(0xFFF3F3F6),
         borderRadius: isEmote || isAvatar ? null : borderRadius,
       ),
       child: isAvatar

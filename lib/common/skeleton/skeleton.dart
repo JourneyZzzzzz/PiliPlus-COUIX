@@ -1,7 +1,12 @@
-import 'dart:ui' as ui;
+import 'dart:async' show Timer;
 
 import 'package:material_ui/material_ui.dart';
 
+/// Apple HIG anti-flash placeholder wrapper:
+/// - Suppresses skeleton flash completely for fast loads (< 220ms).
+/// - If a network fetch genuinely takes longer than 220ms, gently fades in a
+///   calm, static, low-contrast placeholder without per-item `ShaderMask`
+///   offscreen `saveLayer` beams or ticking `AnimationController`s.
 class Skeleton extends StatefulWidget {
   final Widget child;
 
@@ -11,55 +16,39 @@ class Skeleton extends StatefulWidget {
   State<Skeleton> createState() => _SkeletonState();
 }
 
-class _SkeletonState extends State<Skeleton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  late Color color;
-  final matrix = Matrix4.identity();
+class _SkeletonState extends State<Skeleton> {
+  static const Duration _kGraceDelay = Duration(milliseconds: 220);
+  static const Duration _kFadeDuration = Duration(milliseconds: 180);
+
+  Timer? _delayTimer;
+  bool _visible = false;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController.unbounded(vsync: this)
-      ..repeat(min: -0.5, max: 1.5, period: const Duration(milliseconds: 1000))
-      ..addListener(_setState);
+    _delayTimer = Timer(_kGraceDelay, () {
+      if (mounted) {
+        setState(() => _visible = true);
+      }
+    });
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _delayTimer?.cancel();
     super.dispose();
-  }
-
-  void _setState() {
-    setState(() {});
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    color = Colors.white.withValues(alpha: isDark ? 0.08 : 0.62);
   }
 
   @override
   Widget build(BuildContext context) {
-    final colors = [Colors.transparent, color, color, Colors.transparent];
-    return ShaderMask(
-      blendMode: BlendMode.srcATop,
-      shaderCallback: (Rect bounds) {
-        final width = bounds.width;
-        final height = bounds.height;
-        matrix[12] = width * _controller.value;
-        return ui.Gradient.linear(
-          Offset(0, 0.35 * height),
-          Offset(width, 0.95 * height),
-          colors,
-          const [0.1, 0.3, 0.5, 0.7],
-          TileMode.clamp,
-          matrix.storage,
-        );
-      },
+    final bool reduced = MediaQuery.disableAnimationsOf(context);
+    if (reduced) {
+      return Opacity(opacity: _visible ? 0.55 : 0.0, child: widget.child);
+    }
+    return AnimatedOpacity(
+      opacity: _visible ? 0.55 : 0.0,
+      duration: _kFadeDuration,
+      curve: Curves.easeOut,
       child: widget.child,
     );
   }

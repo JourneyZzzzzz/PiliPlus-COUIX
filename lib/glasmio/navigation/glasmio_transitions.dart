@@ -27,23 +27,32 @@ class GlasmioParallaxPageTransitionsBuilder extends PageTransitionsBuilder {
     final bool rtl = Directionality.of(context) == TextDirection.rtl;
     final double dir = rtl ? -1.0 : 1.0;
 
-    final CurvedAnimation primary = CurvedAnimation(
-      parent: animation,
-      curve: GlasmioMotion.navigationCurve,
-      reverseCurve: GlasmioMotion.navigationCurve.flipped,
-    );
-    final CurvedAnimation secondary = CurvedAnimation(
-      parent: secondaryAnimation,
-      curve: GlasmioMotion.navigationCurve,
-      reverseCurve: GlasmioMotion.navigationCurve.flipped,
-    );
-
     return AnimatedBuilder(
-      animation: Listenable.merge([primary, secondary]),
+      animation: Listenable.merge([animation, secondaryAnimation]),
       child: child,
       builder: (context, content) {
-        final double p = primary.value;
-        final double s = secondary.value;
+        final bool primaryForward =
+            animation.status == AnimationStatus.forward ||
+            animation.status == AnimationStatus.completed;
+        final bool secondaryForward =
+            secondaryAnimation.status == AnimationStatus.forward ||
+            secondaryAnimation.status == AnimationStatus.completed;
+        final double p = (primaryForward
+                ? GlasmioMotion.navigationCurve.transform(
+                    animation.value.clamp(0.0, 1.0),
+                  )
+                : GlasmioMotion.navigationCurve.flipped.transform(
+                    animation.value.clamp(0.0, 1.0),
+                  ))
+            .clamp(0.0, 1.0);
+        final double s = (secondaryForward
+                ? GlasmioMotion.navigationCurve.transform(
+                    secondaryAnimation.value.clamp(0.0, 1.0),
+                  )
+                : GlasmioMotion.navigationCurve.flipped.transform(
+                    secondaryAnimation.value.clamp(0.0, 1.0),
+                  ))
+            .clamp(0.0, 1.0);
 
         Widget page = content!;
 
