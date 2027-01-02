@@ -1699,6 +1699,37 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
         plPlayer(),
 
+        // Display the cached video cover cleanly while auto-play boots so the
+        // player never flashes a jarring pitch-black box before frame 1.
+        Positioned.fill(
+          child: IgnorePointer(
+            child: Obx(() {
+              final bool isBooting =
+                  videoDetailController.autoPlay &&
+                  (!videoDetailController.videoState.value ||
+                      plPlayerController?.videoController == null ||
+                      (plPlayerController?.dataStatus.loading ?? true));
+              final String coverUrl = videoDetailController.cover.value;
+              return AnimatedOpacity(
+                opacity: isBooting && coverUrl.isNotEmpty ? 1.0 : 0.0,
+                duration: const Duration(milliseconds: 140),
+                curve: Curves.easeOut,
+                child: coverUrl.isEmpty
+                    ? const SizedBox.shrink()
+                    : NetworkImgLayer.adaptive(
+                        quality: 60,
+                        type: .emote,
+                        isCacheWidth: true,
+                        fit: isPortrait ? .cover : .contain,
+                        src: coverUrl,
+                        fadeInDuration: Duration.zero,
+                        placeHolder: () => const ColoredBox(color: Colors.black),
+                      ),
+              );
+            }),
+          ),
+        ),
+
         Obx(_buildManualPlay),
 
         if (videoDetailController.plPlayerController.enableBlock ||

@@ -1541,59 +1541,23 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         ],
 
         Obx(() {
-          if (plPlayerController.dataStatus.loading ||
-              (plPlayerController.isBuffering.value &&
-                  plPlayerController.playerStatus.isPlaying)) {
-            return Center(
-              child: GlasmioMediaHudPill(
-                cornerRadius: 24.0,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 18.0,
-                  vertical: 14.0,
-                ),
-                onTap: plPlayerController.refreshPlayer,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Image.asset(
-                      Assets.buffering,
-                      height: 25,
-                      cacheHeight: 25.cacheSize(context),
-                      semanticLabel: "加载中",
-                      color: Colors.white,
-                    ),
-                    if (plPlayerController.isBuffering.value) ...[
-                      const SizedBox(height: 6.0),
-                      Obx(() {
-                        final buffered = plPlayerController.buffered.value;
-                        if (buffered == 0) {
-                          return const Text(
-                            '加载中...',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          );
-                        }
-                        return Text(
-                          DurationUtils.formatDuration(buffered),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
-                        );
-                      }),
-                    ],
-                  ],
-                ),
-              ),
-            );
-          } else {
+          final bool initialLoading = plPlayerController.dataStatus.loading;
+          final bool midBuffering =
+              !initialLoading &&
+              plPlayerController.isBuffering.value &&
+              plPlayerController.playerStatus.isPlaying;
+          if (!initialLoading && !midBuffering) {
             return const SizedBox.shrink();
           }
+          return Center(
+            child: _DelayedPlayerLoadingPill(
+              delay: initialLoading
+                  ? const Duration(milliseconds: 320)
+                  : Duration.zero,
+              onTap: plPlayerController.refreshPlayer,
+              bufferedRx: midBuffering ? plPlayerController.buffered : null,
+            ),
+          );
         }),
 
         /// 点击 快进/快退
@@ -2069,6 +2033,111 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
               ),
             ],
           },
+        ),
+      ),
+    );
+  }
+}
+
+/// Apple HIG delayed minimal loading indicator for the video player.
+/// Suppresses abrupt loading flashes on fast initial startup (< 320ms) while
+/// appearing immediately for mid-playback network rebuffering.
+class _DelayedPlayerLoadingPill extends StatefulWidget {
+  const _DelayedPlayerLoadingPill({
+    required this.delay,
+    required this.onTap,
+    this.bufferedRx,
+  });
+
+  final Duration delay;
+  final VoidCallback onTap;
+  final RxInt? bufferedRx;
+
+  @override
+  State<_DelayedPlayerLoadingPill> createState() =>
+      _DelayedPlayerLoadingPillState();
+}
+
+class _DelayedPlayerLoadingPillState extends State<_DelayedPlayerLoadingPill> {
+  Timer? _timer;
+  late bool _visible = widget.delay == Duration.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_visible) {
+      _timer = Timer(widget.delay, () {
+        if (mounted) setState(() => _visible = true);
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _DelayedPlayerLoadingPill oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.delay == Duration.zero && !_visible) {
+      _timer?.cancel();
+      _timer = null;
+      _visible = true;
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final RxInt? bufferedRx = widget.bufferedRx;
+    return AnimatedOpacity(
+      opacity: _visible ? 1.0 : 0.0,
+      duration: const Duration(milliseconds: 160),
+      curve: Curves.easeOut,
+      child: IgnorePointer(
+        ignoring: !_visible,
+        child: GlasmioMediaHudPill(
+          cornerRadius: 22.0,
+          padding: EdgeInsets.symmetric(
+            horizontal: bufferedRx != null ? 16.0 : 14.0,
+            vertical: 12.0,
+          ),
+          onTap: widget.onTap,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const GlasmioActivityIndicator(
+                radius: 11.0,
+                color: Colors.white,
+              ),
+              if (bufferedRx != null) ...[
+                const SizedBox(height: 6.0),
+                Obx(() {
+                  final int buffered = bufferedRx.value;
+                  if (buffered == 0) {
+                    return const Text(
+                      '缓冲中...',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    );
+                  }
+                  return Text(
+                    DurationUtils.formatDuration(buffered),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  );
+                }),
+              ],
+            ],
+          ),
         ),
       ),
     );
