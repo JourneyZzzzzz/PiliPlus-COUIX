@@ -57,6 +57,7 @@ import 'package:PiliPlus/pages/video/widgets/video_layout_builder.dart';
 import 'package:PiliPlus/pages/video/widgets/video_layout_constraints.dart';
 import 'package:PiliPlus/pages/video/widgets/video_layout_v.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
+import 'package:PiliPlus/plugin/pl_player/models/data_status.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
@@ -1704,11 +1705,14 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         Positioned.fill(
           child: IgnorePointer(
             child: Obx(() {
+              final DataStatus? status = plPlayerController?.dataStatus.value;
               final bool isBooting =
                   videoDetailController.autoPlay &&
                   (!videoDetailController.videoState.value ||
                       plPlayerController?.videoController == null ||
-                      (plPlayerController?.dataStatus.loading ?? true));
+                      status == null ||
+                      status == DataStatus.none ||
+                      status == DataStatus.loading);
               final String coverUrl = videoDetailController.cover.value;
               return AnimatedOpacity(
                 opacity: isBooting && coverUrl.isNotEmpty ? 1.0 : 0.0,
